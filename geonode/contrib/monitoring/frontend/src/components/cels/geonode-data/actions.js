@@ -1,8 +1,7 @@
 import { createAction } from 'redux-actions';
-import { fetch } from '../../../utils';
+import { fetch, formatApiDate } from '../../../utils';
 import apiUrl from '../../../backend';
 import GEONODE_AVERAGE_RESPONSE from './constants';
-import { formatApiDate } from '../../../utils';
 
 
 const reset = createAction(
