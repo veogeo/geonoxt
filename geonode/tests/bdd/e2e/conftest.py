@@ -21,8 +21,7 @@
 import os
 
 import pytest
-from fixtures.auth import *
-from fixtures.browser import *
+from geonode.tests.bdd import __file__ as bdd_path
 
 
 @pytest.fixture(scope='session')
@@ -33,10 +32,8 @@ def pytestbdd_selenium_speed():
 @pytest.fixture
 def pytestbdd_feature_base_dir():
     """Feature files base directory."""
-    return os.path.abspath(
-        os.path.join(
-            os.path.dirname(os.path.dirname(__file__)),
-            '..',
-            'features',
-        )
+
+    return os.path.join(
+        os.path.dirname(bdd_path),
+        'features'
     )
