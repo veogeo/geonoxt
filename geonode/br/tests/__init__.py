@@ -17,3 +17,6 @@
 # along with this program. If not, see <http://www.gnu.org/licenses/>.
 #
 #########################################################################
+
+from geonode.br.tests.test_restore import *             # noqa aside
+from geonode.br.tests.test_restore_helpers import *     # noqa aside
