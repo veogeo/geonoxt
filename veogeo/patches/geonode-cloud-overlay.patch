@@ -1,5 +1,5 @@
 diff --git a/.dockerignore b/.dockerignore
-index 7d2e8d9944b87118cbfc1044a881d16152a09454..20ebd0a08ceefeb60643976d4699a2637835311a 100644
+index 7d2e8d994..20ebd0a08 100644
 --- a/.dockerignore
 +++ b/.dockerignore
 @@ -7,3 +7,11 @@ docs
@@ -16,7 +16,7 @@ index 7d2e8d9944b87118cbfc1044a881d16152a09454..20ebd0a08ceefeb60643976d4699a263
 +**/.git
 diff --git a/.env.geoserver-cloud.sample b/.env.geoserver-cloud.sample
 new file mode 100644
-index 0000000000000000000000000000000000000000..51000b92a643df87214c5692019cd16bcddf824b
+index 000000000..2a588ad28
 --- /dev/null
 +++ b/.env.geoserver-cloud.sample
 @@ -0,0 +1,71 @@
@@ -47,10 +47,10 @@ index 0000000000000000000000000000000000000000..51000b92a643df87214c5692019cd16b
 +NOXT_GEONODE_DATA_VOLUME=geonode-cloud-oidc-clean-data
 +NOXT_GEONODE_CLOUD_IMAGE=geonode/geonode:cloud-oidc-local-26.04
 +NOXT_GEOSERVER_CLOUD_REPOSITORY=ghcr.io/veogeo
-+NOXT_GEOSERVER_CLOUD_TAG=cn-vg-8a7eda94a7887305677ad6b492da53b5c220dae0
-+NOXT_GEOSERVER_CLOUD_GATEWAY_IMAGE=ghcr.io/veogeo/geoserver-cloud-gateway:cn-vg-8a7eda94a7887305677ad6b492da53b5c220dae0
++NOXT_GEOSERVER_CLOUD_TAG=cn-vg-12ee9b3bfc1b8a94947833caac0bd02f0f186e02
++NOXT_GEOSERVER_CLOUD_GATEWAY_IMAGE=ghcr.io/veogeo/geoserver-cloud-gateway:cn-vg-12ee9b3bfc1b8a94947833caac0bd02f0f186e02
 +# Bearer JWT validation is performed by each GeoServer service.
-+NOXT_GEOSERVER_CLOUD_BEARER_AUTH_ENABLED=true
++NOXT_GEOSERVER_CLOUD_BEARER_AUTH_ENABLED=false
 +# Interactive OIDC login in the GeoServer WebUI is independently optional.
 +NOXT_GEOSERVER_CLOUD_OIDC_WEB_LOGIN_ENABLED=true
 +NOXT_GEOSERVER_CLOUD_ISSUER_URI=http://localhost/o/
@@ -92,7 +92,7 @@ index 0000000000000000000000000000000000000000..51000b92a643df87214c5692019cd16b
 +NOXT_GEONODE_GEODATABASE_USER=geonode_geodata
 +NOXT_GEONODE_GEODATABASE_PASSWORD=<generate-a-unique-secret>
 diff --git a/.env.sample b/.env.sample
-index 83aecf6809b139694ee3b23fa8f245c40b0d713c..a05d955abefd8fa83b291d6b2238b9007eac523f 100644
+index 83aecf680..a05d955ab 100644
 --- a/.env.sample
 +++ b/.env.sample
 @@ -79,6 +79,28 @@ RESOLVER=127.0.0.11
@@ -126,7 +126,7 @@ index 83aecf6809b139694ee3b23fa8f245c40b0d713c..a05d955abefd8fa83b291d6b2238b900
  GEOSERVER_LOCATION=http://${GEOSERVER_LB_HOST_IP}:${GEOSERVER_LB_PORT}/geoserver/
 diff --git a/.env_test_cloud.sample b/.env_test_cloud.sample
 new file mode 100644
-index 0000000000000000000000000000000000000000..5d774cb8b6fe68d6cc0a859b7c2efa10772fcd7d
+index 000000000..5d774cb8b
 --- /dev/null
 +++ b/.env_test_cloud.sample
 @@ -0,0 +1,33 @@
@@ -164,7 +164,7 @@ index 0000000000000000000000000000000000000000..5d774cb8b6fe68d6cc0a859b7c2efa10
 +NOXT_GEOSERVER_CLOUD_TEST_UNAUTHORIZED_TOKEN_FILE=/tmp/noxt_cloud_bearer_unauthorized.token
 +NOXT_MANUAL_TEST_PASSWORD=<local-manual-login-password>
 diff --git a/.gitignore b/.gitignore
-index 2080d18191d7eeaf1034e84dc220485bea7a9cc6..192e63bcedadf318048db1133261ea576cc4185e 100644
+index 2080d1819..192e63bce 100644
 --- a/.gitignore
 +++ b/.gitignore
 @@ -97,4 +97,5 @@ scripts/spcgeonode/_volume_*
@@ -174,7 +174,7 @@ index 2080d18191d7eeaf1034e84dc220485bea7a9cc6..192e63bcedadf318048db1133261ea57
 +/.env.geoserver-cloud
 <VEOGEO_BLANK_CONTEXT>
 diff --git a/Makefile b/Makefile
-index 91809027d2a0ab28eb3f6fae17a741ecd96b4385..1ee471c1bea0ec04edca84609ecf0bb2c9a96c6f 100644
+index 91809027d..1ee471c1b 100644
 --- a/Makefile
 +++ b/Makefile
 @@ -51,6 +51,9 @@ smoketest: up
@@ -189,7 +189,7 @@ index 91809027d2a0ab28eb3f6fae17a741ecd96b4385..1ee471c1bea0ec04edca84609ecf0bb2
  reset: down up wait sync
 diff --git a/docker-compose.geoserver-cloud-oidc-fix.yml b/docker-compose.geoserver-cloud-oidc-fix.yml
 new file mode 100644
-index 0000000000000000000000000000000000000000..83c51defbcf90ba0ffe53728fbfa984b300d812e
+index 000000000..83c51defb
 --- /dev/null
 +++ b/docker-compose.geoserver-cloud-oidc-fix.yml
 @@ -0,0 +1,10 @@
@@ -205,7 +205,7 @@ index 0000000000000000000000000000000000000000..83c51defbcf90ba0ffe53728fbfa984b
 +        BASE_IMAGE: ${NOXT_GEOSERVER_CLOUD_WEBUI_BASE_IMAGE:-ghcr.io/veogeo/geoserver-cloud-webui:latest}
 diff --git a/docker-compose.geoserver-cloud-runtime.yml b/docker-compose.geoserver-cloud-runtime.yml
 new file mode 100644
-index 0000000000000000000000000000000000000000..5eed77d16b128d44a5ef8caccc13472c37bd2218
+index 000000000..f1e56030b
 --- /dev/null
 +++ b/docker-compose.geoserver-cloud-runtime.yml
 @@ -0,0 +1,253 @@
@@ -464,7 +464,7 @@ index 0000000000000000000000000000000000000000..5eed77d16b128d44a5ef8caccc13472c
 +    name: ${NOXT_GEONODE_STATICS_VOLUME:-geonode-cloud-oidc-clean-statics}
 diff --git a/docker-compose.geoserver-cloud-stack.yml b/docker-compose.geoserver-cloud-stack.yml
 new file mode 100644
-index 0000000000000000000000000000000000000000..92d34c45f43803fdcec633a8a721ad3992c0187f
+index 000000000..92d34c45f
 --- /dev/null
 +++ b/docker-compose.geoserver-cloud-stack.yml
 @@ -0,0 +1,68 @@
@@ -538,7 +538,7 @@ index 0000000000000000000000000000000000000000..92d34c45f43803fdcec633a8a721ad39
 +        condition: service_healthy
 diff --git a/docker-compose.geoserver-cloud.yml b/docker-compose.geoserver-cloud.yml
 new file mode 100644
-index 0000000000000000000000000000000000000000..ea9e329956a88e85c34d122eae43823ee1575d1b
+index 000000000..ea9e32995
 --- /dev/null
 +++ b/docker-compose.geoserver-cloud.yml
 @@ -0,0 +1,110 @@
@@ -653,7 +653,7 @@ index 0000000000000000000000000000000000000000..ea9e329956a88e85c34d122eae43823e
 +  geonode-oidc-private-key:
 +    file: ${NOXT_GEONODE_OIDC_PRIVATE_KEY_SOURCE:?Set the path to a private key file outside the repository}
 diff --git a/docker-compose.yml b/docker-compose.yml
-index 50a6f4251c60ff71adff1d9bc7f8e764d78de92a..cf1824bbf28d8992ecd32c283ea65d27ea675b77 100644
+index 50a6f4251..cf1824bbf 100644
 --- a/docker-compose.yml
 +++ b/docker-compose.yml
 @@ -91,8 +91,8 @@ services:
@@ -686,334 +686,8 @@ index 50a6f4251c60ff71adff1d9bc7f8e764d78de92a..cf1824bbf28d8992ecd32c283ea65d27
      restart: unless-stopped
      healthcheck:
        test: ["CMD-SHELL", "pg_isready -d postgres -U postgres"]
-diff --git a/docker/geoserver-cloud-config/README.md b/docker/geoserver-cloud-config/README.md
-new file mode 120000
-index 0000000000000000000000000000000000000000..03f06977ae17c1a68efbe95ede62a3055491b105
---- /dev/null
-+++ b/docker/geoserver-cloud-config/README.md
-@@ -0,0 +1 @@
-+../../opt/geoserver-cloud-config-upstream/README.md
-\ No newline at end of file
-diff --git a/docker/geoserver-cloud-config/common_logging.yml b/docker/geoserver-cloud-config/common_logging.yml
-new file mode 120000
-index 0000000000000000000000000000000000000000..c7dcdef801f08a6d336805f1fa251900ed799f40
---- /dev/null
-+++ b/docker/geoserver-cloud-config/common_logging.yml
-@@ -0,0 +1 @@
-+../../opt/geoserver-cloud-config-upstream/common_logging.yml
-\ No newline at end of file
-diff --git a/docker/geoserver-cloud-config/gateway.yml b/docker/geoserver-cloud-config/gateway.yml
-new file mode 120000
-index 0000000000000000000000000000000000000000..9a8b373dd8fff31161257a180a11f975f0dd1193
---- /dev/null
-+++ b/docker/geoserver-cloud-config/gateway.yml
-@@ -0,0 +1 @@
-+../../opt/geoserver-cloud-config-upstream/gateway.yml
-\ No newline at end of file
-diff --git a/docker/geoserver-cloud-config/gateway_logging.yml b/docker/geoserver-cloud-config/gateway_logging.yml
-new file mode 120000
-index 0000000000000000000000000000000000000000..6c1f9dfdceaaf695a483c262366388a0ee88860a
---- /dev/null
-+++ b/docker/geoserver-cloud-config/gateway_logging.yml
-@@ -0,0 +1 @@
-+../../opt/geoserver-cloud-config-upstream/gateway_logging.yml
-\ No newline at end of file
-diff --git a/docker/geoserver-cloud-config/geoserver.yml b/docker/geoserver-cloud-config/geoserver.yml
-new file mode 120000
-index 0000000000000000000000000000000000000000..1447658c8af095882394975beeb94293c7357a91
---- /dev/null
-+++ b/docker/geoserver-cloud-config/geoserver.yml
-@@ -0,0 +1 @@
-+../../opt/geoserver-cloud-config-upstream/geoserver.yml
-\ No newline at end of file
-diff --git a/docker/geoserver-cloud-config/geoserver_control_flow.yml b/docker/geoserver-cloud-config/geoserver_control_flow.yml
-new file mode 120000
-index 0000000000000000000000000000000000000000..73af2313e57239d0d94b25908d8455765924b5c3
---- /dev/null
-+++ b/docker/geoserver-cloud-config/geoserver_control_flow.yml
-@@ -0,0 +1 @@
-+../../opt/geoserver-cloud-config-upstream/geoserver_control_flow.yml
-\ No newline at end of file
-diff --git a/docker/geoserver-cloud-config/geoserver_logging.yml b/docker/geoserver-cloud-config/geoserver_logging.yml
-new file mode 120000
-index 0000000000000000000000000000000000000000..068cc98694b94f6b31660938b13b6d2a8a3f3400
---- /dev/null
-+++ b/docker/geoserver-cloud-config/geoserver_logging.yml
-@@ -0,0 +1 @@
-+../../opt/geoserver-cloud-config-upstream/geoserver_logging.yml
-\ No newline at end of file
-diff --git a/docker/geoserver-cloud-config/geoserver_spring-discovery-consul.yml b/docker/geoserver-cloud-config/geoserver_spring-discovery-consul.yml
-new file mode 100644
-index 0000000000000000000000000000000000000000..0bea6d0e3532950b8d3d19791e13bd5c4da1793b
---- /dev/null
-+++ b/docker/geoserver-cloud-config/geoserver_spring-discovery-consul.yml
-@@ -0,0 +1,10 @@
-+# GeoNode-local override for service discovery. Consul should test whether each
-+# GeoServer Cloud process is alive, without including RabbitMQ's dependency check.
-+spring:
-+  cloud:
-+    config:
-+      allowOverride: true
-+      overrideSystemProperties: false
-+    consul:
-+      discovery:
-+        health-check-path: /actuator/health/liveness
-diff --git a/docker/geoserver-cloud-config/geoserver_spring.yml b/docker/geoserver-cloud-config/geoserver_spring.yml
-new file mode 120000
-index 0000000000000000000000000000000000000000..036212e8fa49e915a780bf4201b22e61fd845bd6
---- /dev/null
-+++ b/docker/geoserver-cloud-config/geoserver_spring.yml
-@@ -0,0 +1 @@
-+../../opt/geoserver-cloud-config-upstream/geoserver_spring.yml
-\ No newline at end of file
-diff --git a/docker/geoserver-cloud-config/jndi.yml b/docker/geoserver-cloud-config/jndi.yml
-new file mode 120000
-index 0000000000000000000000000000000000000000..e08582598a77aa2a09968eba43680341ec89da95
---- /dev/null
-+++ b/docker/geoserver-cloud-config/jndi.yml
-@@ -0,0 +1 @@
-+../../opt/geoserver-cloud-config-upstream/jndi.yml
-\ No newline at end of file
-diff --git a/docker/geoserver-cloud-config/logback-spring.xml b/docker/geoserver-cloud-config/logback-spring.xml
-new file mode 120000
-index 0000000000000000000000000000000000000000..831c0f8f8af29200f057a45709c98c7514455674
---- /dev/null
-+++ b/docker/geoserver-cloud-config/logback-spring.xml
-@@ -0,0 +1 @@
-+../../opt/geoserver-cloud-config-upstream/logback-spring.xml
-\ No newline at end of file
-diff --git a/docker/geoserver-cloud-config/rabbitmq.conf b/docker/geoserver-cloud-config/rabbitmq.conf
-new file mode 120000
-index 0000000000000000000000000000000000000000..f059ab77642389927698d43900bcf750e6d265f3
---- /dev/null
-+++ b/docker/geoserver-cloud-config/rabbitmq.conf
-@@ -0,0 +1 @@
-+../../opt/geoserver-cloud-config-upstream/rabbitmq.conf
-\ No newline at end of file
-diff --git a/docker/geoserver-cloud-config/user_projections b/docker/geoserver-cloud-config/user_projections
-new file mode 120000
-index 0000000000000000000000000000000000000000..421a861434e59a5c072433ea8454527ae43dea86
---- /dev/null
-+++ b/docker/geoserver-cloud-config/user_projections
-@@ -0,0 +1 @@
-+../../opt/geoserver-cloud-config-upstream/user_projections
-\ No newline at end of file
-diff --git a/docker/geoserver-cloud-gwc-gs.xml b/docker/geoserver-cloud-gwc-gs.xml
-new file mode 100644
-index 0000000000000000000000000000000000000000..735b8856454fad7d28f981b8a85b6910b99c7e03
---- /dev/null
-+++ b/docker/geoserver-cloud-gwc-gs.xml
-@@ -0,0 +1,29 @@
-+<GeoServerGWCConfig>
-+  <version>1.1.0</version>
-+  <directWMSIntegrationEnabled>false</directWMSIntegrationEnabled>
-+  <requireTiledParameter>true</requireTiledParameter>
-+  <WMSCEnabled>true</WMSCEnabled>
-+  <TMSEnabled>true</TMSEnabled>
-+  <!-- Required so GeoServer ACL checks private WMTS/GWC tiles and isolates cache entries. -->
-+  <securityEnabled>true</securityEnabled>
-+  <cacheLayersByDefault>true</cacheLayersByDefault>
-+  <cacheNonDefaultStyles>true</cacheNonDefaultStyles>
-+  <metaTilingX>4</metaTilingX>
-+  <metaTilingY>4</metaTilingY>
-+  <gutter>0</gutter>
-+  <defaultCachingGridSetIds>
-+    <string>EPSG:4326</string>
-+    <string>EPSG:900913</string>
-+  </defaultCachingGridSetIds>
-+  <defaultCoverageCacheFormats>
-+    <string>image/jpeg</string>
-+  </defaultCoverageCacheFormats>
-+  <defaultVectorCacheFormats>
-+    <string>image/png</string>
-+  </defaultVectorCacheFormats>
-+  <defaultOtherCacheFormats>
-+    <string>image/png</string>
-+    <string>image/jpeg</string>
-+  </defaultOtherCacheFormats>
-+  <lockProviderName>gwcClusteringLockProvider</lockProviderName>
-+</GeoServerGWCConfig>
-diff --git a/docker/geoserver-cloud-layers.properties b/docker/geoserver-cloud-layers.properties
-new file mode 100644
-index 0000000000000000000000000000000000000000..71a79a60bef33425948b5fa3e0745a3f96ecd022
---- /dev/null
-+++ b/docker/geoserver-cloud-layers.properties
-@@ -0,0 +1,6 @@
-+# Keep the global GeoServer write gate restrictive. This exception covers only
-+# the persistent demo layer used to reproduce and manually verify WFS-T.
-+*.*.r=*
-+*.*.w=ADMIN,GROUP_ADMIN
-+geonode.noxt_demo_roads.w=ADMIN,GROUP_ADMIN,ROLE_AUTHENTICATED
-+mode=HIDE
-diff --git a/docker/geoserver-cloud-nginx.conf.envsubst b/docker/geoserver-cloud-nginx.conf.envsubst
-new file mode 100644
-index 0000000000000000000000000000000000000000..ddbffbf10279e99e6dd323827c1f386f9563526e
---- /dev/null
-+++ b/docker/geoserver-cloud-nginx.conf.envsubst
-@@ -0,0 +1,139 @@
-+include /etc/nginx/mime.types;
-+
-+# This is the main geonode conf
-+charset     utf-8;
-+
-+# max upload size
-+client_max_body_size 100G;
-+client_body_buffer_size 256K;
-+client_body_timeout 600s;
-+large_client_header_buffers 4 64k;
-+
-+proxy_connect_timeout       600;
-+proxy_send_timeout          600;
-+proxy_read_timeout          600;
-+proxy_max_temp_file_size    10240m;
-+uwsgi_read_timeout          600;
-+send_timeout                600;
-+
-+fastcgi_hide_header Set-Cookie;
-+
-+etag on;
-+
-+# compression
-+gzip on;
-+gzip_vary on;
-+gzip_proxied any;
-+gzip_http_version 1.1;
-+gzip_disable "MSIE [1-6]\.";
-+gzip_buffers 16 8k;
-+gzip_min_length 1100;
-+gzip_comp_level 6;
-+gzip_types
-+        text/css
-+        text/javascript
-+        text/xml
-+        text/plain
-+        application/xml
-+        application/xml+rss
-+        application/javascript
-+        application/x-javascript
-+        application/json;
-+
-+# GeoServer
-+location /geoserver {
-+  # Using a variable is a trick to let Nginx start even if upstream host is not up yet
-+  # (see https://sandro-keil.de/blog/2017/07/24/let-nginx-start-if-upstream-host-is-unavailable-or-down/)
-+  set $upstream $GEOSERVER_LB_HOST_IP:$GEOSERVER_LB_PORT;
-+
-+  proxy_pass http://$upstream;
-+
-+  proxy_set_header X-Forwarded-Host $host;
-+  proxy_set_header X-Forwarded-Server $host;
-+  proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-+  proxy_set_header X-Real-IP $remote_addr;
-+  proxy_set_header X-Forwarded-Proto $HTTP_SCHEME;
-+  proxy_set_header Upgrade $http_upgrade;
-+  proxy_set_header Connection "upgrade";
-+  proxy_hide_header X-Frame-Options;
-+  # strip basic auth headers (mainly for the /rest requests from the client)
-+  proxy_hide_header WWW-Authenticate;
-+
-+  proxy_http_version 1.1;
-+  proxy_redirect http://$upstream $HTTP_SCHEME://$HTTP_HOST;
-+  proxy_request_buffering  off;
-+  client_max_body_size 0;
-+}
-+
-+# GeoNode
-+location /static/ {
-+  alias $STATIC_ROOT;
-+
-+  location ~* \.(?:html|js|jpg|jpeg|gif|png|css|tgz|gz|rar|bz2|doc|pdf|ppt|tar|wav|bmp|ttf|rtf|swf|ico|flv|txt|woff|woff2|svg|xml)$ {
-+      gzip_static always;
-+      expires 30d;
-+      access_log off;
-+      add_header Pragma "public";
-+      add_header Cache-Control "max-age=31536000, public";
-+  }
-+}
-+
-+location /uploaded/ {
-+  alias $MEDIA_ROOT;
-+
-+  location ~* \.(?:html|js|jpg|jpeg|gif|png|css|tgz|gz|rar|bz2|doc|pdf|ppt|tar|wav|bmp|ttf|rtf|swf|ico|flv|txt|woff|woff2|svg|xml)$ {
-+      gzip_static always;
-+      expires 30d;
-+      access_log off;
-+      add_header Pragma "public";
-+      add_header Cache-Control "max-age=31536000, public";
-+  }
-+}
-+
-+location / {
-+  # Using a variable is a trick to let Nginx start even if upstream host is not up yet
-+  # (see https://sandro-keil.de/blog/2017/07/24/let-nginx-start-if-upstream-host-is-unavailable-or-down/)
-+  set $upstream $GEONODE_LB_HOST_IP:$GEONODE_LB_PORT;
-+
-+  if ($request_method = OPTIONS) {
-+      add_header Access-Control-Allow-Methods "GET, POST, PUT, PATCH, OPTIONS";
-+      add_header Access-Control-Allow-Headers "Authorization, Content-Type, Accept";
-+      add_header Access-Control-Allow-Credentials true;
-+      add_header Content-Length 0;
-+      add_header Content-Type text/plain;
-+      add_header Access-Control-Max-Age 1728000;
-+      return 200;
-+  }
-+
-+  add_header Access-Control-Allow-Credentials false;
-+  add_header Access-Control-Allow-Headers "Content-Type, Accept, Authorization, Origin, User-Agent";
-+  add_header Access-Control-Allow-Methods "GET, POST, PUT, PATCH, OPTIONS";
-+
-+  proxy_redirect              off;
-+  proxy_set_header            Host $http_host;
-+  proxy_set_header            Origin $scheme://$http_host;
-+  proxy_set_header            X-Real-IP $remote_addr;
-+  proxy_set_header            X-Forwarded-Host $http_host;
-+  proxy_set_header            X-Forwarded-For $proxy_add_x_forwarded_for;
-+  proxy_set_header            X-Forwarded-Proto $scheme;
-+  proxy_hide_header           X-Frame-Options;
-+  proxy_request_buffering     off;
-+
-+  # uwsgi_params
-+  include /etc/nginx/uwsgi_params;
-+
-+  proxy_pass http://$upstream;
-+  # uwsgi_pass $upstream;
-+
-+  # when a client closes the connection then keep the channel to uwsgi open. Otherwise uwsgi throws an IOError
-+  uwsgi_ignore_client_abort on;
-+  uwsgi_request_buffering off;
-+
-+  location ~* \.(?:js|jpg|jpeg|gif|png|tgz|gz|rar|bz2|doc|pdf|ppt|tar|wav|bmp|ttf|rtf|swf|ico|flv|woff|woff2|svg|xml)$ {
-+      gzip_static always;
-+      expires 30d;
-+      access_log off;
-+      add_header Pragma "public";
-+      add_header Cache-Control "max-age=31536000, public";
-+  }
-+}
-diff --git a/docker/geoserver-cloud-wps-urlchecks.xml b/docker/geoserver-cloud-wps-urlchecks.xml
-new file mode 100644
-index 0000000000000000000000000000000000000000..60b505cc4fbcf8d9a0222b9fe3feded0c6e06fd5
---- /dev/null
-+++ b/docker/geoserver-cloud-wps-urlchecks.xml
-@@ -0,0 +1,9 @@
-+<checks>
-+  <regex>
-+    <name>geonode-cloud-internal-wfs</name>
-+    <description>Allow WPS remote inputs only from GeoServer Cloud Gateway WFS</description>
-+    <enabled>true</enabled>
-+    <regex>^http://geoserver:9090/geoserver/wfs(\?.*)?$</regex>
-+  </regex>
-+  <enabled>true</enabled>
-+</checks>
-diff --git a/docker/postgresql/initdb/zzzz_create_geonode_datastore.sql b/docker/postgresql/initdb/zzzz_create_geonode_datastore.sql
-new file mode 100644
-index 0000000000000000000000000000000000000000..8c4ed9f06c8fd908ab88740621ecb209aa7020cf
---- /dev/null
-+++ b/docker/postgresql/initdb/zzzz_create_geonode_datastore.sql
-@@ -0,0 +1 @@
-+CREATE DATABASE geonode_data OWNER geonode TEMPLATE template_postgis;
 diff --git a/docs/mkdocs.yml b/docs/mkdocs.yml
-index 2b9e9ae2cbd9b6a96bed3534f4597492b62bc2fd..3b5d9c8fea575c6449f97c025d412c9075fc7a3b 100644
+index 2b9e9ae2c..3b5d9c8fe 100644
 --- a/docs/mkdocs.yml
 +++ b/docs/mkdocs.yml
 @@ -30,10 +30,8 @@ nav:
@@ -1028,7 +702,7 @@ index 2b9e9ae2cbd9b6a96bed3534f4597492b62bc2fd..3b5d9c8fea575c6449f97c025d412c90
      - Production Enhancements: "setup/prod_enhancements/prod_enhancements.md"
    - User Guide:
 diff --git a/docs/src/admin/management_commands/update_perms_metadata.md b/docs/src/admin/management_commands/update_perms_metadata.md
-index 1a154943b5628c6f0ea36a54f9089919608a1cfe..af702833909b539ca3445d50e8e10a2d860aa3a3 100644
+index 1a154943b..af7028339 100644
 --- a/docs/src/admin/management_commands/update_perms_metadata.md
 +++ b/docs/src/admin/management_commands/update_perms_metadata.md
 @@ -45,7 +45,7 @@ usage: manage.py sync_geonode_datasets [-h] [--version] [-v {0,1,2,3}]
@@ -1041,7 +715,7 @@ index 1a154943b5628c6f0ea36a54f9089919608a1cfe..af702833909b539ca3445d50e8e10a2d
 <VEOGEO_BLANK_CONTEXT>
  optional arguments:
 diff --git a/docs/src/setup/bare/vanilla-bare-installation.md b/docs/src/setup/bare/vanilla-bare-installation.md
-index 452f750d9bd037277b2cf3bcdf239f3c00a808fa..9f652f7b77cf543bd48f5db2810b2c9c54d51f11 100644
+index 452f750d9..9f652f7b7 100644
 --- a/docs/src/setup/bare/vanilla-bare-installation.md
 +++ b/docs/src/setup/bare/vanilla-bare-installation.md
 @@ -431,10 +431,9 @@ sudo sed -i -e "s/JAVA_OPTS=/#JAVA_OPTS=/g" /opt/tomcat/latest/bin/setenv.sh
@@ -1148,7 +822,7 @@ index 452f750d9bd037277b2cf3bcdf239f3c00a808fa..9f652f7b77cf543bd48f5db2810b2c9c
  ```bash
 diff --git a/docs/src/setup/configuration/components/geofence_advanced_features.md b/docs/src/setup/configuration/components/geofence_advanced_features.md
 deleted file mode 100644
-index 4d1daa33614d6d0399bf79649b34d792b02ae864..0000000000000000000000000000000000000000
+index 4d1daa336..000000000
 --- a/docs/src/setup/configuration/components/geofence_advanced_features.md
 +++ /dev/null
 @@ -1,70 +0,0 @@
@@ -1224,7 +898,7 @@ index 4d1daa33614d6d0399bf79649b34d792b02ae864..00000000000000000000000000000000
 -    ```
 diff --git a/docs/src/setup/configuration/components/geofence_server_rules/geofence_server_rules.md b/docs/src/setup/configuration/components/geofence_server_rules/geofence_server_rules.md
 deleted file mode 100644
-index 910226b679d7607cb4b08a3dfe8e93edd041f982..0000000000000000000000000000000000000000
+index 910226b67..000000000
 --- a/docs/src/setup/configuration/components/geofence_server_rules/geofence_server_rules.md
 +++ /dev/null
 @@ -1,70 +0,0 @@
@@ -1299,7 +973,7 @@ index 910226b679d7607cb4b08a3dfe8e93edd041f982..00000000000000000000000000000000
 -
 -        ![](img/oauth031.png){ align=center }
 diff --git a/docs/src/setup/configuration/components/geonode_rest/geonode_rest.md b/docs/src/setup/configuration/components/geonode_rest/geonode_rest.md
-index fae90046c5ab0ae8c92cec91eaaa7ab46f0fc6d8..54f7541f4f89d90fd10396d74fcf012473ac380b 100644
+index fae90046c..54f7541f4 100644
 --- a/docs/src/setup/configuration/components/geonode_rest/geonode_rest.md
 +++ b/docs/src/setup/configuration/components/geonode_rest/geonode_rest.md
 @@ -47,7 +47,6 @@
@@ -1313,7 +987,7 @@ index fae90046c5ab0ae8c92cec91eaaa7ab46f0fc6d8..54f7541f4f89d90fd10396d74fcf0124
 -    The following instructions are different according to the GeoServer version you are currently using.
 +GeoServer Cloud role synchronization and ACL group mapping are documented in the [GeoNode + GeoServer Cloud guide](../../../docker/geoserver-cloud.md).
 diff --git a/docs/src/setup/configuration/components/geonode_security_backend/geonode_security_backend.md b/docs/src/setup/configuration/components/geonode_security_backend/geonode_security_backend.md
-index ff4f76ee4911575c8a8da022e28e9da4c997795e..c24d6bad6e5a23f2cc698a848ba408d419a35233 100644
+index ff4f76ee4..c24d6bad6 100644
 --- a/docs/src/setup/configuration/components/geonode_security_backend/geonode_security_backend.md
 +++ b/docs/src/setup/configuration/components/geonode_security_backend/geonode_security_backend.md
 @@ -1,333 +1,7 @@
@@ -1654,7 +1328,7 @@ index ff4f76ee4911575c8a8da022e28e9da4c997795e..c24d6bad6e5a23f2cc698a848ba408d4
 -        In a production environment, it is highly recommended to modify the default `Client id` and `Client secret` provided with the GeoNode installation.
 +See the [GeoNode + GeoServer Cloud guide](../../../docker/geoserver-cloud.md) for the required environment, OIDC configuration, token introspection, ACL permissions, and test workflow.
 diff --git a/docs/src/setup/configuration/components/geoserver_security_backend.md b/docs/src/setup/configuration/components/geoserver_security_backend.md
-index 3dfbb6b46b26736e735fe21f6cd221364bc65d07..b17df410b41a9e70eff9b6b078267047c0f126d6 100644
+index 3dfbb6b46..b17df410b 100644
 --- a/docs/src/setup/configuration/components/geoserver_security_backend.md
 +++ b/docs/src/setup/configuration/components/geoserver_security_backend.md
 @@ -1,18 +1,7 @@
@@ -1681,7 +1355,7 @@ index 3dfbb6b46b26736e735fe21f6cd221364bc65d07..b17df410b41a9e70eff9b6b078267047
 -4. Setup and test of the GeoFence Server and Default Rules
 +GeoNode remains responsible for authentication and resource permissions. ACL rules are synchronized from GeoNode users, groups, service permissions, and spatial limits. The Cloud gateway validates opaque GeoNode OAuth access tokens through the configured token introspection endpoint.
 diff --git a/docs/src/setup/configuration/components/overview.md b/docs/src/setup/configuration/components/overview.md
-index 31c6c3875374094f1eb5aa0b4c67560554a262cb..19bde1c14050f26787dd0aca154484e8173764f8 100644
+index 31c6c3875..19bde1c14 100644
 --- a/docs/src/setup/configuration/components/overview.md
 +++ b/docs/src/setup/configuration/components/overview.md
 @@ -1,59 +1,5 @@
@@ -1749,7 +1423,7 @@ index 31c6c3875374094f1eb5aa0b4c67560554a262cb..19bde1c14050f26787dd0aca154484e8
 +For setup and verification, use the [GeoNode + GeoServer Cloud guide](../../docker/geoserver-cloud.md). It covers the OAuth/OIDC flow, opaque access-token validation at the Cloud gateway, ACL rule mapping, and testing private layers through OGC services.
 diff --git a/docs/src/setup/docker/geoserver-cloud.md b/docs/src/setup/docker/geoserver-cloud.md
 new file mode 100644
-index 0000000000000000000000000000000000000000..6e3fabf5d7182de4f95764f733abb93084025580
+index 000000000..e9fa83df2
 --- /dev/null
 +++ b/docs/src/setup/docker/geoserver-cloud.md
 @@ -0,0 +1,92 @@
@@ -1816,7 +1490,7 @@ index 0000000000000000000000000000000000000000..6e3fabf5d7182de4f95764f733abb930
 +
 +In the GeoServer WebUI filter, **Skip GeoServer login dialog** redirects unauthenticated browser requests straight to the identity provider; it is a convenience setting and is not needed to grant roles. **Enable Resource Server** makes that WebUI filter process Bearer tokens. This Compose deployment leaves that filter option off because the per-service Bearer JWT extension handles WMS/WFS/WCS/WPS/REST requests when `NOXT_GEOSERVER_CLOUD_BEARER_AUTH_ENABLED=true`. **Log Sensitive Information** can write tokens and claims to logs and should stay off. **Allow provider to log in the built-in admin account** controls whether an IdP principal named `admin` can receive GeoServer's administrator roles; the Compose runtime exposes this as `NOXT_GEOSERVER_CLOUD_OIDC_ALLOW_ADMIN_LOGIN`.
 +
-+To use an external OIDC provider, register both clients at that provider: a public PKCE client for MapStore and a confidential client for the GeoServer WebUI callback `SITEURL/geoserver/web/login/oauth2/code/geonode__oidc`. Set `NOXT_GEOSERVER_CLOUD_ISSUER_URI`, `NOXT_GEOSERVER_CLOUD_DISCOVERY_URI`, `NOXT_GEOSERVER_CLOUD_JWK_SET_URI` when needed, `NOXT_GEOSERVER_CLOUD_AUDIENCE`, `NOXT_MAPSTORE_OIDC_DISCOVERY_URI`, `NOXT_MAPSTORE_OIDC_CLIENT_ID`, `NOXT_MAPSTORE_OIDC_REDIRECT_URI`, and the GeoServer client ID/secret. Configure the provider to issue an access JWT with that exact issuer and audience, and configure its role claim with `NOXT_GEOSERVER_CLOUD_ROLES_CLAIM` plus explicit role mappings. If the provider supports RFC 8707 resource indicators, set `NOXT_MAPSTORE_OIDC_RESOURCE`; otherwise configure its client/audience policy so the access JWT contains the GeoServer audience. Its authorization and token endpoints must be reachable from the browser and the Cloud services.
++To use an external OIDC provider, register both clients at that provider: a public PKCE client for MapStore and a confidential client for the GeoServer WebUI callback `SITEURL/geoserver/web/login/oauth2/code/oidc__oidc`. Set `NOXT_GEOSERVER_CLOUD_ISSUER_URI`, `NOXT_GEOSERVER_CLOUD_DISCOVERY_URI`, `NOXT_GEOSERVER_CLOUD_JWK_SET_URI` when needed, `NOXT_GEOSERVER_CLOUD_AUDIENCE`, `NOXT_MAPSTORE_OIDC_DISCOVERY_URI`, `NOXT_MAPSTORE_OIDC_CLIENT_ID`, `NOXT_MAPSTORE_OIDC_REDIRECT_URI`, and the GeoServer client ID/secret. Configure the provider to issue an access JWT with that exact issuer and audience, and configure its role claim with `NOXT_GEOSERVER_CLOUD_ROLES_CLAIM` plus explicit role mappings. If the provider supports RFC 8707 resource indicators, set `NOXT_MAPSTORE_OIDC_RESOURCE`; otherwise configure its client/audience policy so the access JWT contains the GeoServer audience. Its authorization and token endpoints must be reachable from the browser and the Cloud services.
 +
 +The default role claim is `groups`, and the sample explicitly maps `admin`, `authenticated`, and `private_readers`. Add a mapping for each group or role the provider emits; unmapped claims do not grant GeoServer roles. GeoNode's legacy `api/o/v4/tokeninfo` endpoint is not wired to the Cloud gateway and no shared introspection key is configured.
 +
@@ -1846,7 +1520,7 @@ index 0000000000000000000000000000000000000000..6e3fabf5d7182de4f95764f733abb930
 +
 +Keycloak runs outside this Compose project and is retained when the GeoNode/GeoServer Cloud Compose volumes are reset.
 diff --git a/docs/src/setup/prod_enhancements/prod_enhancements.md b/docs/src/setup/prod_enhancements/prod_enhancements.md
-index 673a926c2723e745309900ba2a87d35f152db494..4a4f3814e6e75015ebdd68c7444c3a38074def00 100644
+index 673a926c2..4a4f3814e 100644
 --- a/docs/src/setup/prod_enhancements/prod_enhancements.md
 +++ b/docs/src/setup/prod_enhancements/prod_enhancements.md
 @@ -136,92 +136,16 @@ GeoWebCache DiskQuota should always be enabled on a production system. If it is
@@ -1947,7 +1621,7 @@ index 673a926c2723e745309900ba2a87d35f152db494..4a4f3814e6e75015ebdd68c7444c3a38
 <VEOGEO_BLANK_CONTEXT>
  ## Regenerate GeoNode Datasets Thumbnails
 diff --git a/docs/src/user-guide/sharing.md b/docs/src/user-guide/sharing.md
-index 16c5a0fcc4ed3554535af4a38c45b15aebc31805..21bc5561fe231bb77685b11a7ee0fb5150554bca 100644
+index 16c5a0fcc..21bc5561f 100644
 --- a/docs/src/user-guide/sharing.md
 +++ b/docs/src/user-guide/sharing.md
 @@ -37,7 +37,7 @@ To save the new share settings, click on `Resource` tab (from the navigation bar
@@ -1960,7 +1634,7 @@ index 16c5a0fcc4ed3554535af4a38c45b15aebc31805..21bc5561fe231bb77685b11a7ee0fb51
  `Geo Limits` are an extension of the GeoNode standard permissions. `Geo Limits` allows the owner of the resource, or the administrator, to restrict users or groups to a specific geographical area, in order to limit the access to the dataset to only the portions contained within that geographic restriction, excluding data outside of it.
 <VEOGEO_BLANK_CONTEXT>
 diff --git a/entrypoint.sh b/entrypoint.sh
-index 8f5b9f1353c6d65472e0e56a05cceda1df2bb023..ad381c621f458f1912425d02f4ee7c249acef2b4 100755
+index 8f5b9f135..ad381c621 100755
 --- a/entrypoint.sh
 +++ b/entrypoint.sh
 @@ -45,6 +45,30 @@ else
@@ -1995,7 +1669,7 @@ index 8f5b9f1353c6d65472e0e56a05cceda1df2bb023..ad381c621f458f1912425d02f4ee7c24
      invoke loadthesauri
 <VEOGEO_BLANK_CONTEXT>
 diff --git a/geonode/api/authentication.py b/geonode/api/authentication.py
-index 287e3c93737ff251009fdc507cee03f6e344f853..bf0d37d7adf5079776ad6b20c8f54c2f8b2fce35 100644
+index 287e3c937..bf0d37d7a 100644
 --- a/geonode/api/authentication.py
 +++ b/geonode/api/authentication.py
 @@ -16,6 +16,7 @@
@@ -2026,7 +1700,7 @@ index 287e3c93737ff251009fdc507cee03f6e344f853..bf0d37d7adf5079776ad6b20c8f54c2f
                  if self.token_is_valid(access_token):
                      obj = AccessToken.objects.get(token=access_token)
 diff --git a/geonode/api/tests.py b/geonode/api/tests.py
-index 1c963f6210e3f55572cdbfa39563a9d7a2e8b161..22e609bd718371fbc1171ab87b786da45635a9c5 100644
+index 1c963f621..22e609bd7 100644
 --- a/geonode/api/tests.py
 +++ b/geonode/api/tests.py
 @@ -86,6 +86,7 @@ class UserAndTokenInfoApiTests(GeoNodeBaseTestSupport):
@@ -2152,7 +1826,7 @@ index 1c963f6210e3f55572cdbfa39563a9d7a2e8b161..22e609bd718371fbc1171ab87b786da4
 <VEOGEO_BLANK_CONTEXT>
          uploadsizelimit_obj, _ = UploadSizeLimit.objects.update_or_create(
 diff --git a/geonode/api/views.py b/geonode/api/views.py
-index 0eeea8d793b915c79525ea9ae0d8be2241d73c75..f9b932aadffcf461172d483d57a94da6eb25a269 100644
+index 0eeea8d79..f9b932aad 100644
 --- a/geonode/api/views.py
 +++ b/geonode/api/views.py
 @@ -18,7 +18,9 @@
@@ -2249,9 +1923,9 @@ index 0eeea8d793b915c79525ea9ae0d8be2241d73c75..f9b932aadffcf461172d483d57a94da6
              return HttpResponse(
 diff --git a/geonode/assets_datato_be_deleted_file.txt b/geonode/assets_datato_be_deleted_file.txt
 new file mode 100644
-index 0000000000000000000000000000000000000000..e69de29bb2d1d6434b8b29ae775ad8c2e48c5391
+index 000000000..e69de29bb
 diff --git a/geonode/base/api/serializers.py b/geonode/base/api/serializers.py
-index 1ae21c9d3c0c42be8027b3d83726c0b373072805..6cf79eaed10e33887b7a5d721d34ecec0e7f2731 100644
+index 1ae21c9d3..6cf79eaed 100644
 --- a/geonode/base/api/serializers.py
 +++ b/geonode/base/api/serializers.py
 @@ -19,7 +19,7 @@
@@ -2306,7 +1980,7 @@ index 1ae21c9d3c0c42be8027b3d83726c0b373072805..6cf79eaed10e33887b7a5d721d34ecec
      pk = serializers.CharField(read_only=True)
      uuid = serializers.CharField(read_only=True)
 diff --git a/geonode/base/api/tests.py b/geonode/base/api/tests.py
-index 520227308263495d79067fe38d86165e5f6ba127..950ae04aacadc162f86642a2c22cd0a0b805547c 100644
+index 520227308..950ae04aa 100644
 --- a/geonode/base/api/tests.py
 +++ b/geonode/base/api/tests.py
 @@ -37,6 +37,7 @@ from urllib.parse import urljoin
@@ -2386,7 +2060,7 @@ index 520227308263495d79067fe38d86165e5f6ba127..950ae04aacadc162f86642a2c22cd0a0
          dataset = Dataset.objects.first()
          doc = Document.objects.first()
 diff --git a/geonode/base/auth.py b/geonode/base/auth.py
-index c4b5cc337b330c8c1348f7ece4c0581be6ba6328..9ac9e3e3471873cbc7c3aff3b74d1abc2375c348 100644
+index c4b5cc337..9ac9e3e34 100644
 --- a/geonode/base/auth.py
 +++ b/geonode/base/auth.py
 @@ -36,7 +36,19 @@ def extract_user_from_headers(request):
@@ -2411,7 +2085,7 @@ index c4b5cc337b330c8c1348f7ece4c0581be6ba6328..9ac9e3e3471873cbc7c3aff3b74d1abc
      if settings.ENABLE_APIKEY_LOGIN and "apikey" in request.GET:
          user = get_auth_user_from_token(request.GET.get("apikey"))
 diff --git a/geonode/base/management/commands/thesaurus_subcommands/dump.py b/geonode/base/management/commands/thesaurus_subcommands/dump.py
-index db2a4b4b810c3a59695008230cd2475fd45384c1..f235afda31be4e17fc374ccf64a3816b18334e8b 100644
+index db2a4b4b8..f235afda3 100644
 --- a/geonode/base/management/commands/thesaurus_subcommands/dump.py
 +++ b/geonode/base/management/commands/thesaurus_subcommands/dump.py
 @@ -159,7 +159,7 @@ def dump_thesaurus_rdflib(thesaurus: Thesaurus, tk_qs: QuerySet, fmt: str, defau
@@ -2424,7 +2098,7 @@ index db2a4b4b810c3a59695008230cd2475fd45384c1..f235afda31be4e17fc374ccf64a3816b
      sys.stderr.write(f"Thesaurus '{thesaurus.identifier}' exported\n")
      sys.stderr.write(f"- Keywords exported: {cnt_k}\n")
 diff --git a/geonode/geoserver/createlayer/tests.py b/geonode/geoserver/createlayer/tests.py
-index 120a5c6f9ad420eebb3997246ffe4b97324f5c78..95d5257439ff3b97e08bb40162818aec3add136a 100644
+index 120a5c6f9..95d525743 100644
 --- a/geonode/geoserver/createlayer/tests.py
 +++ b/geonode/geoserver/createlayer/tests.py
 @@ -18,8 +18,13 @@
@@ -2604,7 +2278,7 @@ index 120a5c6f9ad420eebb3997246ffe4b97324f5c78..95d5257439ff3b97e08bb40162818aec
                  cat.delete(gs_dataset)
 +                noxt_drop_test_datastore_table(dataset_name)
 diff --git a/geonode/geoserver/createlayer/utils.py b/geonode/geoserver/createlayer/utils.py
-index 314be083c80dae862a16726235004b1a5fab921f..3a092526bf1ec805c5a0dd3b5c5f91e8505bed3f 100644
+index 314be083c..3a092526b 100644
 --- a/geonode/geoserver/createlayer/utils.py
 +++ b/geonode/geoserver/createlayer/utils.py
 @@ -30,7 +30,12 @@ from geonode import GeoNodeException
@@ -2645,7 +2319,7 @@ index 314be083c80dae862a16726235004b1a5fab921f..3a092526bf1ec805c5a0dd3b5c5f91e8
      datastore = get_or_create_datastore(cat, workspace)
 diff --git a/geonode/geoserver/geofence.py b/geonode/geoserver/geofence.py
 deleted file mode 100644
-index 8198a2fa82a1ba5c2ce6bc84469a8f625fb70841..0000000000000000000000000000000000000000
+index 8198a2fa8..000000000
 --- a/geonode/geoserver/geofence.py
 +++ /dev/null
 @@ -1,470 +0,0 @@
@@ -3120,7 +2794,7 @@ index 8198a2fa82a1ba5c2ce6bc84469a8f625fb70841..00000000000000000000000000000000
 -            logger.debug(tb)
 -            return -1
 diff --git a/geonode/geoserver/gwc.py b/geonode/geoserver/gwc.py
-index 9e54f967203de260623b0fda244abc576e96e40b..9ce7a7228c266e7166e32e2324a4d83044e7e18c 100644
+index 9e54f9672..9ce7a7228 100644
 --- a/geonode/geoserver/gwc.py
 +++ b/geonode/geoserver/gwc.py
 @@ -31,6 +31,13 @@ from django.conf import settings
@@ -3138,7 +2812,7 @@ index 9e54f967203de260623b0fda244abc576e96e40b..9ce7a7228c266e7166e32e2324a4d830
      """
      A GeoWebCache REST client for interacting with the GWC API.
 diff --git a/geonode/geoserver/helpers.py b/geonode/geoserver/helpers.py
-index 3cd677cd4fb1c3e49271afa7e9b0c783a3ec3987..bee2b00c4398511036bd1f3b993b259f367573ea 100755
+index 3cd677cd4..bee2b00c4 100755
 --- a/geonode/geoserver/helpers.py
 +++ b/geonode/geoserver/helpers.py
 @@ -19,6 +19,7 @@
@@ -3239,7 +2913,7 @@ index 3cd677cd4fb1c3e49271afa7e9b0c783a3ec3987..bee2b00c4398511036bd1f3b993b259f
  _punc = re.compile(r"[\.:]")  # regex for punctuation that confuses restconfig
  _foregrounds = ["#ffbbbb", "#bbffbb", "#bbbbff", "#ffffbb", "#bbffff", "#ffbbff"]
 diff --git a/geonode/geoserver/management/commands/gwc_subcommands/create.py b/geonode/geoserver/management/commands/gwc_subcommands/create.py
-index 378d80aa6bc4143f0ad14d6aeb2ec4f4db08ccf2..c80da10c5a381a60b7333e689f2c615359b79ef8 100644
+index 378d80aa6..c80da10c5 100644
 --- a/geonode/geoserver/management/commands/gwc_subcommands/create.py
 +++ b/geonode/geoserver/management/commands/gwc_subcommands/create.py
 @@ -25,7 +25,7 @@ import xml.etree.ElementTree as ET
@@ -3268,7 +2942,7 @@ index 378d80aa6bc4143f0ad14d6aeb2ec4f4db08ccf2..c80da10c5a381a60b7333e689f2c6153
 <VEOGEO_BLANK_CONTEXT>
      def generate_xml(self, root, layer_name):
 diff --git a/geonode/geoserver/management/commands/set_all_datasets_public.py b/geonode/geoserver/management/commands/set_all_datasets_public.py
-index d4e284a052d3af31f644013797f93fbe15e929ea..dc432be4b1a558b00887f6152082cbd636489d02 100644
+index d4e284a05..dc432be4b 100644
 --- a/geonode/geoserver/management/commands/set_all_datasets_public.py
 +++ b/geonode/geoserver/management/commands/set_all_datasets_public.py
 @@ -18,12 +18,10 @@
@@ -3318,7 +2992,7 @@ index d4e284a052d3af31f644013797f93fbe15e929ea..dc432be4b1a558b00887f6152082cbd6
 +        if failed_datasets:
 +            raise CommandError("Could not update public permissions for datasets: " + ", ".join(failed_datasets))
 diff --git a/geonode/geoserver/management/commands/set_default_gridsets.py b/geonode/geoserver/management/commands/set_default_gridsets.py
-index 0826b744e5766b910d9781f2f74ee039d49ca359..2097277d0a9ae7c51f04f30c5e46d1959d6cd9cb 100644
+index 0826b744e..2097277d0 100644
 --- a/geonode/geoserver/management/commands/set_default_gridsets.py
 +++ b/geonode/geoserver/management/commands/set_default_gridsets.py
 @@ -20,6 +20,7 @@
@@ -3348,7 +3022,7 @@ index 0826b744e5766b910d9781f2f74ee039d49ca359..2097277d0a9ae7c51f04f30c5e46d195
                          gwc_gridSetName = etree.Element('gridSetName')
                          gwc_gridSetName.text = gridSubset
 diff --git a/geonode/geoserver/management/commands/sync_geonode_datasets.py b/geonode/geoserver/management/commands/sync_geonode_datasets.py
-index c75b2d23ef41d46d4d1fa07ceb3d3cafb3718618..6c93cf1e69540c0a269f38cae35383f45aad755b 100644
+index c75b2d23e..6c93cf1e6 100644
 --- a/geonode/geoserver/management/commands/sync_geonode_datasets.py
 +++ b/geonode/geoserver/management/commands/sync_geonode_datasets.py
 @@ -59,9 +59,9 @@ def sync_geonode_datasets(
@@ -3373,7 +3047,7 @@ index c75b2d23ef41d46d4d1fa07ceb3d3cafb3718618..6c93cf1e69540c0a269f38cae35383f4
      def add_arguments(self, parser):
          parser.add_argument(
 diff --git a/geonode/geoserver/manager.py b/geonode/geoserver/manager.py
-index 1cf65f40a8540d779fa3eed9ed81f9744ef8caef..306036db83740571156bcacf35f37d8fffd0ea74 100644
+index 1cf65f40a..306036db8 100644
 --- a/geonode/geoserver/manager.py
 +++ b/geonode/geoserver/manager.py
 @@ -23,6 +23,7 @@ import tempfile
@@ -3596,7 +3270,7 @@ index 1cf65f40a8540d779fa3eed9ed81f9744ef8caef..306036db83740571156bcacf35f37d8f
          return True
 <VEOGEO_BLANK_CONTEXT>
 diff --git a/geonode/geoserver/security.py b/geonode/geoserver/security.py
-index 96b7a9ae8b457dc7d5c51182ef81e61656414e05..631afff71b3ed2f43240d26332695d70c17320e8 100644
+index 96b7a9ae8..631afff71 100644
 --- a/geonode/geoserver/security.py
 +++ b/geonode/geoserver/security.py
 @@ -33,8 +33,8 @@ from guardian.shortcuts import get_anonymous_user
@@ -3925,7 +3599,7 @@ index 96b7a9ae8b457dc7d5c51182ef81e61656414e05..631afff71b3ed2f43240d26332695d70
 <VEOGEO_BLANK_CONTEXT>
  def geoserver_allows_wps_rules(ver: str) -> bool:
 diff --git a/geonode/geoserver/signals.py b/geonode/geoserver/signals.py
-index 0608854557a848b20d728970494774616b4f7948..f8a641d689212bea357f46ec06e6e84c0217a2b4 100644
+index 060885455..f8a641d68 100644
 --- a/geonode/geoserver/signals.py
 +++ b/geonode/geoserver/signals.py
 @@ -41,7 +41,7 @@ logger = logging.getLogger("geonode.geoserver.signals")
@@ -3938,7 +3612,7 @@ index 0608854557a848b20d728970494774616b4f7948..f8a641d689212bea357f46ec06e6e84c
 <VEOGEO_BLANK_CONTEXT>
  def geoserver_delete(typename):
 diff --git a/geonode/geoserver/tasks.py b/geonode/geoserver/tasks.py
-index e319f7819f97f339b72a256e1831368a73d326d2..ffaf9e308d6c7e985c77122b59855e82058f4057 100644
+index e319f7819..ffaf9e308 100644
 --- a/geonode/geoserver/tasks.py
 +++ b/geonode/geoserver/tasks.py
 @@ -31,7 +31,7 @@ from geonode.base import enumerations
@@ -4000,7 +3674,7 @@ index e319f7819f97f339b72a256e1831368a73d326d2..ffaf9e308d6c7e985c77122b59855e82
 +    invalidate_acl_cache()
 +    return True
 diff --git a/geonode/geoserver/tests/integration.py b/geonode/geoserver/tests/integration.py
-index 8f958e3c0d8c4b2451c9cb1275256981463371ff..b556ae1c0fc2dac977c9cd41cb79a92eddf4d7c8 100644
+index 8f958e3c0..b556ae1c0 100644
 --- a/geonode/geoserver/tests/integration.py
 +++ b/geonode/geoserver/tests/integration.py
 @@ -65,7 +65,7 @@ class GeoNodeGeoServerSync(GeoNodeLiveTestSupport):
@@ -4031,7 +3705,7 @@ index 8f958e3c0d8c4b2451c9cb1275256981463371ff..b556ae1c0fc2dac977c9cd41cb79a92e
      @on_ogc_backend(geoserver.BACKEND_PACKAGE)
      @timeout_decorator.timeout(LOCAL_TIMEOUT)
 diff --git a/geonode/geoserver/tests/test_gwc.py b/geonode/geoserver/tests/test_gwc.py
-index 3e37e1e6636bb8d59c882fa2628349bff9b5b637..280a05c6ed072c288f12a6d223602c2d68ba8fd0 100644
+index 3e37e1e66..280a05c6e 100644
 --- a/geonode/geoserver/tests/test_gwc.py
 +++ b/geonode/geoserver/tests/test_gwc.py
 @@ -17,15 +17,45 @@
@@ -4083,7 +3757,7 @@ index 3e37e1e6636bb8d59c882fa2628349bff9b5b637..280a05c6ed072c288f12a6d223602c2d
 <VEOGEO_BLANK_CONTEXT>
      @patch("geonode.geoserver.gwc.requests.post")
 diff --git a/geonode/geoserver/tests/test_helpers.py b/geonode/geoserver/tests/test_helpers.py
-index 4a0b3849bda527742d2ba11a06f76b74450cccbe..07ce2141f05647aa315ce97b62f495439ecebb55 100644
+index 4a0b3849b..07ce2141f 100644
 --- a/geonode/geoserver/tests/test_helpers.py
 +++ b/geonode/geoserver/tests/test_helpers.py
 @@ -26,7 +26,7 @@ from urllib.parse import urljoin
@@ -4138,7 +3812,7 @@ index 4a0b3849bda527742d2ba11a06f76b74450cccbe..07ce2141f05647aa315ce97b62f49543
 <VEOGEO_BLANK_CONTEXT>
 diff --git a/geonode/geoserver/tests/test_noxt_acl.py b/geonode/geoserver/tests/test_noxt_acl.py
 new file mode 100644
-index 0000000000000000000000000000000000000000..6be85088a4e212c415a6ef63dfcf99bdaab9fe26
+index 000000000..6be85088a
 --- /dev/null
 +++ b/geonode/geoserver/tests/test_noxt_acl.py
 @@ -0,0 +1,191 @@
@@ -4334,7 +4008,7 @@ index 0000000000000000000000000000000000000000..6be85088a4e212c415a6ef63dfcf99bd
 +        batch = manager.collect_delete_layer_rules("geonode", "private")
 +        self.assertEqual(batch.operations, [{"@type": "delete", "@id": "match"}])
 diff --git a/geonode/geoserver/tests/test_server.py b/geonode/geoserver/tests/test_server.py
-index c06526f234048290abf96ca2dec82ef315bb6abb..e128ee34ee74cac34ac7d7956c5e137516a063db 100644
+index c06526f23..e128ee34e 100644
 --- a/geonode/geoserver/tests/test_server.py
 +++ b/geonode/geoserver/tests/test_server.py
 @@ -577,8 +577,7 @@ class LayerTests(GeoNodeBaseTestSupport):
@@ -4364,7 +4038,7 @@ index c06526f234048290abf96ca2dec82ef315bb6abb..e128ee34ee74cac34ac7d7956c5e1375
          style_body = """
  <?xml version="1.0" encoding="UTF-8"?>
 diff --git a/geonode/geoserver/tests/test_tasks.py b/geonode/geoserver/tests/test_tasks.py
-index 89453903694f6b9762e2e8140126ac46d2e882b1..cd39010d159b0482d91648c77074fbb1a0b19dec 100644
+index 894539036..cd39010d1 100644
 --- a/geonode/geoserver/tests/test_tasks.py
 +++ b/geonode/geoserver/tests/test_tasks.py
 @@ -1,7 +1,13 @@
@@ -4408,7 +4082,7 @@ index 89453903694f6b9762e2e8140126ac46d2e882b1..cd39010d159b0482d91648c77074fbb1
          dataset = Dataset.objects.first()
          sld_file = "geonode/base/fixtures/test_sld.sld"
 diff --git a/geonode/geoserver/views.py b/geonode/geoserver/views.py
-index 29d173e0805d4f20b6f6af2a12d330c34f846e59..88c9e655686495a74d43f36796931f01b8001e7a 100644
+index 29d173e08..88c9e6556 100644
 --- a/geonode/geoserver/views.py
 +++ b/geonode/geoserver/views.py
 @@ -312,6 +312,9 @@ def geoserver_proxy(request, proxy_path, downstream_path, workspace=None, layern
@@ -4422,7 +4096,7 @@ index 29d173e0805d4f20b6f6af2a12d330c34f846e59..88c9e655686495a74d43f36796931f01
 <VEOGEO_BLANK_CONTEXT>
 <VEOGEO_BLANK_CONTEXT>
 diff --git a/geonode/metadata/api/views.py b/geonode/metadata/api/views.py
-index 561ae18388408f70433f66c11028ba7a292dcf11..aebd2117e5f7e9190570d270e80ca70e60173f83 100644
+index 561ae1838..aebd2117e 100644
 --- a/geonode/metadata/api/views.py
 +++ b/geonode/metadata/api/views.py
 @@ -320,6 +320,7 @@ class ProfileAutocomplete(autocomplete.Select2QuerySetView):
@@ -4434,7 +4108,7 @@ index 561ae18388408f70433f66c11028ba7a292dcf11..aebd2117e5f7e9190570d270e80ca70e
              qs = qs.filter(
                  Q(username__icontains=self.q)
 diff --git a/geonode/metadata/tests/tests.py b/geonode/metadata/tests/tests.py
-index c09a9ae756c70b93e63ce7ab30c8ccee159dcd14..251963056373b4e944680246d99bb4f9271d6713 100644
+index c09a9ae75..251963056 100644
 --- a/geonode/metadata/tests/tests.py
 +++ b/geonode/metadata/tests/tests.py
 @@ -406,7 +406,7 @@ class MetadataApiTests(APITestCase):
@@ -4465,7 +4139,7 @@ index c09a9ae756c70b93e63ce7ab30c8ccee159dcd14..251963056373b4e944680246d99bb4f9
          """
          Test when there is no match of available users
 diff --git a/geonode/people/utils.py b/geonode/people/utils.py
-index 160680b4faced53e0f2acc8ba312b033af14aded..641e9679e91755a3953a0a9386c1c1017c27a5e0 100644
+index 160680b4f..641e9679e 100644
 --- a/geonode/people/utils.py
 +++ b/geonode/people/utils.py
 @@ -192,6 +192,9 @@ def user_is_manager_of_group(profile, group=None) -> bool:
@@ -4494,7 +4168,7 @@ index 160680b4faced53e0f2acc8ba312b033af14aded..641e9679e91755a3953a0a9386c1c101
              error_list.append(not_deletable.__name__)
      if error_list:
 diff --git a/geonode/resource/api/tests.py b/geonode/resource/api/tests.py
-index 72756f2179ab645a7ed6eeb61d84f85f12aee8de..399ed9b5a3a9da469aa7bafc5568e3f3b13db6c3 100644
+index 72756f217..399ed9b5a 100644
 --- a/geonode/resource/api/tests.py
 +++ b/geonode/resource/api/tests.py
 @@ -155,8 +155,8 @@ class ExecutionRequestApi(GeoNodeBaseTestSupport):
@@ -4521,7 +4195,7 @@ index 72756f2179ab645a7ed6eeb61d84f85f12aee8de..399ed9b5a3a9da469aa7bafc5568e3f3
          # cleanup
          obj.delete()
 diff --git a/geonode/resource/api/views.py b/geonode/resource/api/views.py
-index 7be2b02617139309e007a57b90902ebb862cc8f8..ab6bb93acc8645e113dbb800c57defa421d16bf7 100644
+index 7be2b0261..ab6bb93ac 100644
 --- a/geonode/resource/api/views.py
 +++ b/geonode/resource/api/views.py
 @@ -31,6 +31,8 @@ from django.core.exceptions import ValidationError
@@ -4542,7 +4216,7 @@ index 7be2b02617139309e007a57b90902ebb862cc8f8..ab6bb93acc8645e113dbb800c57defa4
      serializer_class = ExecutionRequestSerializer
      pagination_class = GeoNodeApiPagination
 diff --git a/geonode/resource/manager.py b/geonode/resource/manager.py
-index 9a6635b3e960f37de795d03366ce72a8d7939010..19a4ef048189f467cff9308db0d726223a831551 100644
+index 9a6635b3e..19a4ef048 100644
 --- a/geonode/resource/manager.py
 +++ b/geonode/resource/manager.py
 @@ -47,7 +47,7 @@ from geonode.metadata.manager import metadata_manager
@@ -4602,7 +4276,7 @@ index 9a6635b3e960f37de795d03366ce72a8d7939010..19a4ef048189f467cff9308db0d72622
                              uuid,
                              instance=_resource,
 diff --git a/geonode/resource/tests.py b/geonode/resource/tests.py
-index d705ff82df18ee8adc5210bdf6796b19ccd995ac..26a0da4d2113b89d436d2717373f270dbfb17b7a 100644
+index d705ff82d..26a0da4d2 100644
 --- a/geonode/resource/tests.py
 +++ b/geonode/resource/tests.py
 @@ -471,6 +471,11 @@ class TestResourceManager(GeoNodeBaseTestSupport):
@@ -4618,7 +4292,7 @@ index d705ff82df18ee8adc5210bdf6796b19ccd995ac..26a0da4d2113b89d436d2717373f270d
              permissions_registry.user_has_perm(
                  new_owner, doc.get_self_resource(), "delete_resourcebase", include_virtual=True
 diff --git a/geonode/security/handlers.py b/geonode/security/handlers.py
-index 53d78938d7a6410ca68fab138b612db4a42d7aa2..7fcaa41c28cb3823e403a65cc62c1ff4ec0e02b0 100644
+index 53d78938d..7fcaa41c2 100644
 --- a/geonode/security/handlers.py
 +++ b/geonode/security/handlers.py
 @@ -129,12 +129,9 @@ class SpecialGroupsPermissionsHandler(BasePermissionsHandler):
@@ -4637,7 +4311,7 @@ index 53d78938d7a6410ca68fab138b612db4a42d7aa2..7fcaa41c28cb3823e403a65cc62c1ff4
                  _to_extended_perms(registered_compact, _resource_type, _resource_subtype)
              )
 diff --git a/geonode/security/models.py b/geonode/security/models.py
-index 2e3b025d7a8c72098af3885f35e767e693af2972..5a9da010d6d3af79be3a32906216eb10aed05d9a 100644
+index 2e3b025d7..5a9da010d 100644
 --- a/geonode/security/models.py
 +++ b/geonode/security/models.py
 @@ -51,6 +51,7 @@ from .permissions import (
@@ -4659,7 +4333,7 @@ index 2e3b025d7a8c72098af3885f35e767e693af2972..5a9da010d6d3af79be3a32906216eb10
 <VEOGEO_BLANK_CONTEXT>
          # Anonymous
 diff --git a/geonode/security/tests.py b/geonode/security/tests.py
-index 89647edf83d6120b1b0efc043013c7e14d046b0c..2a58a460f62460771215ee00ba7d16fd987f007e 100644
+index 89647edf8..2a58a460f 100644
 --- a/geonode/security/tests.py
 +++ b/geonode/security/tests.py
 @@ -27,6 +27,7 @@ import requests
@@ -5784,7 +5458,7 @@ index 89647edf83d6120b1b0efc043013c7e14d046b0c..2a58a460f62460771215ee00ba7d16fd
      def setUp(self):
          self.marty, _ = get_user_model().objects.get_or_create(username="marty", password="mcfly")
 diff --git a/geonode/services/serviceprocessors/base.py b/geonode/services/serviceprocessors/base.py
-index 187ca890eedc311a0d424231e0de61ae73e1e494..b77029b573953a2e4224c31f74816fdc9ac361a8 100644
+index 187ca890e..b77029b57 100644
 --- a/geonode/services/serviceprocessors/base.py
 +++ b/geonode/services/serviceprocessors/base.py
 @@ -32,6 +32,7 @@ from geonode.harvesting.models import AsynchronousHarvestingSession, Harvester
@@ -5805,7 +5479,7 @@ index 187ca890eedc311a0d424231e0de61ae73e1e494..b77029b573953a2e4224c31f74816fdc
 <VEOGEO_BLANK_CONTEXT>
 <VEOGEO_BLANK_CONTEXT>
 diff --git a/geonode/services/test_selenium.py b/geonode/services/test_selenium.py
-index 582ccf8f73cbd88a77e6d89fe155cbf7222db32f..b6b22f3f3686109df8e0db758daba8f19d45cb8c 100644
+index 582ccf8f7..b6b22f3f3 100644
 --- a/geonode/services/test_selenium.py
 +++ b/geonode/services/test_selenium.py
 @@ -16,20 +16,34 @@
@@ -6020,7 +5694,7 @@ index 582ccf8f73cbd88a77e6d89fe155cbf7222db32f..b6b22f3f3686109df8e0db758daba8f1
 +            self.assertEqual(result["visible_rows_count"], self._source_row_count)
              self.assertEqual(result["hidden_row_count"], 0)
 diff --git a/geonode/services/tests.py b/geonode/services/tests.py
-index 4ab4dfbc1816e551303868c2b832a05e2fcacf1e..a4fcbe7d5d9fd824d2b9686deb7c3acb9299b5cf 100644
+index 4ab4dfbc1..a4fcbe7d5 100644
 --- a/geonode/services/tests.py
 +++ b/geonode/services/tests.py
 @@ -224,6 +224,7 @@ class ModuleFunctionsTestCase(StandardTestCase):
@@ -6056,7 +5730,7 @@ index 4ab4dfbc1816e551303868c2b832a05e2fcacf1e..a4fcbe7d5d9fd824d2b9686deb7c3acb
          cat = mock_catalog
          cat.get_workspace.return_value = None
 diff --git a/geonode/settings.py b/geonode/settings.py
-index a6821a777d8c4857fee56ba03b813bd7aa29c36e..c921c570aa46491a111917dbb1b3ea1ea7a8f2bf 100644
+index a6821a777..c921c570a 100644
 --- a/geonode/settings.py
 +++ b/geonode/settings.py
 @@ -24,6 +24,7 @@ import ast
@@ -6315,7 +5989,7 @@ index a6821a777d8c4857fee56ba03b813bd7aa29c36e..c921c570aa46491a111917dbb1b3ea1e
 -SAFE_URL_TRUSTED_HOSTS = ast.literal_eval(os.getenv("SAFE_URL_TRUSTED_HOSTS", "[]"))
 +SAFE_URL_TRUSTED_HOSTS = ast.literal_eval(os.getenv("NOXT_SAFE_URL_TRUSTED_HOSTS", os.getenv("SAFE_URL_TRUSTED_HOSTS", "[]")))
 diff --git a/geonode/tests/test_dump_thesaurus.py b/geonode/tests/test_dump_thesaurus.py
-index df7c234ff58a578e32ded36a76b1fc115c3fa6c1..5a8abbe60679c7eca1336b87c2cba581b1528166 100644
+index df7c234ff..5a8abbe60 100644
 --- a/geonode/tests/test_dump_thesaurus.py
 +++ b/geonode/tests/test_dump_thesaurus.py
 @@ -18,10 +18,12 @@
@@ -6401,7 +6075,7 @@ index df7c234ff58a578e32ded36a76b1fc115c3fa6c1..5a8abbe60679c7eca1336b87c2cba581
 +            )
          return out.getvalue().strip()
 diff --git a/geonode/tests/test_load_thesaurus.py b/geonode/tests/test_load_thesaurus.py
-index b4a21706506b8cdb80c7c5fae6c9cef2db6b97e9..63703aae37104b65d7bb72aa96f1ab4080ec59ea 100644
+index b4a217065..63703aae3 100644
 --- a/geonode/tests/test_load_thesaurus.py
 +++ b/geonode/tests/test_load_thesaurus.py
 @@ -29,7 +29,7 @@ from rdflib import Graph, Literal
@@ -6454,7 +6128,7 @@ index b4a21706506b8cdb80c7c5fae6c9cef2db6b97e9..63703aae37104b65d7bb72aa96f1ab40
      @staticmethod
      def __get_last_thesaurus():
 diff --git a/geonode/thumbs/tests/fixtures/resource_base.json b/geonode/thumbs/tests/fixtures/resource_base.json
-index 3d8abff69105ec38b60ee9cac3f74dc88a023253..0e95477361431c6db5cac6bff6e5c289d288a943 100644
+index 3d8abff69..0e9547736 100644
 --- a/geonode/thumbs/tests/fixtures/resource_base.json
 +++ b/geonode/thumbs/tests/fixtures/resource_base.json
 @@ -1,392 +1,362 @@
@@ -7189,7 +6863,7 @@ index 3d8abff69105ec38b60ee9cac3f74dc88a023253..0e95477361431c6db5cac6bff6e5c289
 \ No newline at end of file
 +]
 diff --git a/geonode/thumbs/tests/test_integration.py b/geonode/thumbs/tests/test_integration.py
-index 118a63d24bca1fc6f1dc69e2d9ff6b2269266d56..ec58d2e0d291810f790b40ab2169d5dacd73c48e 100644
+index 118a63d24..ec58d2e0d 100644
 --- a/geonode/thumbs/tests/test_integration.py
 +++ b/geonode/thumbs/tests/test_integration.py
 @@ -21,7 +21,11 @@ import re
@@ -7572,7 +7246,7 @@ index 118a63d24bca1fc6f1dc69e2d9ff6b2269266d56..ec58d2e0d291810f790b40ab2169d5da
 +                    if getattr(settings, "NOXT_GEOSERVER_CLOUD_ENABLED", False):
 +                        noxt_drop_test_datastore_table(table_name)
 diff --git a/geonode/thumbs/utils.py b/geonode/thumbs/utils.py
-index 7f67543f220713ce4a937e82df4370655e7fc13f..feda8c329fe7499aef59e8221476837d1a037011 100644
+index 7f67543f2..feda8c329 100644
 --- a/geonode/thumbs/utils.py
 +++ b/geonode/thumbs/utils.py
 @@ -181,10 +181,11 @@ def get_map(
@@ -7590,7 +7264,7 @@ index 7f67543f220713ce4a937e82df4370655e7fc13f..feda8c329fe7499aef59e8221476837d
              if access_token and not access_token.is_expired():
                  additional_kwargs["access_token"] = access_token.token
 diff --git a/geonode/upload/feature_validators.py b/geonode/upload/feature_validators.py
-index 15217327d4d10c184daa105090031b4bcb418b89..7084e898e9241c255ab34df6f073c97fc85ee5cf 100644
+index 15217327d..7084e898e 100644
 --- a/geonode/upload/feature_validators.py
 +++ b/geonode/upload/feature_validators.py
 @@ -18,9 +18,14 @@
@@ -7654,7 +7328,7 @@ index 15217327d4d10c184daa105090031b4bcb418b89..7084e898e9241c255ab34df6f073c97f
          if "restrictions" in restriction_info:
              if "enumeration" in restriction_info["restrictions"]:
 diff --git a/geonode/upload/handlers/common/tests_vector.py b/geonode/upload/handlers/common/tests_vector.py
-index c5ecfaabad9370a403387f47b7d5fbccca97650c..0dae7032da40592beaf7e354514727d3209bea26 100644
+index c5ecfaaba..0dae7032d 100644
 --- a/geonode/upload/handlers/common/tests_vector.py
 +++ b/geonode/upload/handlers/common/tests_vector.py
 @@ -63,7 +63,7 @@ class TestBaseVectorFileHandler(TestCase):
@@ -7706,7 +7380,7 @@ index c5ecfaabad9370a403387f47b7d5fbccca97650c..0dae7032da40592beaf7e354514727d3
              "-lco",
              "FID=fid",
 diff --git a/geonode/upload/handlers/common/vector.py b/geonode/upload/handlers/common/vector.py
-index 91738158ffc9d257d0a4dd389a33f13451582349..9bce35d30876ac8da8454fd585cac03a09b64087 100644
+index 91738158f..9bce35d30 100644
 --- a/geonode/upload/handlers/common/vector.py
 +++ b/geonode/upload/handlers/common/vector.py
 @@ -570,7 +570,7 @@ class BaseVectorFileHandler(BaseHandler):
@@ -7719,7 +7393,7 @@ index 91738158ffc9d257d0a4dd389a33f13451582349..9bce35d30876ac8da8454fd585cac03a
          )
          return [gdal_proxy]
 diff --git a/geonode/upload/handlers/remote/tests/test_wms.py b/geonode/upload/handlers/remote/tests/test_wms.py
-index 913136e8e1e1100dfabd5df79fd745204c9f34c7..e08df34d1ad8de2b5df4d544c6f19fc80669f7b3 100644
+index 913136e8e..e08df34d1 100644
 --- a/geonode/upload/handlers/remote/tests/test_wms.py
 +++ b/geonode/upload/handlers/remote/tests/test_wms.py
 @@ -17,7 +17,8 @@
@@ -7760,7 +7434,7 @@ index 913136e8e1e1100dfabd5df79fd745204c9f34c7..e08df34d1ad8de2b5df4d544c6f19fc8
      def test_extract_params_from_data(self):
          actual, _data = self.handler.extract_params_from_data(
 diff --git a/geonode/upload/publisher.py b/geonode/upload/publisher.py
-index 36ef48dc0380afb3a6c47ab7c225768e8ac1e9bf..2f7ac3d5bed67e46515ff4fa0bc5b0a4d9097193 100644
+index 36ef48dc0..2f7ac3d5b 100644
 --- a/geonode/upload/publisher.py
 +++ b/geonode/upload/publisher.py
 @@ -21,7 +21,7 @@ import os
@@ -7782,7 +7456,7 @@ index 36ef48dc0380afb3a6c47ab7c225768e8ac1e9bf..2f7ac3d5bed67e46515ff4fa0bc5b0a4
 <VEOGEO_BLANK_CONTEXT>
      def recalculate_geoserver_featuretype(self, dataset):
 diff --git a/geonode/upload/tests/end2end/integration.py b/geonode/upload/tests/end2end/integration.py
-index e5fc6ec7cc2f603487e147bb63b02f05deb262ba..0e235b9251d44f1357f062018ab9bdc8fed09318 100644
+index e5fc6ec7c..0e235b925 100644
 --- a/geonode/upload/tests/end2end/integration.py
 +++ b/geonode/upload/tests/end2end/integration.py
 @@ -154,10 +154,10 @@ class UploaderBase(GeoNodeBaseTestSupport):
@@ -7800,7 +7474,7 @@ index e5fc6ec7cc2f603487e147bb63b02f05deb262ba..0e235b9251d44f1357f062018ab9bdc8
      def check_dataset_geonode_page(self, path):
          """Check that the final dataset page render's correctly after
 diff --git a/geonode/upload/tests/end2end/test_end2end.py b/geonode/upload/tests/end2end/test_end2end.py
-index 8d2743de197302446d411e757d7032295c08f3bd..0c810e77ba01de0ec2826b65bc73d39a61c38d96 100644
+index 8d2743de1..0c810e77b 100644
 --- a/geonode/upload/tests/end2end/test_end2end.py
 +++ b/geonode/upload/tests/end2end/test_end2end.py
 @@ -18,13 +18,20 @@
@@ -8726,7 +8400,7 @@ index 8d2743de197302446d411e757d7032295c08f3bd..0c810e77ba01de0ec2826b65bc73d39a
 +                        f"{label} WFS returned neither a denial status nor an OGC exception: {response.text[:1000]}",
 +                    )
 diff --git a/geonode/upload/tests/integration.py b/geonode/upload/tests/integration.py
-index 4e2c113b483ccc1adf79540c1a8be79291b5afdc..122fb61b560cca8c123729f07ec7d276b6da70d4 100644
+index 4e2c113b4..122fb61b5 100644
 --- a/geonode/upload/tests/integration.py
 +++ b/geonode/upload/tests/integration.py
 @@ -155,10 +155,10 @@ class UploaderBase(GeoNodeBaseTestSupport):
@@ -8744,7 +8418,7 @@ index 4e2c113b483ccc1adf79540c1a8be79291b5afdc..122fb61b560cca8c123729f07ec7d276
      def check_dataset_geonode_page(self, path):
          """Check that the final dataset page render's correctly after
 diff --git a/geonode/upload/tests/test_settings.py b/geonode/upload/tests/test_settings.py
-index a157654dae3c9d3e628f35c249c71a72c6a02cbd..828d24bf20d6162fdd8e29a884593d857e3f9ba2 100644
+index a157654da..828d24bf2 100644
 --- a/geonode/upload/tests/test_settings.py
 +++ b/geonode/upload/tests/test_settings.py
 @@ -120,7 +120,7 @@ OGC_SERVER = {
@@ -8757,7 +8431,7 @@ index a157654dae3c9d3e628f35c249c71a72c6a02cbd..828d24bf20d6162fdd8e29a884593d85
          "BACKEND_WRITE_ENABLED": True,
          "WPS_ENABLED": False,
 diff --git a/geonode/utils.py b/geonode/utils.py
-index 34c60541102c025c154f0b3c405a3b1b1c3df75a..718640e7fc7bf405c52a36e1e94a1f033f3557f2 100755
+index 34c605411..718640e7f 100755
 --- a/geonode/utils.py
 +++ b/geonode/utils.py
 @@ -296,7 +296,7 @@ class OGC_Servers_Handler:
@@ -8779,7 +8453,7 @@ index 34c60541102c025c154f0b3c405a3b1b1c3df75a..718640e7fc7bf405c52a36e1e94a1f03
 <VEOGEO_BLANK_CONTEXT>
      def __getitem__(self, alias):
 diff --git a/pyproject.toml b/pyproject.toml
-index 11da64f5572380da7066c4948ca248ee4d0498a9..dba349889f30fc384f658b34e5e53c3d0f117f7a 100644
+index 11da64f55..566bbbcf4 100644
 --- a/pyproject.toml
 +++ b/pyproject.toml
 @@ -93,7 +93,7 @@ dependencies = [
@@ -8787,7 +8461,7 @@ index 11da64f5572380da7066c4948ca248ee4d0498a9..dba349889f30fc384f658b34e5e53c3d
 <VEOGEO_BLANK_CONTEXT>
      # GeoNode org maintained apps.
 -    "django_geonode_mapstore_client @ https://github.com/GeoNode/geonode-mapstore-client/archive/refs/heads/master.zip",
-+    "django_geonode_mapstore_client @ https://github.com/veogeo/geonoxt-mapstore-client/releases/download/mapstore-client-5.1.0.dev0-fd9b014f1937/django_geonode_mapstore_client-5.1.0.dev0-py3-none-any.whl#sha256=5694223a9e050bbc7644952ac744b7fc7c04ccd8fc7eb3bdd4f0c732518e1715",
++    "django_geonode_mapstore_client @ https://github.com/veogeo/geonoxt-mapstore-client/releases/download/mapstore-client-5.1.0.dev0-8a124bb6225f/django_geonode_mapstore_client-5.1.0.dev0-py3-none-any.whl#sha256=b31ccc40efeea74d248ccb254d11c8e557adc6f9d7e29f27db025928519b2de1",
      "django-avatar==8.0.1",
      "geonode-oauth-toolkit==2.2.3.1",
      "geonode-announcements==2.0.2.2",
@@ -8801,7 +8475,7 @@ index 11da64f5572380da7066c4948ca248ee4d0498a9..dba349889f30fc384f658b34e5e53c3d
  [tool.setuptools.dynamic]
  version = {attr = "geonode.__version_str__"}
 diff --git a/tasks.py b/tasks.py
-index 101f97b7c499dc4bd8fbfd726547a800036700bd..e3e33fc94fa57619d2a243b3d806f0fd53615bce 100755
+index 101f97b7c..e3e33fc94 100755
 --- a/tasks.py
 +++ b/tasks.py
 @@ -92,6 +92,7 @@ def update(ctx):
@@ -8837,7 +8511,7 @@ index 101f97b7c499dc4bd8fbfd726547a800036700bd..e3e33fc94fa57619d2a243b3d806f0fd
      ctx.run(f"source {override_env}", pty=True)
 diff --git a/test-cloud.sh b/test-cloud.sh
 new file mode 100755
-index 0000000000000000000000000000000000000000..678f8079e79e313bbccb42215765c4a27d8f56fe
+index 000000000..678f8079e
 --- /dev/null
 +++ b/test-cloud.sh
 @@ -0,0 +1,59 @@

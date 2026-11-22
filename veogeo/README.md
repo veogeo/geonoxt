@@ -1,22 +1,29 @@
 # GeoNoXT GeoNode overlay
 
-The `cn-vg` branch keeps its committed GeoNode tree at the upstream base. This
-directory contains the GeoNoXT sources and a reproducible patch for the
-GeoNode integration and deployment files used by the GeoServer Cloud stack.
-The patch records full upstream blob IDs; the applicator stops if the base no
-longer matches instead of applying changes to unexpected locations.
+This directory keeps GeoNoXT-specific code and integration changes outside
+the GeoNode source tree. The patch is applied to a generated copy of `HEAD`
+under the ignored `veogeo/target/geonode-cloud/source` directory. Django and
+Celery mount that copy, leaving the checked-out upstream files untouched. If
+an upstream update makes the patch stop applying, materialization stops before
+replacing the current generated source.
 
 ## Contents
 
 - `src/geonoxt/`: installable Cloud authentication, token/session, ACL, and
   management-command implementation.
-- `src/docker/` and `src/seed-cloud-demo.sh`: source for optional clean-state
-  checks and example data seeding.
+- `src/geonoxt/gsxt_rest.py`, `urls_gsxt_overlay.py`, and
+  `settings_gsxt_overlay.py`: the dataset-authorized GeoServer REST and PDF
+  gateway, selected only by the Cloud Compose overlay.
+- `src/docker/`: isolated GeoServer Cloud service-discovery, ACL, WPS, GWC,
+  and Nginx configuration mounted by the local Cloud stack.
+- `src/docker/noxt_cloud_test_state.py`, `src/docker/noxt_seed_cloud_demo.py`,
+  and `src/seed-cloud-demo.sh`: optional clean-state checks and demo seeding.
 - `patches/geonode-cloud-overlay.patch`: settings, authentication/ACL adapters,
   test coverage, Docker Compose/runtime configuration, and related project
   integration changes.
-- `apply-overlay.sh`: applies the patch and copies the source modules into the
-  GeoNode build tree; running it twice is safe.
+- `apply-overlay.sh`: builds the isolated GeoNode source tree from `HEAD`, the
+  integration patch, and the files under `src/`. It leaves the source checkout
+  untouched and can be run again safely.
 
 ## Build or run the Cloud stack
 
@@ -26,19 +33,11 @@ From the repository root on `cn-vg`, run:
 ./veogeo/apply-overlay.sh
 ```
 
-Then use the repository's documented Docker Compose command. The overlay
-includes the PGConfig-backed GeoServer Cloud configuration and keeps demo
-seeding opt-in through `seed-cloud-demo.sh`.
+The launcher generates the patched source tree and mounts it into Django and
+Celery. The overlay includes the PGConfig-backed GeoServer Cloud configuration
+and keeps demo seeding opt-in through `seed-cloud-demo.sh`.
 
-After changing files under `src/`, update the integration patch only where
-GeoNode extension points need wiring. Keep the upstream checkout clean before
-applying the overlay, so the blob check can verify the expected base.
-
-The patch displays removed upstream warning lines ending in a space as
-`<SPACE>` so the overlay source itself stays clean; the applicator restores the
-original character while applying the patch.
-
-`<VEOGEO_SPACE>`, `<VEOGEO_TAB>`, `<VEOGEO_CR>`, and
-`<VEOGEO_BLANK_CONTEXT>` encode whitespace from the source diff so the patch
-file itself stays clean. The applicator expands these markers before Git checks
-or applies the patch.
+Keep GeoNode-specific changes in this directory: `src/` for new or replaced
+modules and `patches/geonode-cloud-overlay.patch` for integrations that must
+modify upstream extension points. The patch is generated against `HEAD`; review
+its changes whenever the upstream base is updated.

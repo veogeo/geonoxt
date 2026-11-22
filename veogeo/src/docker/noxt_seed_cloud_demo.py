@@ -189,13 +189,14 @@ def noxt_set_demo_permissions(noxt_dataset):
     )
 
 
-def noxt_ensure_dataset(noxt_name, noxt_upload, noxt_expected_store):
+def noxt_ensure_dataset(noxt_name, noxt_upload, noxt_expected_store, noxt_owner):
     noxt_dataset = Dataset.objects.filter(alternate__icontains=f"geonode:{noxt_name}").first()
     if noxt_dataset is not None and noxt_dataset.store != noxt_expected_store:
         noxt_remove_misplaced_feature(noxt_name, noxt_dataset.store)
         noxt_dataset.delete()
         noxt_dataset = None
     if noxt_dataset is None:
+        noxt_client.force_authenticate(user=noxt_owner)
         with noxt_upload() as noxt_file:
             with override_settings(ASYNC_SIGNALS=False):
                 noxt_response = noxt_client.post(
@@ -203,10 +204,15 @@ def noxt_ensure_dataset(noxt_name, noxt_upload, noxt_expected_store):
                     data={"base_file": noxt_file, "action": "upload"},
                 )
         noxt_wait_import(noxt_response)
+        noxt_client.force_authenticate(user=noxt_admin)
         noxt_dataset = Dataset.objects.filter(alternate__icontains=f"geonode:{noxt_name}").first()
     if noxt_dataset is None:
         raise CommandError(f"GeoNode did not persist the expected demo dataset {noxt_name}.")
+    if noxt_dataset.owner_id != noxt_owner.pk:
+        noxt_dataset.owner = noxt_owner
+        noxt_dataset.save(update_fields=["owner"])
     noxt_set_demo_permissions(noxt_dataset)
+    print(f"{noxt_name}: owner={noxt_owner.username}")
     return noxt_dataset
 
 
@@ -229,6 +235,7 @@ try:
         "noxt_demo_roads",
         lambda: open(noxt_vector_path, "rb"),
         "geonode_data",
+        noxt_users["noxt-bearer-test"],
     )
 finally:
     shutil.rmtree(noxt_vector_dir, ignore_errors=True)
@@ -242,9 +249,10 @@ try:
         "noxt_demo_elevation",
         lambda: open(noxt_raster_path, "rb"),
         "noxt_demo_elevation",
+        noxt_users["noxt-bearer-outsider"],
     )
 finally:
     shutil.rmtree(noxt_raster_dir, ignore_errors=True)
 
-print("Persistent GeoNode demo data is ready: noxt_demo_roads (vector), noxt_demo_elevation (raster).")
+print("Persistent GeoNode demo data is ready: roads (vector) owned by noxt-bearer-test and elevation (raster) owned by noxt-bearer-outsider.")
 print("Reusable test accounts are ready: noxt-bearer-test and noxt-bearer-outsider.")
