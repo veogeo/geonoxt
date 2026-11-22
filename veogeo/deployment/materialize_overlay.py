@@ -73,6 +73,9 @@ def main() -> None:
             stdout=subprocess.PIPE,
         ).stdout
         subprocess.run(["tar", "-xf", "-", "-C", str(staging)], input=archive, check=True)
+        # The overlay itself is committed, but it belongs to the checkout, not
+        # to the generated GeoNode application source mounted into containers.
+        shutil.rmtree(staging / "veogeo", ignore_errors=True)
 
         with tempfile.NamedTemporaryFile(prefix="geonode-cloud-overlay-", suffix=".patch") as patch_file:
             patch_file.write(patch_bytes)

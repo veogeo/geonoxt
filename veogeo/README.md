@@ -2,7 +2,7 @@
 
 This directory keeps GeoNoXT-specific code and integration changes outside
 the GeoNode source tree. The patch is applied to a generated copy of `HEAD`
-under the ignored `veogeo/target/geonode-cloud/source` directory. Django and
+under the ignored `veogeo/target/reimplementation/source` directory. Django and
 Celery mount that copy, leaving the checked-out upstream files untouched. If
 an upstream update makes the patch stop applying, materialization stops before
 replacing the current generated source.

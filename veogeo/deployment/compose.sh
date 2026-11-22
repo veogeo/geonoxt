@@ -3,10 +3,10 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 ENV_FILE="$ROOT/.env.geoserver-cloud"
-SOURCE_COMPOSE="$ROOT/veogeo/target/geonode-cloud/source/docker-compose.yml"
 RENDERED_DIR="$ROOT/veogeo/target/geonode-cloud"
 RENDERED_COMPOSE="$RENDERED_DIR/docker-compose.yml"
-OVERLAY_SOURCE="$RENDERED_DIR/source"
+OVERLAY_SOURCE="$ROOT/veogeo/target/reimplementation/source"
+SOURCE_COMPOSE="$OVERLAY_SOURCE/docker-compose.yml"
 STACK="$ROOT/veogeo/deployment/docker-compose.geoserver-cloud-stack.yml"
 
 if [[ ! -f "$ENV_FILE" ]]; then
