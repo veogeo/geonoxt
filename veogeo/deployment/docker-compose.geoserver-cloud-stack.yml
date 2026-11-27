@@ -1,6 +1,6 @@
 # Single local entry point for the GeoNode + GeoServer Cloud development stack.
-# Source services remain in their upstream Compose files; this file combines them
-# under one Compose project and one service-discovery network.
+# GeoServer Cloud Compose inputs are materialized and adapted locally by compose.sh.
+# This file combines both stacks under one project and service-discovery network.
 name: geonode-cloud-oidc
 
 include:
@@ -10,13 +10,14 @@ include:
     project_directory: ${NOXT_GEONODE_REPO_PATH:?Set NOXT_GEONODE_REPO_PATH to the GeoNode checkout}
     env_file: ${NOXT_GEONODE_REPO_PATH:?Set NOXT_GEONODE_REPO_PATH to the GeoNode checkout}/.env_dev
   - path:
-      - ${NOXT_GEOSERVER_CLOUD_REPO_PATH:?Set NOXT_GEOSERVER_CLOUD_REPO_PATH to the GeoServer Cloud checkout}/compose/compose.yml
-      - ${NOXT_GEOSERVER_CLOUD_REPO_PATH:?Set NOXT_GEOSERVER_CLOUD_REPO_PATH to the GeoServer Cloud checkout}/compose/catalog-pgconfig.yml
+      - ${NOXT_GEONODE_REPO_PATH:?Set NOXT_GEONODE_REPO_PATH to the GeoNode checkout}/veogeo/target/geonode-cloud/geoserver-cloud-compose/compose.yml
+      - ${NOXT_GEONODE_REPO_PATH:?Set NOXT_GEONODE_REPO_PATH to the GeoNode checkout}/veogeo/target/geonode-cloud/geoserver-cloud-compose/catalog-pgconfig.yml
       - ${NOXT_GEONODE_REPO_PATH:?Set NOXT_GEONODE_REPO_PATH to the GeoNode checkout}/veogeo/deployment/docker-compose.geoserver-cloud-runtime.yml
+      - ${NOXT_GEONODE_REPO_PATH:?Set NOXT_GEONODE_REPO_PATH to the GeoNode checkout}/veogeo/deployment/docker-compose.geoserver-cloud-sldservice.yml
     project_directory: ${NOXT_GEOSERVER_CLOUD_REPO_PATH:?Set NOXT_GEOSERVER_CLOUD_REPO_PATH to the GeoServer Cloud checkout}/compose
     env_file: ${NOXT_GEOSERVER_CLOUD_REPO_PATH:?Set NOXT_GEOSERVER_CLOUD_REPO_PATH to the GeoServer Cloud checkout}/compose/.env
 
-# Give this GeoServer Cloud profile its own clean GeoNode/PostGIS and pgconfig volumes.
+# Share GeoNode's PostgreSQL server; keep GeoServer Cloud catalog data in its own database.
 volumes:
   statics:
     name: ${NOXT_GEONODE_STATICS_VOLUME:-geonode-cloud-oidc-clean-statics}
@@ -28,8 +29,6 @@ volumes:
     name: ${NOXT_GEOSERVER_CLOUD_DATA_VOLUME:-geonode-cloud-oidc-pgconfig-geoserver-data}
   geowebcache_data:
     name: ${NOXT_GEOSERVER_CLOUD_CACHE_VOLUME:-geonode-cloud-oidc-pgconfig-geowebcache-data}
-  geodatabase_data:
-    name: ${NOXT_GEOSERVER_CLOUD_DB_VOLUME:-geonode-cloud-oidc-pgconfig-db}
 
 # Start reconciliation and publishing only after Cloud's gateway (network alias
 # geoserver:9090), ACL, and

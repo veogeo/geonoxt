@@ -13,7 +13,10 @@ replacing the current generated source.
   management-command implementation.
 - `src/geonoxt/gsxt_rest.py`, `urls_gsxt_overlay.py`, and
   `settings_gsxt_overlay.py`: the dataset-authorized GeoServer REST and PDF
-  gateway, selected only by the Cloud Compose overlay.
+  gateway, plus an authenticated read-only SLDService capabilities route.
+  This GeoNode-specific gateway stays here. The GeoServer Cloud checkout owns
+  the generic SLDService registration module; GeoNode Compose only builds and
+  mounts that module for the local stack.
 - `src/docker/`: isolated GeoServer Cloud service-discovery, ACL, WPS, GWC,
   and Nginx configuration mounted by the local Cloud stack.
 - `src/docker/noxt_cloud_test_state.py`, `src/docker/noxt_seed_cloud_demo.py`,

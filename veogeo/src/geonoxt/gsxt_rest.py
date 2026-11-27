@@ -4,6 +4,7 @@ import json
 import logging
 import re
 import uuid
+from datetime import timedelta
 from urllib.parse import parse_qs, quote, urlencode, urljoin, urlsplit
 
 import requests
@@ -11,13 +12,17 @@ from django.conf import settings
 from django.core.cache import cache
 from django.db.models import Q
 from django.http import HttpResponse
+from django.http.request import RawPostDataException
+from django.utils import timezone
 from rest_framework.authentication import SessionAuthentication
+from rest_framework.parsers import BaseParser
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.views import APIView
 
 from geonode.geoserver.helpers import style_update
 from geonode.geoserver.signals import geoserver_post_save_local
 from geonode.layers.models import Dataset, Style
+from geonoxt.models import GeoServerStyleScope
 from geonoxt.oauth import GeoNodeCloudJWTAuthentication
 
 
@@ -58,34 +63,29 @@ def _style_name(raw_name, request):
     return name.rsplit(":", 1)[-1]
 
 
-def _style_cache_key(workspace, style_name):
-    return f"gsxt-style-context:{workspace}:{style_name}"
-
-
-def _cached_style_context(workspace, style_name):
-    value = cache.get(_style_cache_key(workspace, style_name), {})
-    return value if isinstance(value, dict) else {}
-
-
 def _remember_style_context(dataset, style_name, user):
     if not style_name:
         return
-    key = _style_cache_key(dataset.workspace, style_name)
-    contexts = _cached_style_context(dataset.workspace, style_name)
-    contexts[str(user.pk)] = str(dataset.pk)
-    cache.set(key, contexts, timeout=_IMPORT_CONTEXT_TTL)
+    now = timezone.now()
+    GeoServerStyleScope.objects.filter(expires_at__lte=now).delete()
+    GeoServerStyleScope.objects.update_or_create(
+        dataset_id=dataset.pk,
+        user_id=user.pk,
+        workspace=dataset.workspace,
+        style_name=style_name,
+        defaults={"expires_at": now + timedelta(seconds=_IMPORT_CONTEXT_TTL)},
+    )
 
 
 def _forget_style_context(dataset, style_name, user):
     if not style_name:
         return
-    key = _style_cache_key(dataset.workspace, style_name)
-    contexts = _cached_style_context(dataset.workspace, style_name)
-    contexts.pop(str(user.pk), None)
-    if contexts:
-        cache.set(key, contexts, timeout=_IMPORT_CONTEXT_TTL)
-    else:
-        cache.delete(key)
+    GeoServerStyleScope.objects.filter(
+        dataset_id=dataset.pk,
+        user_id=user.pk,
+        workspace=dataset.workspace,
+        style_name=style_name,
+    ).delete()
 
 
 def _style_is_attached(dataset, style_name):
@@ -105,8 +105,13 @@ def _style_datasets(style_name):
 def _style_visible_to_dataset(dataset, style_name, user):
     if _style_is_attached(dataset, style_name):
         return True
-    contexts = _cached_style_context(dataset.workspace, style_name)
-    return contexts.get(str(user.pk)) == str(dataset.pk)
+    return GeoServerStyleScope.objects.filter(
+        dataset_id=dataset.pk,
+        user_id=user.pk,
+        workspace=dataset.workspace,
+        style_name=style_name,
+        expires_at__gt=timezone.now(),
+    ).exists()
 
 
 def _all_style_datasets_editable(user, style_name):
@@ -155,6 +160,21 @@ def _upstream_url(rest_path, query_params=None):
     url = base + "/" + quote(suffix, safe="/:@-._~")
     query = _query_string(query_params or {})
     return f"{url}?{query}" if query else url
+
+
+def _raw_request_body(request):
+    """Return the original body, including when a DRF parser already consumed it."""
+    django_request = getattr(request, "_request", request)
+    try:
+        return django_request.body
+    except RawPostDataException:
+        # SLDXMLParser returns the untouched bytes. Restore them on Django's
+        # request so GeoNode's style_update helper can read request.body too.
+        parsed_body = getattr(request, "_data", None)
+        if not isinstance(parsed_body, bytes):
+            raise
+        django_request._body = parsed_body
+        return parsed_body
 
 
 def _upstream_request(method, rest_path, request=None, query_params=None, body=None, extra_headers=None):
@@ -212,6 +232,13 @@ def _rewrite_response_urls(content, dataset):
             if path:
                 content = content.replace(path + b"/rest/", gateway + b"rest/")
     return content
+
+
+def _style_resource_extra_headers(method, path):
+    """Avoid JSON content negotiation for raw SLD reads from GeoServer."""
+    if method in ("GET", "HEAD") and path.lower().endswith(".sld"):
+        return {"Accept": "*/*"}
+    return None
 
 
 def _response(upstream, dataset):
@@ -859,9 +886,25 @@ def _import_access(dataset, user, method, rest_path, request):
     return None, _reject("This Importer task operation is outside the dataset scope.", 405)
 
 
+class SLDXMLParser(BaseParser):
+    """Read GeoServer SLD XML as raw bytes without decoding or reshaping it."""
+
+    media_type = "application/vnd.ogc.sld+xml"
+
+    def parse(self, stream, media_type=None, parser_context=None):
+        body = stream.read()
+        request = (parser_context or {}).get("request")
+        django_request = getattr(request, "_request", request)
+        if django_request is not None:
+            # Preserve the raw bytes for the REST forwarder and GeoNode helpers.
+            django_request._body = body
+        return body
+
+
 class DatasetScopedGeoServerRESTView(APIView):
     """GeoNode-authorized gateway for a small, explicit GeoServer REST surface."""
 
+    parser_classes = (*APIView.parser_classes, SLDXMLParser)
     authentication_classes = (GeoNodeCloudJWTAuthentication, SessionAuthentication)
     permission_classes = (IsAuthenticated,)
 
@@ -901,12 +944,15 @@ class DatasetScopedGeoServerRESTView(APIView):
             style_name, error = _style_access(dataset, request.user, method, path, request)
             if error:
                 return error
+            body = _raw_request_body(request)
+            extra_headers = _style_resource_extra_headers(method, path)
             upstream = _upstream_request(
                 method,
                 path,
                 request=request,
                 query_params=request.query_params,
-                body=request._request.body,
+                body=body,
+                extra_headers=extra_headers,
             )
             if upstream.status_code < 300 and method in ("POST", "PUT", "DELETE"):
                 try:
@@ -1062,6 +1108,32 @@ class DatasetScopedGeoServerRESTView(APIView):
             return _reject("This Importer operation is not exposed through the dataset gateway.", 405)
 
         return _reject("This GeoServer REST endpoint is not exposed by the GSXT overlay.", 404)
+
+
+class GeoServerSLDServiceCapabilitiesView(APIView):
+    """Expose only SLDService's global, read-only format capabilities."""
+
+    authentication_classes = (GeoNodeCloudJWTAuthentication, SessionAuthentication)
+    permission_classes = (IsAuthenticated,)
+
+    def dispatch(self, request, *args, **kwargs):
+        if not getattr(settings, "NOXT_GEOSERVER_CLOUD_ENABLED", False):
+            return _reject("GeoServer Cloud Bearer authentication is required.", 503)
+        return super().dispatch(request, *args, **kwargs)
+
+    def get(self, request, output_format):
+        rest_path = f"rest/sldservice/capabilities.{output_format}"
+        upstream = _upstream_request("GET", rest_path, request=request, query_params=request.query_params)
+        response = HttpResponse(
+            upstream.content,
+            status=upstream.status_code,
+            content_type=upstream.headers.get("Content-Type", "application/octet-stream"),
+        )
+        for header in ("Cache-Control", "ETag", "Last-Modified"):
+            value = upstream.headers.get(header)
+            if value:
+                response[header] = value
+        return response
 
 
 class GeoServerPrintOverlayView(APIView):

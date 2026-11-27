@@ -40,15 +40,72 @@ if legacy_volume is not None:
 destination.write_text("".join(lines))
 PYGEN
 
+# Resolve source locations before materializing the local Compose copies.
 export NOXT_GEONODE_REPO_PATH="${NOXT_GEONODE_REPO_PATH:-$ROOT}"
 DEFAULT_CLOUD_REPO="$(dirname "$ROOT")/geoserver-cloud"
 export NOXT_GEOSERVER_CLOUD_REPO_PATH="${NOXT_GEOSERVER_CLOUD_REPO_PATH:-$DEFAULT_CLOUD_REPO}"
+
+# Materialize GeoServer Cloud Compose sources locally, then adapt only these
+# ignored copies to use GeoNode's existing PostgreSQL service. Upstream files
+# remain untouched.
+CLOUD_COMPOSE_DIR="$NOXT_GEOSERVER_CLOUD_REPO_PATH/compose"
+CLOUD_COMPOSE_COPY="$RENDERED_DIR/geoserver-cloud-compose"
+mkdir -p "$CLOUD_COMPOSE_COPY"
+cp "$CLOUD_COMPOSE_DIR/compose.yml" "$CLOUD_COMPOSE_COPY/compose.yml"
+cp "$CLOUD_COMPOSE_DIR/infra.yml" "$CLOUD_COMPOSE_COPY/infra.yml"
+cp "$CLOUD_COMPOSE_DIR/catalog-pgconfig.yml" "$CLOUD_COMPOSE_COPY/catalog-pgconfig.yml"
+cp "$CLOUD_COMPOSE_DIR/templates.yml" "$CLOUD_COMPOSE_COPY/templates.yml"
+python3 - "$CLOUD_COMPOSE_COPY" <<'PYPG'
+from pathlib import Path
+import re
+import sys
+
+folder = Path(sys.argv[1])
+compose = folder / 'compose.yml'
+text = compose.read_text()
+if text.count('geodatabase') != 3:
+    raise SystemExit('Unexpected GeoServer Cloud compose.yml geodatabase references; refusing to patch')
+text = text.replace('geodatabase', 'db')
+if text.count('  - ./infra.yml') != 1:
+    raise SystemExit('Expected one nested infra.yml include in GeoServer Cloud compose.yml')
+text = text.replace('  - ./infra.yml', f'  - {(folder / "infra.yml").resolve()}')
+compose.write_text(text)
+
+catalog = folder / 'catalog-pgconfig.yml'
+text = catalog.read_text()
+if text.count('geodatabase') != 1:
+    raise SystemExit('Unexpected catalog-pgconfig.yml geodatabase references; refusing to patch')
+catalog.write_text(text.replace('geodatabase', 'db'))
+
+infra = folder / 'infra.yml'
+lines = infra.read_text().splitlines(keepends=True)
+volume_start = next((i for i, line in enumerate(lines) if line.rstrip('\r\n') == 'volumes:'), None)
+services_start = next((i for i, line in enumerate(lines) if line.rstrip('\r\n') == 'services:'), None)
+if volume_start is None or services_start is None or services_start <= volume_start:
+    raise SystemExit('Unexpected infra.yml top-level sections; refusing to patch')
+volume_block = ''.join(lines[volume_start + 1:services_start])
+if re.findall(r'^  ([A-Za-z0-9_-]+):\s*$', volume_block, re.M) != ['geodatabase_data']:
+    raise SystemExit('Unexpected infra.yml volumes; refusing to remove database volume')
+del lines[volume_start:services_start]
+service_start = next((i for i, line in enumerate(lines) if line.rstrip('\r\n') == '  geodatabase:'), None)
+if service_start is None:
+    raise SystemExit('Could not find the GeoServer Cloud geodatabase service')
+service_end = next((i for i in range(service_start + 1, len(lines)) if re.match(r'^  [A-Za-z0-9_-]+:\s*$', lines[i])), len(lines))
+del lines[service_start:service_end]
+infra.write_text(''.join(lines))
+PYPG
+
 export NOXT_GEONODE_STACK_COMPOSE_PATH="$RENDERED_COMPOSE"
 export NOXT_GEONODE_OVERLAY_SOURCE_PATH="$OVERLAY_SOURCE"
+export NOXT_GEOSERVER_SLD_SERVICE_LIBS="${NOXT_GEOSERVER_SLD_SERVICE_LIBS:-$NOXT_GEOSERVER_CLOUD_REPO_PATH/veogeo/target/sldservice-libs}"
 
 if [[ "${1:-}" == "up" && "$OVERLAY_UPDATED" == "1" ]]; then
   shift
   set -- up --force-recreate "$@"
+fi
+
+if [[ "${1:-}" == "up" || "${1:-}" == "create" ]]; then
+  "$NOXT_GEOSERVER_CLOUD_REPO_PATH/veogeo/build-sldservice-libs.sh" "$NOXT_GEOSERVER_SLD_SERVICE_LIBS"
 fi
 
 exec docker compose --env-file "$ENV_FILE" --project-directory "$ROOT" -f "$STACK" "$@"

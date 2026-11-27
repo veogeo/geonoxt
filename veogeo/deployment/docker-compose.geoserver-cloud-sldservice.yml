@@ -1,0 +1,8 @@
+# Mounts the GeoServer Cloud-owned SLDService libraries only in restconfig.
+services:
+  restconfig:
+    environment:
+      # Keep Cloud image libraries intact while loading GeoNode deployment SLDService jars.
+      LOADER_PATH: /opt/additional_libs,/opt/sldservice_libs
+    volumes:
+      - ${NOXT_GEOSERVER_SLD_SERVICE_LIBS:?compose.sh builds this Cloud-owned overlay before startup}:/opt/sldservice_libs:ro

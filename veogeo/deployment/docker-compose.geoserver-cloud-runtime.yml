@@ -4,7 +4,7 @@ x-geoserver-cloud-acl-client-environment: &geoserver-cloud-acl-client-environmen
   SPRING_PROFILES_ACTIVE: "${GEOSERVER_DEFAULT_PROFILES:-default,acl},pgconfig,discovery-consul"
   GEOSERVER_ADMIN_USERNAME: ${NOXT_GEOSERVER_ADMIN_USER:-admin}
   GEOSERVER_ADMIN_PASSWORD: ${NOXT_GEOSERVER_ADMIN_PASSWORD:?Set the GeoServer REST admin password}
-  PGCONFIG_HOST: geodatabase
+  PGCONFIG_HOST: db
   PGCONFIG_PORT: "5432"
   PGCONFIG_DATABASE: ${NOXT_GEOSERVER_CLOUD_PG_DATABASE:-geoserver}
   PGCONFIG_SCHEMA: pgconfig
@@ -13,8 +13,9 @@ x-geoserver-cloud-acl-client-environment: &geoserver-cloud-acl-client-environmen
   PGCONFIG_INITIALIZE: "true"
   ACL_USERNAME: geoserver
   ACL_PASSWORD: ${NOXT_GEOSERVER_ADMIN_PASSWORD:?Set the GeoServer REST admin password}
-  # Keep the legacy opaque GeoNode OAuth2 extension disabled; JWT is handled by bearer-auth.
+  # Keep the legacy GeoNode OAuth2 extension off for this JWT Bearer deployment.
   GEOSERVER_SECURITY_GEONODE_ENABLED: "false"
+  # Enable the generic per-service Bearer JWT validator from GeoServer Cloud.
   GEOSERVER_EXTENSION_SECURITY_BEARER_AUTH_ENABLED: "${NOXT_GEOSERVER_CLOUD_BEARER_AUTH_ENABLED:-false}"
   GEOSERVER_EXTENSION_SECURITY_BEARER_AUTH_ISSUER_URI: "${NOXT_GEOSERVER_CLOUD_ISSUER_URI:-${SITEURL}/o/}"
   GEOSERVER_EXTENSION_SECURITY_BEARER_AUTH_JWK_SET_URI: "${NOXT_GEOSERVER_CLOUD_JWK_SET_URI-http://django:8000/o/.well-known/jwks.json}"
@@ -27,21 +28,21 @@ x-geoserver-cloud-acl-client-environment: &geoserver-cloud-acl-client-environmen
 
 x-geonode-statics-volume: &geonode-statics-volume
   - type: volume
-    source: geonode_statics
+    source: statics
     target: /mnt/volumes/statics
     read_only: true
 
 x-geoserver-cloud-wps-volumes: &geoserver-cloud-wps-volumes
   - ${NOXT_GEONODE_REPO_PATH:?Set NOXT_GEONODE_REPO_PATH to the GeoNode checkout}/veogeo/src/docker/geoserver-cloud-wps-urlchecks.xml:/opt/app/data_directory/security/urlchecks.xml:ro
   - type: volume
-    source: geonode_statics
+    source: statics
     target: /mnt/volumes/statics
     read_only: true
 
 x-geoserver-cloud-wms-gwc-volumes: &geoserver-cloud-wms-gwc-volumes
   - ${NOXT_GEONODE_REPO_PATH:?Set NOXT_GEONODE_REPO_PATH to the GeoNode checkout}/veogeo/src/docker/geoserver-cloud-gwc-gs.xml:/opt/app/data_directory/gwc-gs.xml:ro
   - type: volume
-    source: geonode_statics
+    source: statics
     target: /mnt/volumes/statics
     read_only: true
 
@@ -49,6 +50,12 @@ x-geoserver-cloud-catalog-volumes: &geoserver-cloud-catalog-volumes
   - geoserver_data:/opt/geoserver_data
   - geowebcache_data:/opt/geowebcache_data
   - ${NOXT_GEOSERVER_CLOUD_REPO_PATH:?Set NOXT_GEOSERVER_CLOUD_REPO_PATH to the GeoServer Cloud checkout}/compose/secrets/aws:/opt/app/home/.aws
+
+x-geoserver-cloud-ows-environment: &geoserver-cloud-ows-environment
+  <<: *geoserver-cloud-acl-client-environment
+  # The upstream JVM defaults to an 80% heap; leave headroom under the 2 GiB
+  # container limit for native memory used by WFS/WCS/GWC request processing.
+  JAVA_OPTS: "${JAVA_OPTS_GEOSERVER:-} -XX:MaxRAMPercentage=55 -XX:InitialRAMPercentage=15"
 
 services:
   db:
@@ -60,11 +67,6 @@ services:
         source: ${NOXT_GEONODE_REPO_PATH:?Set NOXT_GEONODE_REPO_PATH to the GeoNode checkout}/veogeo/src/docker/postgresql/initdb/zzzz_create_geonode_datastore.sql
         target: /docker-entrypoint-initdb.d/zzzz_create_geonode_datastore.sql
         read_only: true
-  geodatabase:
-    environment:
-      POSTGRES_DB: ${NOXT_GEOSERVER_CLOUD_PG_DATABASE:-geoserver}
-      POSTGRES_USER: ${NOXT_GEOSERVER_CLOUD_PG_USER:?Set the GeoServer Cloud PostgreSQL user}
-      POSTGRES_PASSWORD: ${NOXT_GEOSERVER_CLOUD_PG_PASSWORD:?Set the GeoServer Cloud PostgreSQL password}
   init-test-data:
     volumes: !override
       - geoserver_data:/opt/geoserver_data
@@ -86,17 +88,20 @@ services:
     environment:
       LOGGING_CONFIG: ""
       CONFIG_NATIVE_PATH: file:/etc/geoserver
+      # GeoNode-side overrides for GeoServer Cloud's upstream database defaults.
+      SPRING_CLOUD_CONFIG_SERVER_OVERRIDES_PGCONFIG_HOST: db
       SPRING_CLOUD_CONFIG_SERVER_OVERRIDES_PGCONFIG_USERNAME: ${NOXT_GEOSERVER_CLOUD_PG_USER:?Set the GeoServer Cloud PostgreSQL user}
       SPRING_CLOUD_CONFIG_SERVER_OVERRIDES_PGCONFIG_PASSWORD: ${NOXT_GEOSERVER_CLOUD_PG_PASSWORD:?Set the GeoServer Cloud PostgreSQL password}
-      SPRING_CLOUD_CONFIG_SERVER_OVERRIDES_JNDI_DATASOURCES_POSTGIS_USERNAME: ${NOXT_GEOSERVER_CLOUD_PG_USER:?Set the GeoServer Cloud PostgreSQL user}
-      SPRING_CLOUD_CONFIG_SERVER_OVERRIDES_JNDI_DATASOURCES_POSTGIS_PASSWORD: ${NOXT_GEOSERVER_CLOUD_PG_PASSWORD:?Set the GeoServer Cloud PostgreSQL password}
+      SPRING_CLOUD_CONFIG_SERVER_OVERRIDES_JNDI_DATASOURCES_POSTGIS_URL: jdbc:postgresql://db:5432/geonode_data
+      SPRING_CLOUD_CONFIG_SERVER_OVERRIDES_JNDI_DATASOURCES_POSTGIS_USERNAME: ${NOXT_GEONODE_GEODATABASE_USER:-geonode_geodata}
+      SPRING_CLOUD_CONFIG_SERVER_OVERRIDES_JNDI_DATASOURCES_POSTGIS_PASSWORD: ${NOXT_GEONODE_GEODATABASE_PASSWORD:?Set the GeoNode geodatabase password}
     volumes: !override
       - ${NOXT_GEONODE_REPO_PATH:?Set NOXT_GEONODE_REPO_PATH to the GeoNode checkout}/veogeo/src/docker/geoserver-cloud-config:/etc/geoserver:ro
       - ${NOXT_GEOSERVER_CLOUD_REPO_PATH:?Set NOXT_GEOSERVER_CLOUD_REPO_PATH to the GeoServer Cloud checkout}/config:/opt/geoserver-cloud-config-upstream:ro
 
   acl:
     environment:
-      PG_HOST: geodatabase
+      PG_HOST: db
       PG_PORT: "5432"
       PG_DB: ${NOXT_GEOSERVER_CLOUD_PG_DATABASE:-geoserver}
       PG_SCHEMA: acl
@@ -136,13 +141,13 @@ services:
       - geowebcache_data:/opt/geowebcache_data
       - ${NOXT_GEOSERVER_CLOUD_REPO_PATH:?Set NOXT_GEOSERVER_CLOUD_REPO_PATH to the GeoServer Cloud checkout}/compose/secrets/aws:/opt/app/home/.aws
       - type: volume
-        source: geonode_statics
+        source: statics
         target: /mnt/volumes/statics
         read_only: true
 
   wfs:
     image: ${NOXT_GEOSERVER_CLOUD_REPOSITORY:-ghcr.io/veogeo}/geoserver-cloud-wfs:${NOXT_GEOSERVER_CLOUD_TAG:-latest}
-    environment: *geoserver-cloud-acl-client-environment
+    environment: *geoserver-cloud-ows-environment
     healthcheck:
       start_period: 120s
     volumes: !override
@@ -151,13 +156,13 @@ services:
       - geowebcache_data:/opt/geowebcache_data
       - ${NOXT_GEOSERVER_CLOUD_REPO_PATH:?Set NOXT_GEOSERVER_CLOUD_REPO_PATH to the GeoServer Cloud checkout}/compose/secrets/aws:/opt/app/home/.aws
       - type: volume
-        source: geonode_statics
+        source: statics
         target: /mnt/volumes/statics
         read_only: true
 
   wcs:
     image: ${NOXT_GEOSERVER_CLOUD_REPOSITORY:-ghcr.io/veogeo}/geoserver-cloud-wcs:${NOXT_GEOSERVER_CLOUD_TAG:-latest}
-    environment: *geoserver-cloud-acl-client-environment
+    environment: *geoserver-cloud-ows-environment
     healthcheck:
       start_period: 120s
     volumes: !override
@@ -166,7 +171,7 @@ services:
       - geowebcache_data:/opt/geowebcache_data
       - ${NOXT_GEOSERVER_CLOUD_REPO_PATH:?Set NOXT_GEOSERVER_CLOUD_REPO_PATH to the GeoServer Cloud checkout}/compose/secrets/aws:/opt/app/home/.aws
       - type: volume
-        source: geonode_statics
+        source: statics
         target: /mnt/volumes/statics
         read_only: true
 
@@ -181,7 +186,7 @@ services:
       - geowebcache_data:/opt/geowebcache_data
       - ${NOXT_GEOSERVER_CLOUD_REPO_PATH:?Set NOXT_GEOSERVER_CLOUD_REPO_PATH to the GeoServer Cloud checkout}/compose/secrets/aws:/opt/app/home/.aws
       - type: volume
-        source: geonode_statics
+        source: statics
         target: /mnt/volumes/statics
         read_only: true
 
@@ -197,7 +202,7 @@ services:
       - ${NOXT_GEOSERVER_CLOUD_REPO_PATH:?Set NOXT_GEOSERVER_CLOUD_REPO_PATH to the GeoServer Cloud checkout}/compose/secrets/aws:/opt/app/home/.aws
       - ${NOXT_GEONODE_REPO_PATH:?Set NOXT_GEONODE_REPO_PATH to the GeoNode checkout}/veogeo/src/docker/geoserver-cloud-wps-urlchecks.xml:/opt/app/data_directory/security/urlchecks.xml:ro
       - type: volume
-        source: geonode_statics
+        source: statics
         target: /mnt/volumes/statics
         read_only: true
 
@@ -213,13 +218,13 @@ services:
       - ${NOXT_GEOSERVER_CLOUD_REPO_PATH:?Set NOXT_GEOSERVER_CLOUD_REPO_PATH to the GeoServer Cloud checkout}/compose/secrets/aws:/opt/app/home/.aws
       - ${NOXT_GEONODE_REPO_PATH:?Set NOXT_GEONODE_REPO_PATH to the GeoNode checkout}/veogeo/src/docker/geoserver-cloud-gwc-gs.xml:/opt/app/data_directory/gwc-gs.xml:ro
       - type: volume
-        source: geonode_statics
+        source: statics
         target: /mnt/volumes/statics
         read_only: true
 
   gwc:
     image: ${NOXT_GEOSERVER_CLOUD_REPOSITORY:-ghcr.io/veogeo}/geoserver-cloud-gwc:${NOXT_GEOSERVER_CLOUD_TAG:-latest}
-    environment: *geoserver-cloud-acl-client-environment
+    environment: *geoserver-cloud-ows-environment
     healthcheck:
       start_period: 120s
     volumes: !override
@@ -229,7 +234,7 @@ services:
       - ${NOXT_GEOSERVER_CLOUD_REPO_PATH:?Set NOXT_GEOSERVER_CLOUD_REPO_PATH to the GeoServer Cloud checkout}/compose/secrets/aws:/opt/app/home/.aws
       - ${NOXT_GEONODE_REPO_PATH:?Set NOXT_GEONODE_REPO_PATH to the GeoNode checkout}/veogeo/src/docker/geoserver-cloud-gwc-gs.xml:/opt/app/data_directory/gwc-gs.xml:ro
       - type: volume
-        source: geonode_statics
+        source: statics
         target: /mnt/volumes/statics
         read_only: true
 
@@ -266,7 +271,3 @@ services:
       default:
         aliases:
           - geoserver
-
-volumes:
-  geonode_statics:
-    name: ${NOXT_GEONODE_STATICS_VOLUME:-geonode-cloud-oidc-clean-statics}
