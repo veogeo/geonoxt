@@ -1,0 +1,181 @@
+diff --git a/geonode/tasks/tasks.py b/geonode/tasks/tasks.py
+--- a/geonode/tasks/tasks.py
++++ b/geonode/tasks/tasks.py
+@@ -16,13 +16,20 @@
+ # along with this program. If not, see <http://www.gnu.org/licenses/>.
+ #
+ #########################################################################
++from datetime import datetime, timedelta
++
+ import celery
+ from celery.utils.log import get_task_logger
+ 
+ from django.conf import settings
++from django.core.exceptions import ImproperlyConfigured
+ from django.core.mail import send_mail
+ 
+ from django.db import connections, transaction
++from django.tasks import task
++from django.utils import timezone
++
++from taskferry import Backoff, RetryPolicy
+ 
+ from geonode.celery_app import app
+ from importlib import import_module
+@@ -183,21 +190,8 @@
+             send_all(*args)
+ 
+ 
+-@app.task(
+-    bind=True,
+-    base=FaultTolerantTask,
+-    name="geonode.tasks.layers.set_permissions",
+-    queue="security",
+-    expires=30,
+-    time_limit=600,
+-    acks_late=False,
+-    autoretry_for=(Exception,),
+-    retry_kwargs={"max_retries": 5},
+-    retry_backoff=3,
+-    retry_backoff_max=30,
+-    retry_jitter=False,
+-)
+-def set_permissions(self, permissions_names, resources_names, users_usernames, groups_names, delete_flag):
++def _apply_dataset_permissions(permissions_names, resources_names, users_usernames, groups_names, delete_flag):
++    """Apply permission changes for the Django Tasks entry point."""
+     from geonode.layers.utils import set_datasets_permissions
+ 
+     with transaction.atomic():
+@@ -205,3 +199,44 @@
+             set_datasets_permissions(
+                 permissions_name, resources_names, users_usernames, groups_names, delete_flag, verbose=True
+             )
++
++
++_TASKFERRY_SET_PERMISSIONS_QUEUE = (
++    "management_commands_http" if getattr(settings, "GEONODE_TASKFERRY_ENABLED", False) else "default"
++)
++_SET_PERMISSIONS_RETRY_POLICY = RetryPolicy(
++    max_attempts=6,
++    backoff=Backoff.EXPONENTIAL,
++    initial_delay=3,
++    max_delay=30,
++    jitter=False,
++)
++
++
++@task(queue_name=_TASKFERRY_SET_PERMISSIONS_QUEUE, retry_policy=_SET_PERMISSIONS_RETRY_POLICY)
++def set_permissions_task(
++    permissions_names, resources_names, users_usernames, groups_names, delete_flag, expires_at
++):
++    """Django Tasks entry point; Taskferry maps retries to the selected provider."""
++    if timezone.now() >= datetime.fromisoformat(expires_at):
++        return
++    _apply_dataset_permissions(permissions_names, resources_names, users_usernames, groups_names, delete_flag)
++
++
++def enqueue_set_permissions_taskferry(permissions_names, resources_names, users_usernames, groups_names, delete_flag):
++    """Submit permission changes through the configured Django Tasks backend."""
++    expires_at = (timezone.now() + timedelta(seconds=30)).isoformat()
++    return set_permissions_task.enqueue(
++        permissions_names, resources_names, users_usernames, groups_names, delete_flag, expires_at
++    )
++
++
++def dispatch_set_permissions(permissions_names, resources_names, users_usernames, groups_names, delete_flag):
++    """Always use Django Tasks; Taskferry must route this migrated flow."""
++    if not getattr(settings, "GEONODE_TASKFERRY_ENABLED", False):
++        raise ImproperlyConfigured(
++            "Dataset permission updates require GEONODE_TASKFERRY_ENABLED and a configured Taskferry backend."
++        )
++    return enqueue_set_permissions_taskferry(
++        permissions_names, resources_names, users_usernames, groups_names, delete_flag
++    )
+diff --git a/geonode/base/views.py b/geonode/base/views.py
+--- a/geonode/base/views.py
++++ b/geonode/base/views.py
+@@ -40,7 +40,7 @@
+ from geonode.layers.models import Dataset
+ from geonode.utils import resolve_object
+ from geonode.groups.models import GroupProfile
+-from geonode.tasks.tasks import set_permissions
++from geonode.tasks.tasks import dispatch_set_permissions
+ from geonode.security.utils import get_visible_resources
+ from geonode.notifications_helper import send_notification
+ from geonode.base.utils import OwnerRightsRequestViewUtils, remove_country_from_languagecode
+@@ -128,9 +128,8 @@
+                         _message = '"EDIT" permissions not allowed for the "AnonymousUser".'
+                         _errors = True
+                 else:
+-                    set_permissions.apply_async(
+-                        args=([permissions_names], resources_names, users_usernames, groups_names, delete_flag),
+-                        expiration=30,
++                    dispatch_set_permissions(
++                        [permissions_names], resources_names, users_usernames, groups_names, delete_flag
+                     )
+                     if not _errors:
+                         _message = f'The asyncronous permissions {form.cleaned_data.get("mode")} request for {", ".join(users_usernames or groups_names)} has been sent'
+diff --git a/geonode/tasks/test_taskferry_set_permissions.py b/geonode/tasks/test_taskferry_set_permissions.py
+new file mode 100644
+--- /dev/null
++++ b/geonode/tasks/test_taskferry_set_permissions.py
+@@ -0,0 +1,59 @@
++from datetime import datetime, timedelta, timezone as datetime_timezone
++from unittest.mock import patch
++
++from django.core.exceptions import ImproperlyConfigured
++from django.test import SimpleTestCase, override_settings
++from taskferry import Backoff, RetryPolicy
++
++from geonode.tasks.tasks import (
++    dispatch_set_permissions,
++    enqueue_set_permissions_taskferry,
++    set_permissions_task,
++)
++
++
++class SetPermissionsTaskferryTests(SimpleTestCase):
++    args = (["view_resourcebase"], ["dataset-1"], ["alice"], ["editors"], False)
++
++    @override_settings(GEONODE_TASKFERRY_ENABLED=False)
++    @patch("geonode.tasks.tasks.enqueue_set_permissions_taskferry")
++    def test_disabled_profile_fails_instead_of_bypassing_taskferry(self, enqueue):
++        with self.assertRaisesMessage(ImproperlyConfigured, "GEONODE_TASKFERRY_ENABLED"):
++            dispatch_set_permissions(*self.args)
++        enqueue.assert_not_called()
++
++    @override_settings(GEONODE_TASKFERRY_ENABLED=True)
++    @patch("geonode.tasks.tasks.enqueue_set_permissions_taskferry")
++    def test_enabled_profile_uses_django_tasks_and_taskferry(self, enqueue):
++        dispatch_set_permissions(*self.args)
++        enqueue.assert_called_once_with(*self.args)
++
++    def test_task_carries_the_original_retry_policy(self):
++        self.assertEqual(set_permissions_task.retry_policy, RetryPolicy(
++            max_attempts=6, backoff=Backoff.EXPONENTIAL, initial_delay=3,
++            max_delay=30, jitter=False,
++        ))
++
++    @patch("geonode.tasks.tasks.set_permissions_task")
++    @patch("geonode.tasks.tasks.timezone.now")
++    def test_enqueue_carries_json_safe_expiry(self, now, task_object):
++        submitted_at = datetime(2026, 11, 27, 12, 0, tzinfo=datetime_timezone.utc)
++        now.return_value = submitted_at
++        enqueue_set_permissions_taskferry(*self.args)
++        task_object.enqueue.assert_called_once_with(
++            *self.args, (submitted_at + timedelta(seconds=30)).isoformat()
++        )
++
++    @patch("geonode.tasks.tasks._apply_dataset_permissions")
++    @patch("geonode.tasks.tasks.timezone.now")
++    def test_expired_delivery_is_ignored(self, now, apply_permissions):
++        now.return_value = datetime(2026, 11, 27, 12, 0, tzinfo=datetime_timezone.utc)
++        set_permissions_task.func(*self.args, "2026-11-27T11:59:59+00:00")
++        apply_permissions.assert_not_called()
++
++    @patch("geonode.tasks.tasks._apply_dataset_permissions")
++    @patch("geonode.tasks.tasks.timezone.now")
++    def test_unexpired_delivery_applies_permissions(self, now, apply_permissions):
++        now.return_value = datetime(2026, 11, 27, 12, 0, tzinfo=datetime_timezone.utc)
++        set_permissions_task.func(*self.args, "2026-11-27T12:00:30+00:00")
++        apply_permissions.assert_called_once_with(*self.args)

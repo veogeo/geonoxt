@@ -1,0 +1,14 @@
+diff --git a/geonode/upload/api/tests.py b/geonode/upload/api/tests.py
+--- a/geonode/upload/api/tests.py
++++ b/geonode/upload/api/tests.py
+@@ -327,8 +327,8 @@
+     @patch("geonode.upload.handlers.remote.cog.RemoteCOGResourceHandler.is_valid_url")
+     @patch("geonode.upload.handlers.remote.cog.RemoteCOGResourceHandler.can_handle")
+-    @patch("geonode.upload.api.views.enqueue_upload_task.s")
++    @patch("geonode.upload.api.views.enqueue_upload_task")
+     def test_remote_dataset_add_allowed_for_admin(
+         self,
+-        mock_sig,
++        mock_enqueue,
+         mock_can_handle,
+         mock_is_valid_url,

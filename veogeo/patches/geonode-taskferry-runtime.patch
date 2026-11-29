@@ -1,0 +1,140 @@
+diff --git a/geonode/celery_app.py b/geonode/celery_app.py
+--- a/geonode/celery_app.py
++++ b/geonode/celery_app.py
+@@ -61,3 +61,21 @@
+ def debug_task(self):
+     _log(f"Request: {self.request}")
+ """
++
++
++# Taskferry's Celery adapter keeps the existing broker and worker, but routes
++# Django Tasks through one allowlisted dispatcher. Legacy Celery tasks remain
++# registered by autodiscovery.
++from django.conf import settings
++
++if (
++    getattr(settings, "GEONODE_TASKFERRY_ENABLED", False)
++    and "celery" in getattr(settings, "TASKFERRY_FACTORIES", set())
++):
++    from taskferry import FunctionRegistry
++    from taskferry_celery import register_dispatcher
++
++    register_dispatcher(
++        app,
++        registry=FunctionRegistry(allowed_modules=["taskferry_django.execute"]),
++    )
+diff --git a/geonode/settings.py b/geonode/settings.py
+--- a/geonode/settings.py
++++ b/geonode/settings.py
+@@ -2398,3 +2398,31 @@
+ 
+ # Trusted hosts for bypassing the URL validation e.g internal networks. Use the format <domain>:<port>
+ SAFE_URL_TRUSTED_HOSTS = ast.literal_eval(os.getenv("NOXT_SAFE_URL_TRUSTED_HOSTS", os.getenv("SAFE_URL_TRUSTED_HOSTS", "[]")))
++
++
++# Optional Django Tasks + Taskferry profile, enabled only by deployment config.
++GEONODE_TASKFERRY_ENABLED = os.environ.get("GEONODE_TASKFERRY_ENABLED", "false").lower() in {
++    "1", "true", "yes", "on",
++}
++if GEONODE_TASKFERRY_ENABLED:
++    import json
++
++    from django.core.exceptions import ImproperlyConfigured
++
++    try:
++        TASKFERRY = json.loads(os.environ["TASKFERRY_CONFIG"])
++    except (KeyError, ValueError) as exc:
++        raise ImproperlyConfigured(
++            "GEONODE_TASKFERRY_ENABLED requires TASKFERRY_CONFIG to contain valid JSON"
++        ) from exc
++    if not isinstance(TASKFERRY, dict) or not isinstance(TASKFERRY.get("backends"), dict):
++        raise ImproperlyConfigured("TASKFERRY_CONFIG must define a backends object")
++    TASKFERRY_FACTORIES = {
++        str(backend.get("factory", "")).strip().lower()
++        for backend in TASKFERRY["backends"].values()
++        if isinstance(backend, dict) and backend.get("factory")
++    }
++    TASKS = {"default": {"BACKEND": "taskferry_django.TaskferryBackend"}}
++    INSTALLED_APPS += ["taskferry_django.apps.TaskferryConfig"]
++else:
++    TASKFERRY_FACTORIES = set()
+diff --git a/geonode/taskferry_webhook.py b/geonode/taskferry_webhook.py
+new file mode 100644
+--- /dev/null
++++ b/geonode/taskferry_webhook.py
+@@ -0,0 +1,58 @@
++"""Authenticated receiver for the GeoNode Taskferry Cloud Tasks profile."""
++
++from __future__ import annotations
++
++import logging
++import os
++
++from django.http import HttpResponse, JsonResponse
++from django.views.decorators.csrf import csrf_exempt
++from django.views.decorators.http import require_POST
++from taskferry import FunctionRegistry
++from taskferry.errors import FunctionResolutionError, SerializationError
++from taskferry_cloudtasks import handle_request
++
++logger = logging.getLogger(__name__)
++REGISTRY = FunctionRegistry(allowed_modules=["taskferry_django.execute"])
++
++
++def _authenticate_cloud_tasks(request) -> bool:
++    """Accept only Google-signed OIDC tokens from the configured queue identity."""
++    expected_audience = os.environ.get("GEONODE_TASKFERRY_AUDIENCE", "").strip()
++    expected_email = os.environ.get("GEONODE_TASKFERRY_SERVICE_ACCOUNT", "").strip()
++    authorization = request.headers.get("Authorization", "")
++    scheme, _, token = authorization.partition(" ")
++    if scheme.lower() != "bearer" or not token or not expected_audience or not expected_email:
++        return False
++
++    try:
++        from google.auth.transport.requests import Request
++        from google.oauth2 import id_token
++
++        claims = id_token.verify_oauth2_token(token, Request(), audience=expected_audience)
++    except Exception:
++        logger.warning("Rejected an invalid Cloud Tasks OIDC token", exc_info=True)
++        return False
++
++    return claims.get("email") == expected_email and claims.get("email_verified") is True
++
++
++@csrf_exempt
++@require_POST
++def task_webhook(request):
++    """Execute an authenticated Cloud Tasks envelope with provider headers."""
++    if not _authenticate_cloud_tasks(request):
++        return JsonResponse({"error": "unauthorized"}, status=403)
++
++    try:
++        # Forward headers so Taskferry restores execution id and retry count into
++        # Django's TaskContext; the job row records the attempt before work starts.
++        handle_request(request.body, request.headers, registry=REGISTRY)
++    except SerializationError as exc:
++        logger.warning("Rejected malformed Taskferry delivery: %s", exc)
++        return JsonResponse({"error": str(exc)}, status=400)
++    except FunctionResolutionError as exc:
++        logger.warning("Rejected unresolved Taskferry delivery: %s", exc)
++        return JsonResponse({"error": str(exc)}, status=404)
++
++    return HttpResponse(status=204)
+diff --git a/geonode/urls.py b/geonode/urls.py
+--- a/geonode/urls.py
++++ b/geonode/urls.py
+@@ -200,3 +200,13 @@
+ ]
+ 
+ handler500 = "geonode.views.err500"
++
++
++# Cloud Tasks pushes are enabled only in the matching Taskferry profile.
++if (
++    getattr(settings, "GEONODE_TASKFERRY_ENABLED", False)
++    and "cloudtasks" in getattr(settings, "TASKFERRY_FACTORIES", set())
++):
++    from geonode.taskferry_webhook import task_webhook
++
++    urlpatterns += [path("_taskferry/execute", task_webhook, name="taskferry_execute")]

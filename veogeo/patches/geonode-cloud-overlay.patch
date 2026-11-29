@@ -8520,7 +8520,7 @@ index 11da64f55..566bbbcf4 100644
  
      # GeoNode org maintained apps.
 -    "django_geonode_mapstore_client @ https://github.com/GeoNode/geonode-mapstore-client/archive/refs/heads/master.zip",
-+    "django_geonode_mapstore_client @ https://github.com/veogeo/geonoxt-mapstore-client/releases/download/mapstore-client-5.1.0.dev0-8a124bb6225f/django_geonode_mapstore_client-5.1.0.dev0-py3-none-any.whl#sha256=b31ccc40efeea74d248ccb254d11c8e557adc6f9d7e29f27db025928519b2de1",
++    "django_geonode_mapstore_client @ https://github.com/veogeo/geonoxt-mapstore-client/releases/download/mapstore-client-5.1.0.dev0-8a124bb6225f/django_geonode_mapstore_client-5.1.0.dev0-py3-none-any.whl#sha256=d44470d31559e1063319da3639ba14916289d24a3371193815e9817e5954d871",
      "django-avatar==8.0.1",
      "geonode-oauth-toolkit==2.2.3.1",
      "geonode-announcements==2.0.2.2",

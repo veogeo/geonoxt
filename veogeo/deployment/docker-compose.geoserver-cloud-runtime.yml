@@ -62,6 +62,9 @@ services:
     environment:
       GEONODE_GEODATABASE_USER: ${NOXT_GEONODE_GEODATABASE_USER:-geonode_geodata}
       GEONODE_GEODATABASE_PASSWORD: ${NOXT_GEONODE_GEODATABASE_PASSWORD:?Set the GeoNode geodatabase password}
+      GEOSERVER_CLOUD_PG_DATABASE: ${NOXT_GEOSERVER_CLOUD_PG_DATABASE:-geoserver}
+      GEOSERVER_CLOUD_PG_USER: ${NOXT_GEOSERVER_CLOUD_PG_USER:?Set the GeoServer Cloud PostgreSQL user}
+      GEOSERVER_CLOUD_PG_PASSWORD: ${NOXT_GEOSERVER_CLOUD_PG_PASSWORD:?Set the GeoServer Cloud PostgreSQL password}
     volumes:
       - type: bind
         source: ${NOXT_GEONODE_REPO_PATH:?Set NOXT_GEONODE_REPO_PATH to the GeoNode checkout}/veogeo/src/docker/postgresql/initdb/zzzz_create_geonode_datastore.sql

@@ -1,0 +1,12 @@
+# Cloud Scheduler job for Taskferry-backed harvesting.
+# Cloud Scheduler's minimum recurring interval is one minute; GeoNode's due checks
+# decide whether an individual harvester should run at each invocation.
+name: geonode-harvesting
+schedule: "* * * * *"
+timeZone: America/Mexico_City
+httpTarget:
+  uri: https://YOUR_GEONODE_SERVICE/_taskferry/schedule/harvesting
+  httpMethod: POST
+  oidcToken:
+    serviceAccountEmail: YOUR_SCHEDULER_SERVICE_ACCOUNT
+    audience: https://YOUR_GEONODE_SERVICE

@@ -39,3 +39,5 @@ Stop it without deleting its persistent data with:
 ```sh
 ./veogeo/deployment/compose.sh down
 ```
+
+Taskferry pilot notes, provider profiles, build instructions, and compatibility boundaries are in [TASKFERRY.md](taskferry/README.md). The Taskferry integration is disabled by default and must be enabled explicitly in `.env.geoserver-cloud`.

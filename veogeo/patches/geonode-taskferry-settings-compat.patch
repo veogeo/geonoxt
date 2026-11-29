@@ -1,0 +1,10 @@
+--- a/geonode/settings.py
++++ b/geonode/settings.py
+@@ -2423,6 +2423,6 @@
+         if isinstance(backend, dict) and backend.get("factory")
+     }
+     TASKS = {"default": {"BACKEND": "taskferry_django.TaskferryBackend"}}
+-    INSTALLED_APPS += ["taskferry_django.apps.TaskferryConfig"]
++    INSTALLED_APPS = [*INSTALLED_APPS, "taskferry_django.apps.TaskferryConfig"]
+ else:
+     TASKFERRY_FACTORIES = set()

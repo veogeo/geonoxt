@@ -1,0 +1,72 @@
+--- a/geonode/security/models.py
++++ b/geonode/security/models.py
+@@ -406,7 +406,7 @@
+ 
+             resource_perms = Permission.objects.filter(
+                 codename__in=PERMISSIONS_TO_FETCH, content_type_id__in=[ctype.id, ctype_resource_base.id]
+-            ).values_list("codename", flat=True)
++            ).order_by().values_list("codename", flat=True)
+ 
+             # Don't filter for admin users
+             if not user.is_superuser:
+@@ -416,7 +416,7 @@
+                     content_type_id__in=[ctype.id, ctype_resource_base.id],
+                     user__username=str(user),
+                     permission__codename__in=resource_perms,
+-                )
++                ).order_by()
+                 # get user's implicit perms for anyone flag
+                 implicit_perms = get_perms(user, instance)
+                 # filter out implicit permissions unappliable to "subtype != 'vector'"
+@@ -426,8 +426,8 @@
+                     implicit_perms = list(set(implicit_perms) - set(DATASET_ADMIN_PERMISSIONS))
+ 
+                 resource_perms = user_resource_perms.union(
+-                    user_model.objects.filter(permission__codename__in=implicit_perms)
+-                ).values_list("permission__codename", flat=True)
++                    user_model.objects.filter(permission__codename__in=implicit_perms).order_by()
++                ).values_list("permission__codename", flat=True).order_by()
+ 
+             # filter out permissions for edit, change or publish if readonly mode is active
+             perm_prefixes = ["change", "delete", "publish"]
+@@ -438,16 +438,16 @@
+                     resource_perms = resource_perms.exclude(query)
+                 else:
+                     perm_objects = Permission.objects.filter(codename__in=resource_perms)
+-                    resource_perms = perm_objects.exclude(query).values_list("codename", flat=True)
++                    resource_perms = perm_objects.exclude(query).order_by().values_list("codename", flat=True)
+             return resource_perms
+ 
+-        perms = calculate_perms(self, user)
++        perms = calculate_perms(self, user).order_by()
+ 
+         if getattr(self, "get_real_instance", None):
+-            perms = perms.union(calculate_perms(self.get_real_instance(), user))
++            perms = perms.union(calculate_perms(self.get_real_instance(), user).order_by()).order_by()
+ 
+         if getattr(self, "get_self_resource", None):
+-            perms = perms.union(calculate_perms(self.get_self_resource(), user))
++            perms = perms.union(calculate_perms(self.get_self_resource(), user).order_by()).order_by()
+ 
+         perms_as_list = list(set(perms))
+ 
+
+--- a/geonode/security/tests.py
++++ b/geonode/security/tests.py
+@@ -3134,6 +3134,16 @@
+     def setUp(self):
+         self.marty, _ = get_user_model().objects.get_or_create(username="marty", password="mcfly")
+ 
++    def test_get_user_perms_with_polymorphic_union(self):
++        self.dataset.set_permissions(
++            {"users": {self.marty.username: ["base.view_resourcebase", "base.download_resourcebase"]}}
++        )
++
++        perms = self.dataset.get_user_perms(self.marty)
++
++        self.assertIn("view_resourcebase", perms)
++        self.assertIn("download_resourcebase", perms)
++
+     def test_user_with_view_perms(self):
+         use_cases = [
+             {"resource": self.dataset, "url": "base-resources-detail"},

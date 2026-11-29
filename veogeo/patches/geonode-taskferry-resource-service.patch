@@ -1,0 +1,138 @@
+diff --git a/geonode/resource/api/tasks.py b/geonode/resource/api/tasks.py
+--- a/geonode/resource/api/tasks.py
++++ b/geonode/resource/api/tasks.py
+@@ -26,6 +26,7 @@
+ from django.conf import settings
+ from django.contrib.auth import get_user_model
+ from django.utils.translation import gettext_lazy as _
++from django.tasks import task
+ 
+ from geonode.celery_app import app
+ from geonode.base.models import ResourceBase
+@@ -172,3 +173,35 @@
+         ExecutionRequest.objects.filter(exec_id=execution_id).update(status=ExecutionRequest.STATUS_FAILED, log=str(e))
+ 
+         raise "Error durng the resource dispatcher run, please verify the log"
++
++_TASKFERRY_RESOURCE_SERVICE_QUEUE = (
++    "management_commands_http"
++    if getattr(settings, "GEONODE_TASKFERRY_ENABLED", False)
++    else "default"
++)
++
++
++@task(queue_name=_TASKFERRY_RESOURCE_SERVICE_QUEUE)
++def resouce_service_dispatcher_task(execution_id: str):
++    """Django Tasks entry point for the durable Resource Service request."""
++    return resouce_service_dispatcher.run(execution_id)
++
++
++def enqueue_taskferry_resource_service(execution_id: str):
++    """Submit a Resource Service request through Django Tasks and Taskferry."""
++    return resouce_service_dispatcher_task.enqueue(execution_id)
++
++
++def enqueue_legacy_resource_service(execution_id: str):
++    """Keep the existing Celery route when Taskferry is disabled."""
++    return resouce_service_dispatcher.apply_async(args=(execution_id,), expiration=30)
++
++
++def dispatch_resource_service(execution_id: str):
++    """Select the Taskferry or legacy Celery route from deployment settings."""
++    enqueue = (
++        enqueue_taskferry_resource_service
++        if getattr(settings, "GEONODE_TASKFERRY_ENABLED", False)
++        else enqueue_legacy_resource_service
++    )
++    return enqueue(execution_id)
+diff --git a/geonode/base/api/views.py b/geonode/base/api/views.py
+--- a/geonode/base/api/views.py
++++ b/geonode/base/api/views.py
+@@ -85,7 +85,7 @@
+ )
+ from geonode.security.registry import permissions_registry
+ from geonode.resource.models import ExecutionRequest
+-from geonode.resource.api.tasks import resouce_service_dispatcher
++from geonode.resource.api.tasks import dispatch_resource_service
+ from geonode.resource.registry import resource_manager_registry
+ 
+ from .permissions import (
+@@ -649,7 +649,7 @@
+                         "created": request_params.get("created", False),
+                     },
+                 )
+-            resouce_service_dispatcher.apply_async(args=(str(_exec_request.exec_id),), expiration=30)
++            dispatch_resource_service(str(_exec_request.exec_id))
+             return Response(
+                 {
+                     "status": _exec_request.status,
+@@ -875,7 +875,7 @@
+                     "defaults": request_params.get("defaults", f'{{"owner":"{request.user.username}"}}'),
+                 },
+             )
+-            resouce_service_dispatcher.apply_async(args=(str(_exec_request.exec_id),), expiration=30)
++            dispatch_resource_service(str(_exec_request.exec_id))
+             return Response(
+                 {
+                     "status": _exec_request.status,
+@@ -954,7 +954,7 @@
+                 geonode_resource=resource,
+                 input_params={"uuid": resource.uuid},
+             )
+-            resouce_service_dispatcher.apply_async(args=(str(_exec_request.exec_id),), expiration=30)
++            dispatch_resource_service(str(_exec_request.exec_id))
+             return Response(
+                 {
+                     "status": _exec_request.status,
+@@ -1070,7 +1070,7 @@
+                     "notify": request_params.get("notify", True),
+                 },
+             )
+-            resouce_service_dispatcher.apply_async(args=(str(_exec_request.exec_id),), expiration=30)
++            dispatch_resource_service(str(_exec_request.exec_id))
+             return Response(
+                 {
+                     "status": _exec_request.status,
+@@ -1177,7 +1177,7 @@
+                     "defaults": request_params.get("defaults", "{}"),
+                 },
+             )
+-            resouce_service_dispatcher.apply_async(args=(str(_exec_request.exec_id),), expiration=30)
++            dispatch_resource_service(str(_exec_request.exec_id))
+             return Response(
+                 {
+                     "status": _exec_request.status,
+diff --git a/geonode/resource/api/test_taskferry_dispatch.py b/geonode/resource/api/test_taskferry_dispatch.py
+new file mode 100644
+--- /dev/null
++++ b/geonode/resource/api/test_taskferry_dispatch.py
+@@ -0,0 +1,29 @@
++from unittest.mock import patch
++
++from django.test import SimpleTestCase, override_settings
++
++from geonode.resource.api.tasks import dispatch_resource_service
++
++
++class ResourceServiceTaskferryDispatchTests(SimpleTestCase):
++    @override_settings(GEONODE_TASKFERRY_ENABLED=False)
++    @patch("geonode.resource.api.tasks.enqueue_legacy_resource_service")
++    def test_disabled_profile_keeps_celery_dispatch(self, enqueue_legacy):
++        result = object()
++        enqueue_legacy.return_value = result
++
++        actual = dispatch_resource_service("execution-1")
++
++        self.assertIs(actual, result)
++        enqueue_legacy.assert_called_once_with("execution-1")
++
++    @override_settings(GEONODE_TASKFERRY_ENABLED=True)
++    @patch("geonode.resource.api.tasks.enqueue_taskferry_resource_service")
++    def test_enabled_profile_uses_taskferry_dispatch(self, enqueue_taskferry):
++        result = object()
++        enqueue_taskferry.return_value = result
++
++        actual = dispatch_resource_service("execution-2")
++
++        self.assertIs(actual, result)
++        enqueue_taskferry.assert_called_once_with("execution-2")

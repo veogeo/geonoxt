@@ -8,6 +8,11 @@ x-geonode-cloud-environment: &geonode-cloud-environment
   GEODATABASE_URL: "postgis://${NOXT_GEONODE_GEODATABASE_USER:-geonode_geodata}:${NOXT_GEONODE_GEODATABASE_PASSWORD:?Set the GeoNode geodatabase password}@db:5432/geonode_data"
   BROKER_URL: ${NOXT_GEONODE_BROKER_URL:-redis://redis:6379/0}
   CELERY_RESULT_BACKEND: ${NOXT_GEONODE_CELERY_RESULT_BACKEND:-redis://redis:6379/1}
+  GEONODE_TASKFERRY_ENABLED: ${NOXT_GEONODE_TASKFERRY_ENABLED:-false}
+  TASKFERRY_CONFIG: ${NOXT_GEONODE_TASKFERRY_CONFIG:-}
+  GEONODE_TASKFERRY_AUDIENCE: ${NOXT_GEONODE_TASKFERRY_AUDIENCE:-}
+  GEONODE_TASKFERRY_SERVICE_ACCOUNT: ${NOXT_GEONODE_TASKFERRY_SERVICE_ACCOUNT:-}
+  GEONODE_TASKFERRY_CLOUD_QUEUE: ${NOXT_GEONODE_TASKFERRY_CLOUD_QUEUE:-management_commands_http}
   NOXT_MEDIA_ROOT: /mnt/volumes/statics/uploaded
   NOXT_GEOSERVER_CLOUD_ENABLED: ${NOXT_GEOSERVER_CLOUD_ENABLED:-True}
   NOXT_GEOSERVER_CLOUD_OIDC_WEB_LOGIN_ENABLED: ${NOXT_GEOSERVER_CLOUD_OIDC_WEB_LOGIN_ENABLED:-false}
@@ -88,6 +93,24 @@ services:
       - backup-restore:/backup_restore
       - data:/data
       - tmp:/tmp
+    secrets:
+      - geonode-oidc-private-key
+
+  taskferry-scheduler:
+    image: ${NOXT_GEONODE_CLOUD_IMAGE:-geonode/geonode:cloud-oidc-local-26.04}
+    profiles: [taskferry]
+    restart: unless-stopped
+    depends_on:
+      django:
+        condition: service_healthy
+      celery:
+        condition: service_healthy
+    environment: *geonode-cloud-environment
+    command: ["python", "manage.py", "run_taskferry_harvesting_scheduler"]
+    volumes: !override
+      - ${NOXT_GEONODE_OVERLAY_SOURCE_PATH:?Run veogeo/deployment/compose.sh to materialize the overlay}:/usr/src/geonode
+      - statics:/mnt/volumes/statics
+      - data:/data
     secrets:
       - geonode-oidc-private-key
 

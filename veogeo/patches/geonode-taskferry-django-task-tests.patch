@@ -1,0 +1,445 @@
+diff --git a/geonode/harvesting/tests/test_tasks.py b/geonode/harvesting/tests/test_tasks.py
+--- a/geonode/harvesting/tests/test_tasks.py
++++ b/geonode/harvesting/tests/test_tasks.py
+@@ -95,7 +95,7 @@
+         mock_get_resource.return_value = mock_resource
+ 
+         # Run the task
+-        result = tasks._harvest_resource(harvestable_resource_id, mock_session.pk, fake_execution_id)
++        result = tasks._harvest_resource.func(None, harvestable_resource_id, mock_session.pk, fake_execution_id)
+ 
+         # Assert
+         mock_get_resource.assert_called_with(pk=harvestable_resource_id)
+@@ -145,7 +145,7 @@
+         mock_get_resource.return_value = mock_resource
+ 
+         # Call the task
+-        result = tasks._harvest_resource(harvestable_resource_id, mock_session.pk, fake_execution_id)
++        result = tasks._harvest_resource.func(None, harvestable_resource_id, mock_session.pk, fake_execution_id)
+ 
+         # Assertions
+         mock_get_resource.assert_called_with(pk=harvestable_resource_id)
+@@ -163,7 +163,7 @@
+             output_params={},  # no failures
+         )
+ 
+-        tasks._finish_harvesting.apply(args=(self.harvesting_session.id, fake_execution_id))
++        tasks._finish_harvesting.func(None, self.harvesting_session.id, fake_execution_id)
+ 
+         # Refresh from DB
+         self.harvester.refresh_from_db()
+@@ -181,8 +181,10 @@
+         self.assertIn("completed successfully", exec_req.log)
+ 
+     def test_handle_harvesting_error_cleans_up_harvest_execution(self):
+-        tasks._handle_harvesting_error(
+-            None, harvester_id=self.harvester.id, harvesting_session_id=self.harvesting_session.id
++        tasks._handle_harvesting_error.func(
++            None,
++            {"error": "test failure", "workflow_id": str(uuid.uuid4())},
++            self.harvesting_session.id,
+         )
+         self.harvester.refresh_from_db()
+         self.harvesting_session.refresh_from_db()
+@@ -194,7 +196,7 @@
+ 
+         mock_harvester = mock_harvester_model
+         mock_harvester_model.objects.get.return_value = mock_harvester
+-        tasks.check_harvester_available(1000)
++        tasks.check_harvester_available.func(None, 1000)
+         mock_harvester.update_availability.assert_called()
+ 
+     @mock.patch("geonode.harvesting.tasks.calculate_dynamic_expiration", return_value=123)
+@@ -212,7 +214,7 @@
+         mock_session.harvester = mock_harvester
+         mock_models.AsynchronousHarvestingSession.objects.get.return_value = mock_session
+ 
+-        tasks.update_harvestable_resources("fake_session_id")
++        tasks.update_harvestable_resources.func(None, "fake_session_id")
+ 
+         mock_expiration.assert_called_once_with(1)
+         mock_enqueue_chord.assert_called_once()
+@@ -251,7 +253,7 @@
+ 
+         # Run the batch task using the session ID from setUpTestData
+         # We process page 0 with page_size 1 to just handle our mocked resource
+-        tasks._update_harvestable_resources_batch(self.harvesting_session.pk, page=0, page_size=1)
++        tasks._update_harvestable_resources_batch.func(None, self.harvesting_session.pk, page=0, page_size=1)
+ 
+         # ASSERTIONS
+         # Fetch the resource from the DB to see if it updated
+@@ -270,7 +272,7 @@
+         mock_harvester.is_harvesting_due.return_value = True
+         with mock.patch("geonode.harvesting.tasks.models.Harvester.objects") as mock_qs:
+             mock_qs.all.return_value = [mock_harvester]
+-            tasks.harvesting_scheduler()
++            tasks.harvesting_scheduler.func(None)
+             mock_harvester.is_availability_check_due.assert_called()
+             mock_harvester.is_harvestable_resources_refresh_due.assert_called()
+             mock_harvester.initiate_update_harvestable_resources.assert_called()
+@@ -307,7 +309,7 @@
+ 
+         with mock.patch("geonode.harvesting.tasks.enqueue_named_task") as mock_enqueue:
+             with override_settings(CHUNK_SIZE=2, MAX_PARALLEL_QUEUE_CHUNKS=2, HARVESTING_MONITOR_ENABLED=False):
+-                tasks.harvest_resources(harvestable_resource_ids, mock_session.id)
++                tasks.harvest_resources.func(None, harvestable_resource_ids, mock_session.id)
+ 
+                 assert mock_on_commit.called
+                 callback = mock_on_commit.call_args[0][0]
+@@ -352,7 +354,7 @@
+ 
+             # Large CHUNK_SIZE disables chunking logic
+             with override_settings(CHUNK_SIZE=100, MAX_PARALLEL_QUEUE_CHUNKS=2):
+-                tasks.harvest_resources(harvestable_resource_ids, mock_session.id)
++                tasks.harvest_resources.func(None, harvestable_resource_ids, mock_session.id)
+ 
+                 # Simulate post-commit callback
+                 self.assertTrue(mock_on_commit.called)
+@@ -372,7 +374,7 @@
+         mock_session.status = mock_session.STATUS_ABORTED
+         mock_models.AsynchronousHarvestingSession.objects.get.return_value = mock_session
+ 
+-        tasks.harvest_resources([1, 2, 3], self.harvesting_session.id)
++        tasks.harvest_resources.func(None, [1, 2, 3], self.harvesting_session.id)
+ 
+         mock_logger.debug.assert_any_call("Session has been aborted, skipping...")
+         # Ensure nothing else happened
+@@ -386,7 +388,7 @@
+         mock_session.status = mock_session.STATUS_ON_GOING
+         mock_models.AsynchronousHarvestingSession.objects.get.return_value = mock_session
+ 
+-        tasks.harvest_resources([], self.harvesting_session.id)
++        tasks.harvest_resources.func(None, [], self.harvesting_session.id)
+ 
+         mock_logger.debug.assert_any_call("harvest_resources - Nothing to do...")
+         mock_finish.assert_called_once_with(
+@@ -406,7 +408,7 @@
+         mock_session.harvester.update_availability.return_value = False
+         mock_models.AsynchronousHarvestingSession.objects.get.return_value = mock_session
+ 
+-        tasks.harvest_resources([1, 2, 3], self.harvesting_session.id)
++        tasks.harvest_resources.func(None, [1, 2, 3], self.harvesting_session.id)
+ 
+         mock_logger.warning.assert_called_once_with(
+             "Skipping harvesting for harvester 'TestHarvester' because remote 'http://remote' is unavailable"
+@@ -421,7 +423,7 @@
+     def test_queue_next_chunk_batch_schedules_next_batch(self, mock_enqueue_chord):
+         chunk_groups = [[[1, 2], [3]], [[4, 5]]]
+         execution_id = str(uuid.uuid4())
+-        tasks.queue_next_chunk_batch(
++        tasks.queue_next_chunk_batch.func(None,
+             chunk_groups=chunk_groups,
+             harvesting_session_id=42,
+             execution_id=execution_id,
+@@ -441,7 +443,7 @@
+     def test_queue_next_chunk_batch_adds_finalizer_on_last_batch(self, mock_enqueue_chord):
+         chunk_groups = [[[1, 2], [3]], [[4, 5]]]
+         execution_id = str(uuid.uuid4())
+-        tasks.queue_next_chunk_batch(
++        tasks.queue_next_chunk_batch.func(None,
+             chunk_groups=chunk_groups,
+             harvesting_session_id=42,
+             execution_id=execution_id,
+@@ -494,7 +496,7 @@
+                 return_value=harvesting_session,
+             ),
+         ):
+-            result = tasks._harvest_resource(resource_fail.pk, harvesting_session.pk, execution_id)
++            result = tasks._harvest_resource.func(None, resource_fail.pk, harvesting_session.pk, execution_id)
+             assert result["status"] == "failed"
+             assert "Test failure" in result["details"] or "Test failure" in result.get("error", "")
+ 
+@@ -525,7 +527,7 @@
+                 return_value=harvesting_session,
+             ),
+         ):
+-            result = tasks._harvest_resource(resource_success.pk, harvesting_session.pk, execution_id)
++            result = tasks._harvest_resource.func(None, resource_success.pk, harvesting_session.pk, execution_id)
+             assert result["status"] == "success"
+ 
+             exec_req.refresh_from_db()
+@@ -541,7 +543,7 @@
+         # Simulate DB lookup failure
+         mock_get_session.side_effect = Exception("Database error")
+ 
+-        tasks._finish_harvesting(harvesting_session_id=harvesting_session_id, execution_id=execution_id)
++        tasks._finish_harvesting.func(None, harvesting_session_id=harvesting_session_id, execution_id=execution_id)
+ 
+         # Check logger.exception was called with the expected error
+         mock_logger.exception.assert_called_once()
+@@ -577,7 +579,7 @@
+         mock_get_exec_req.return_value = mock_exec_req
+ 
+         # Run the task
+-        tasks._finish_harvesting(harvesting_session_id=harvesting_session_id, execution_id=execution_id)
++        tasks._finish_harvesting.func(None, harvesting_session_id=harvesting_session_id, execution_id=execution_id)
+ 
+         # Assert session finalization was triggered
+         mock_finish_session.assert_called_once_with(
+@@ -600,7 +602,7 @@
+         mock_session.STATUS_ABORTING = "ABORTING"
+         mock_get.return_value = mock_session
+ 
+-        tasks.harvesting_session_monitor(1, 60)
++        tasks.harvesting_session_monitor.func(None, 1, 60)
+         mock_get.assert_called_once()
+ 
+     @mock.patch("geonode.harvesting.tasks.enqueue_named_task")
+@@ -614,7 +616,7 @@
+         mock_session.started = current_time
+         mock_get.return_value = mock_session
+ 
+-        tasks.harvesting_session_monitor(1, 3600, delay=5)
++        tasks.harvesting_session_monitor.func(None, 1, 3600, delay=5)
+         mock_enqueue.assert_called_once_with(
+             "geonode.harvesting.tasks.harvesting_session_monitor", (1, 3600, 5),
+             {"execution_id": None}, countdown=5, expires=None
+@@ -631,7 +633,7 @@
+         mock_get.return_value = mock_session
+ 
+         # Call your monitor
+-        tasks.harvesting_session_monitor(harvesting_session_id=1, workflow_time=60, delay=0)
++        tasks.harvesting_session_monitor.func(None, harvesting_session_id=1, workflow_time=60, delay=0)
+ 
+         mock_enqueue.assert_called_once_with(
+             "geonode.harvesting.tasks._finish_harvesting", (1, None),
+@@ -644,7 +646,7 @@
+ 
+         # Capture logs from the correct logger
+         with self.assertLogs("geonode.harvesting.tasks", level="WARNING") as log_cm:
+-            tasks.harvesting_session_monitor(999, 60)
++            tasks.harvesting_session_monitor.func(None, 999, 60)
+ 
+         # Check that the warning about non-existing session was logged
+         self.assertTrue(
+@@ -664,7 +666,7 @@
+ 
+         # Capture logs from the correct logger
+         with self.assertLogs("geonode.harvesting.tasks", level="ERROR") as log_cm:
+-            tasks.harvesting_session_monitor(1, 60)
++            tasks.harvesting_session_monitor.func(None, 1, 60)
+ 
+         # Check that the exception was logged
+         self.assertTrue(
+diff --git a/geonode/geoserver/tests/test_tasks.py b/geonode/geoserver/tests/test_tasks.py
+--- a/geonode/geoserver/tests/test_tasks.py
++++ b/geonode/geoserver/tests/test_tasks.py
+@@ -40,7 +40,7 @@
+     @patch("geonode.geoserver.tasks.sync_resources_with_guardian", return_value=False)
+     def test_security_sync_task_retries_when_rules_remain_pending(self, mock_sync):
+         with self.assertRaises(RuntimeError):
+-            synch_guardian.run()
++            synch_guardian.func(None)
+ 
+         mock_sync.assert_called_once_with()
+ 
+@@ -50,7 +50,7 @@
+         batch = Noxt_ACLRuleBatch("test")
+         mock_collect.return_value = batch
+ 
+-        self.assertTrue(geoserver_delete_security_rules.run("workspace", "deleted_layer"))
++        self.assertTrue(geoserver_delete_security_rules.func(None, "workspace", "deleted_layer"))
+ 
+         mock_collect.assert_called_once_with("workspace", "deleted_layer")
+         mock_run_batch.assert_not_called()
+@@ -63,7 +63,7 @@
+         geoserver_automatic_default_style_set.connect(handler)
+         with patch("geoserver.catalog.Catalog.get_style") as style_mck:
+             style_mck.return_value = True
+-            geoserver_create_style(dataset.id, dataset.name, sld_file=sld_file, tempdir=None)
++            geoserver_create_style.func(None, dataset.id, dataset.name, sld_file=sld_file, tempdir=None)
+             self.assertEqual(handler.call_count, 0)
+ 
+     def test_geoserver_style_visual_mode_automatically_without_sld_file(self):
+@@ -71,14 +71,14 @@
+         handler = create_autospec(self.mock_signal_callback)
+ 
+         geoserver_automatic_default_style_set.connect(handler)
+-        geoserver_create_style(dataset.id, dataset.name, sld_file=None, tempdir=None)
++        geoserver_create_style.func(None, dataset.id, dataset.name, sld_file=None, tempdir=None)
+         handler.assert_called_once_with(signal=geoserver_automatic_default_style_set, sender=dataset, instance=dataset)
+ 
+     @patch("geonode.geoserver.tasks.set_dataset_style")
+     def test_geoserver_set_style_with_real_file(self, mocked_set_dataset_style):
+         dataset = Dataset.objects.first()
+         sld_file = "geonode/base/fixtures/test_sld.sld"
+-        geoserver_set_style(instance_id=dataset.id, base_file=sld_file)
++        geoserver_set_style.func(None, instance_id=dataset.id, base_file=sld_file)
+         mocked_set_dataset_style.assert_called_once()
+ 
+         args_list = mocked_set_dataset_style.call_args_list[0].args
+@@ -94,7 +94,7 @@
+         dataset = Dataset.objects.first()
+ 
+         with open("geonode/base/fixtures/test_sld.sld", "r+") as _file:
+-            geoserver_set_style(instance_id=dataset.id, base_file=_file.read())
++            geoserver_set_style.func(None, instance_id=dataset.id, base_file=_file.read())
+         mocked_set_dataset_style.assert_called_once()
+ 
+         args_list = mocked_set_dataset_style.call_args_list[0].args
+diff --git a/geonode/upload/tests/unit/test_task.py b/geonode/upload/tests/unit/test_task.py
+--- a/geonode/upload/tests/unit/test_task.py
++++ b/geonode/upload/tests/unit/test_task.py
+@@ -89,7 +89,7 @@
+         user = get_user_model().objects.first()
+         count = ExecutionRequest.objects.count()
+ 
+-        import_orchestrator(
++        import_orchestrator.func(None,
+             files={"base_file": "/tmp/file.gpkg"},
+             store_spatial_files=True,
+             user=user.username,
+@@ -122,7 +122,7 @@
+         is_valid.side_effect = Exception("Invalid format type")
+ 
+         with self.assertRaises(InvalidInputFileException) as _exc:
+-            import_resource(
++            import_resource.func(None,
+                 str(exec_id),
+                 action=ExecutionRequestAction.UPLOAD.value,
+                 handler_module_path="geonode.upload.handlers.gpkg.handler.GPKGFileHandler",
+@@ -152,7 +152,7 @@
+             input_params={"files": self.existing_file, "store_spatial_files": True},
+         )
+ 
+-        import_resource(
++        import_resource.func(None,
+             str(exec_id),
+             resource_type="gpkg",
+             action=ExecutionRequestAction.UPLOAD.value,
+@@ -176,7 +176,7 @@
+             publish_resources.return_value = True
+             extract_resource_to_publish.return_value = [{"crs": 12345, "name": "dataset3"}]
+ 
+-            publish_resource(
++            publish_resource.func(None,
+                 str(self.exec_id),
+                 resource_type="gpkg",
+                 step_name="publish_resource",
+@@ -222,7 +222,7 @@
+                     "store_spatial_files": True,
+                 },
+             )
+-            publish_resource(
++            publish_resource.func(None,
+                 str(exec_id),
+                 resource_type="gpkg",
+                 step_name="publish_resource",
+@@ -274,7 +274,7 @@
+                         "store_spatial_files": True,
+                     },
+                 )
+-                publish_resource(
++                publish_resource.func(None,
+                     str(exec_id),
+                     resource_type="gpkg",
+                     step_name="publish_resource",
+@@ -311,7 +311,7 @@
+                 }
+             )
+ 
+-            create_geonode_resource(
++            create_geonode_resource.func(None,
+                 str(self.exec_id),
+                 resource_type="gpkg",
+                 step_name="create_geonode_resource",
+@@ -337,7 +337,7 @@
+     @patch("geonode.upload.celery_tasks.call_rollback_function")
+     def test_copy_geonode_resource_should_raise_exeption_if_the_alternate_not_exists(self, call_rollback_function):
+         with self.assertRaises(Exception):
+-            copy_geonode_resource(
++            copy_geonode_resource.func(None,
+                 str(self.exec_id),
+                 "geonode.upload.copy_geonode_resource",
+                 "cloning",
+@@ -361,7 +361,7 @@
+             _exec = ExecutionRequest.objects.get(exec_id=str(self.exec_id))
+             _exec.input_params["title"] = "new_title"
+             _exec.save()
+-            exec_id, new_alternate = copy_geonode_resource(
++            exec_id, new_alternate = copy_geonode_resource.func(None,
+                 str(self.exec_id),
+                 "geonode.upload.copy_geonode_resource",
+                 "cloning",
+@@ -425,7 +425,7 @@
+                         "handler_module_path": "geonode.upload.handlers.gpkg.handler.GPKGFileHandler",
+                     },
+                 )
+-                rollback(str(exec_id))
++                rollback.func(None, str(exec_id))
+ 
+                 # Evaluation
+                 req = ExecutionRequest.objects.get(exec_id=str(exec_id))
+@@ -486,7 +486,7 @@
+                 },
+             )
+ 
+-            import_orchestrator(
++            import_orchestrator.func(None,
+                 files={"base_file": existing_file},
+                 execution_id=str(exec_id),
+                 handler="geonode.upload.handlers.geotiff.handler.GeoTiffFileHandler",
+@@ -549,7 +549,7 @@
+                         "handler_module_path": "geonode.upload.handlers.geotiff.handler.GeoTiffFileHandler",
+                     },
+                 )
+-                rollback(str(exec_id))
++                rollback.func(None, str(exec_id))
+ 
+                 # Evaluation
+                 req = ExecutionRequest.objects.get(exec_id=str(exec_id))
+@@ -592,7 +592,7 @@
+             handler_module_path="geonode.upload.handlers.shapefile.handler.ShapeFileHandler",
+         )
+ 
+-        import_resource(str(exec_id), handler, "import")
++        import_resource.func(None, str(exec_id), handler, "import")
+ 
+         layer.refresh_from_db()
+         self.assertEqual(layer.title, "test_dataset")
+@@ -618,7 +618,7 @@
+         self,
+     ):
+         with self.assertRaises(DynamicModelError) as _exc:
+-            create_dynamic_structure(
++            create_dynamic_structure.func(None,
+                 execution_id=str(self.exec_id),
+                 fields=[],
+                 dynamic_model_schema_id=0,
+@@ -638,7 +638,7 @@
+                 {"name": "field1", "class_name": None, "null": True},
+             ]
+             with self.assertRaises(InvalidFieldNameError) as _exc:
+-                create_dynamic_structure(
++                create_dynamic_structure.func(None,
+                     execution_id=str(self.exec_id),
+                     fields=dynamic_fields,
+                     dynamic_model_schema_id=schema.pk,
+@@ -667,7 +667,7 @@
+                 },
+             ]
+ 
+-            create_dynamic_structure(
++            create_dynamic_structure.func(None,
+                 execution_id=str(self.exec_id),
+                 fields=dynamic_fields,
+                 dynamic_model_schema_id=schema.pk,
+@@ -705,7 +705,7 @@
+ 
+             self.assertTrue(ModelSchema.objects.filter(name__icontains="schema_").count() == 1)
+ 
+-            copy_dynamic_model(
++            copy_dynamic_model.func(None,
+                 exec_id=str(self.exec_id),
+                 actual_step="copy",
+                 layer_name=f"schema_{name}",
+@@ -734,7 +734,7 @@
+     def test_copy_geonode_data_table_should_work(self, async_call):
+         ModelSchema.objects.create(name=f"schema_copy_{str(self.exec_id)}", db_name="datastore")
+ 
+-        copy_geonode_data_table(
++        copy_geonode_data_table.func(None,
+             exec_id=str(self.exec_id),
+             actual_step="copy",
+             layer_name=f"schema_{str(self.exec_id)}",
+

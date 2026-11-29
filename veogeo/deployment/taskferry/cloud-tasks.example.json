@@ -1,0 +1,25 @@
+{
+  "backends": {
+    "geonode-cloud": {
+      "factory": "cloudtasks",
+      "options": {
+        "project": "YOUR_GCP_PROJECT_ID",
+        "location": "us-central1",
+        "queue": "management_commands_http",
+        "url": "https://YOUR_GEONODE_SERVICE/_taskferry/execute",
+        "service_account_email": "YOUR_TASKS_SERVICE_ACCOUNT",
+        "audience": "https://YOUR_GEONODE_SERVICE"
+      }
+    }
+  },
+  "routes": [
+    {
+      "kind": "task",
+      "queue": "management_commands_http",
+      "backend": "geonode-cloud"
+    }
+  ],
+  "defaults": {
+    "task": "geonode-cloud"
+  }
+}

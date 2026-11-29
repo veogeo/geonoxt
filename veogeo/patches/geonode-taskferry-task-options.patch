@@ -1,0 +1,16 @@
+--- a/geonode/tasks/tasks.py
++++ b/geonode/tasks/tasks.py
+@@ -213,7 +213,12 @@
+ )
+ 
+ 
+-@task(queue_name=_TASKFERRY_SET_PERMISSIONS_QUEUE, retry_policy=_SET_PERMISSIONS_RETRY_POLICY)
++_SET_PERMISSIONS_TASK_OPTIONS = {"queue_name": _TASKFERRY_SET_PERMISSIONS_QUEUE}
++if getattr(settings, "GEONODE_TASKFERRY_ENABLED", False):
++    _SET_PERMISSIONS_TASK_OPTIONS["retry_policy"] = _SET_PERMISSIONS_RETRY_POLICY
++
++
++@task(**_SET_PERMISSIONS_TASK_OPTIONS)
+ def set_permissions_task(
+     permissions_names, resources_names, users_usernames, groups_names, delete_flag, expires_at
+ ):

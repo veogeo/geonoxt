@@ -1,0 +1,598 @@
+--- a/geonode/geoserver/tasks.py
++++ b/geonode/geoserver/tasks.py
+@@ -21,11 +21,8 @@
+ 
+ from django.conf import settings
+ 
+-from celery import shared_task
+-from celery.utils.log import get_task_logger
+-
+-from geonode.celery_app import app
+-from geonode.tasks.tasks import AcquireLock, FaultTolerantTask
++from geonode.tasks.tasks import AcquireLock
++from geonode.taskferry_support import taskferry_task, taskferry_task_id
+ from geonode.base.models import Link
+ from geonode.base import enumerations
+ from geonode.layers.models import Dataset
+@@ -45,30 +42,16 @@
+     acl_rule_manager,
+ )
+ 
+-logger = get_task_logger(__name__)
++logger = logging.getLogger(__name__)
+ 
+ log_lock = logging.getLogger("geonode_lock_handler")
+ 
+ 
+-@app.task(
+-    bind=True,
+-    base=FaultTolerantTask,
+-    name="geonode.geoserver.tasks.geoserver_update_datasets",
+-    queue="geoserver.catalog",
+-    expires=30,
+-    time_limit=600,
+-    acks_late=False,
+-    autoretry_for=(Exception,),
+-    retry_kwargs={"max_retries": 5},
+-    retry_backoff=3,
+-    retry_backoff_max=30,
+-    retry_jitter=False,
+-)
+-def geoserver_update_datasets(self, *args, **kwargs):
++def run_geoserver_update_datasets(context, *args, **kwargs):
+     """
+     Runs update layers.
+     """
+-    lock_id = f"{self.request.id}"
++    lock_id = f"{taskferry_task_id(context)}"
+     log_lock.debug(f"geoserver_update_datasets: Creating lock {lock_id}")
+     with AcquireLock(lock_id) as lock:
+         log_lock.debug(f"geoserver_update_datasets: Acquiring lock {lock_id}")
+@@ -81,21 +64,7 @@
+                 log_lock.debug(f"geoserver_update_datasets: Released lock {lock_id}")
+ 
+ 
+-@app.task(
+-    bind=True,
+-    base=FaultTolerantTask,
+-    name="geonode.geoserver.tasks.geoserver_set_style",
+-    queue="geoserver.catalog",
+-    expires=30,
+-    time_limit=600,
+-    acks_late=False,
+-    autoretry_for=(Exception,),
+-    retry_kwargs={"max_retries": 5},
+-    retry_backoff=3,
+-    retry_backoff_max=30,
+-    retry_jitter=False,
+-)
+-def geoserver_set_style(self, instance_id, base_file):
++def run_geoserver_set_style(context, instance_id, base_file):
+     """
+     Sets styles from SLD file.
+     """
+@@ -106,7 +75,7 @@
+         logger.debug(f"Dataset id {instance_id} does not exist yet!")
+         raise
+ 
+-    lock_id = f"{self.request.id}" if self.request.id else instance.name
++    lock_id = f"{taskferry_task_id(context)}" if taskferry_task_id(context) else instance.name
+     log_lock.debug(f"geoserver_set_style: Creating lock {lock_id} for {instance.name}")
+     with AcquireLock(lock_id) as lock:
+         log_lock.debug(f"geoserver_set_style: Acquiring lock {lock_id} for {instance.name}")
+@@ -129,21 +98,7 @@
+                 log_lock.debug(f"geoserver_set_style: Released lock {lock_id} for {instance.name}")
+ 
+ 
+-@app.task(
+-    bind=True,
+-    base=FaultTolerantTask,
+-    name="geonode.geoserver.tasks.geoserver_create_style",
+-    queue="geoserver.catalog",
+-    expires=30,
+-    time_limit=600,
+-    acks_late=False,
+-    autoretry_for=(Exception,),
+-    retry_kwargs={"max_retries": 5},
+-    retry_backoff=3,
+-    retry_backoff_max=30,
+-    retry_jitter=False,
+-)
+-def geoserver_create_style(self, instance_id, name, sld_file, tempdir):
++def run_geoserver_create_style(context, instance_id, name, sld_file, tempdir):
+     """
+     Sets or create styles from Upload Session.
+     """
+@@ -159,7 +114,7 @@
+     if not instance.should_create_style:
+         return
+ 
+-    lock_id = f"{self.request.id}" if self.request.id else instance.name
++    lock_id = f"{taskferry_task_id(context)}" if taskferry_task_id(context) else instance.name
+     log_lock.debug(f"geoserver_create_style: Creating lock {lock_id} for {instance.name}")
+     with AcquireLock(lock_id) as lock:
+         log_lock.debug(f"geoserver_create_style: Acquiring lock {lock_id} for {instance.name}")
+@@ -210,21 +165,7 @@
+                 log_lock.debug(f"geoserver_create_style: Released lock {lock_id} for {instance.name}")
+ 
+ 
+-@app.task(
+-    bind=True,
+-    base=FaultTolerantTask,
+-    name="geonode.geoserver.tasks.geoserver_post_save_datasets",
+-    queue="geoserver.catalog",
+-    expires=30,
+-    time_limit=600,
+-    acks_late=False,
+-    autoretry_for=(Exception,),
+-    retry_kwargs={"max_retries": 5},
+-    retry_backoff=3,
+-    retry_backoff_max=30,
+-    retry_jitter=False,
+-)
+-def geoserver_post_save_datasets(self, instance_id, *args, **kwargs):
++def run_geoserver_post_save_datasets(context, instance_id, *args, **kwargs):
+     """
+     Runs update layers.
+     """
+@@ -235,7 +176,7 @@
+         logger.debug(f"Dataset id {instance_id} does not exist yet!")
+         raise
+ 
+-    lock_id = f"{self.request.id}" if self.request.id else instance.name
++    lock_id = f"{taskferry_task_id(context)}" if taskferry_task_id(context) else instance.name
+     log_lock.debug(f"geoserver_post_save_datasets: Creating lock {lock_id} for {instance_id}")
+     with AcquireLock(lock_id) as lock:
+         log_lock.debug(f"geoserver_post_save_datasets: Acquiring lock {lock_id} for {instance_id}")
+@@ -248,21 +189,7 @@
+                 log_lock.debug(f"geoserver_post_save_datasets: Releasing lock {lock_id} for {instance_id}")
+ 
+ 
+-@app.task(
+-    bind=True,
+-    base=FaultTolerantTask,
+-    name="geonode.geoserver.tasks.geoserver_create_thumbnail",
+-    queue="geoserver.events",
+-    expires=30,
+-    time_limit=600,
+-    acks_late=False,
+-    autoretry_for=(Exception,),
+-    retry_kwargs={"max_retries": 5},
+-    retry_backoff=3,
+-    retry_backoff_max=30,
+-    retry_jitter=False,
+-)
+-def geoserver_create_thumbnail(self, instance_id, overwrite=True, check_bbox=True):
++def run_geoserver_create_thumbnail(context, instance_id, overwrite=True, check_bbox=True):
+     """
+     Runs create_gs_thumbnail.
+     """
+@@ -273,7 +200,7 @@
+         logger.error(f"Resource id {instance_id} does not exist yet!")
+         raise
+ 
+-    lock_id = f"{self.request.id}" if self.request.id else instance.name
++    lock_id = f"{taskferry_task_id(context)}" if taskferry_task_id(context) else instance.name
+     log_lock.debug(f"geoserver_create_thumbnail: Creating lock {lock_id} for {instance.name}")
+     with AcquireLock(lock_id) as lock:
+         log_lock.debug(f"geoserver_create_thumbnail: Acquiring lock {lock_id} for {instance.name}")
+@@ -286,7 +213,7 @@
+                     create_gs_thumbnail(instance, overwrite=overwrite, check_bbox=check_bbox)
+                     logger.debug(f"... Created Thumbnail for Dataset {instance.title}")
+                 except Exception as e:
+-                    geoserver_create_thumbnail.retry(exc=e)
++                    raise
+                 finally:
+                     instance.set_processing_state(enumerations.STATE_PROCESSED)
+             finally:
+@@ -294,25 +221,11 @@
+                 log_lock.debug(f"geoserver_create_thumbnail: Released lock {lock_id} for {instance.name}")
+ 
+ 
+-@app.task(
+-    bind=True,
+-    base=FaultTolerantTask,
+-    name="geonode.geoserver.tasks.geoserver_cascading_delete",
+-    queue="cleanup",
+-    expires=30,
+-    time_limit=600,
+-    acks_late=False,
+-    autoretry_for=(Exception,),
+-    retry_kwargs={"max_retries": 5},
+-    retry_backoff=3,
+-    retry_backoff_max=30,
+-    retry_jitter=False,
+-)
+-def geoserver_cascading_delete(self, *args, **kwargs):
++def run_geoserver_cascading_delete(context, *args, **kwargs):
+     """
+     Runs cascading_delete.
+     """
+-    lock_id = f"{self.request.id}"
++    lock_id = f"{taskferry_task_id(context)}"
+     with AcquireLock(lock_id) as lock:
+         if lock.acquire() is True:
+             try:
+@@ -321,26 +234,13 @@
+                 lock.release()
+ 
+ 
+-@app.task(
+-    bind=True,
+-    name="geonode.geoserver.tasks.geoserver_delete_map",
+-    queue="cleanup",
+-    expires=30,
+-    time_limit=600,
+-    acks_late=False,
+-    autoretry_for=(Exception,),
+-    retry_kwargs={"max_retries": 5},
+-    retry_backoff=3,
+-    retry_backoff_max=30,
+-    retry_jitter=False,
+-)
+-def geoserver_delete_map(self, object_id):
++def run_geoserver_delete_map(context, object_id):
+     """
+     Deletes a map and the associated map layers.
+     """
+     from geonode.maps.models import Map
+ 
+-    lock_id = f"{self.request.id}"
++    lock_id = f"{taskferry_task_id(context)}"
+     with AcquireLock(lock_id) as lock:
+         if lock.acquire() is True:
+             try:
+@@ -355,20 +255,7 @@
+                 lock.release()
+ 
+ 
+-@shared_task(
+-    bind=True,
+-    name="geonode.security.tasks.synch_guardian",
+-    queue="security",
+-    expires=30,
+-    time_limit=600,
+-    acks_late=False,
+-    autoretry_for=(Exception,),
+-    retry_kwargs={"max_retries": 5},
+-    retry_backoff=3,
+-    retry_backoff_max=30,
+-    retry_jitter=False,
+-)
+-def synch_guardian(self):
++def run_synch_guardian(context):
+     """
+     Sync pending resource permissions with GeoServer ACL or Cloud ACL.
+     """
+@@ -376,20 +263,7 @@
+         raise RuntimeError("One or more GeoServer security rules are still pending synchronization")
+ 
+ 
+-@shared_task(
+-    bind=True,
+-    name="geonode.geoserver.tasks.geoserver_delete_security_rules",
+-    queue="security",
+-    expires=30,
+-    time_limit=600,
+-    acks_late=False,
+-    autoretry_for=(Exception,),
+-    retry_kwargs={"max_retries": 5},
+-    retry_backoff=3,
+-    retry_backoff_max=30,
+-    retry_jitter=False,
+-)
+-def geoserver_delete_security_rules(self, workspace, layer):
++def run_geoserver_delete_security_rules(context, workspace, layer):
+     """Remove ACL rules for a deleted resource after its DB row is gone."""
+     batch = acl_rule_manager.collect_delete_layer_rules(workspace, layer)
+     if batch is None:
+@@ -400,3 +274,48 @@
+         raise RuntimeError(f"Could not delete security rules for deleted layer {workspace}:{layer}")
+     invalidate_acl_cache()
+     return True
++
++# Django Task entry points; Taskferry selects Celery+Redis on VM or another configured provider.
++@taskferry_task(queue_name="geoserver.catalog", max_attempts=6)
++def geoserver_update_datasets(context, *args, **kwargs):
++    return run_geoserver_update_datasets(context, *args, **kwargs)
++
++
++@taskferry_task(queue_name="geoserver.catalog", max_attempts=6)
++def geoserver_set_style(context, instance_id, base_file):
++    return run_geoserver_set_style(context, instance_id, base_file)
++
++
++@taskferry_task(queue_name="geoserver.catalog", max_attempts=6)
++def geoserver_create_style(context, instance_id, name, sld_file, tempdir):
++    return run_geoserver_create_style(context, instance_id, name, sld_file, tempdir)
++
++
++@taskferry_task(queue_name="geoserver.catalog", max_attempts=6)
++def geoserver_post_save_datasets(context, instance_id, *args, **kwargs):
++    return run_geoserver_post_save_datasets(context, instance_id, *args, **kwargs)
++
++
++@taskferry_task(queue_name="geoserver.events", max_attempts=6)
++def geoserver_create_thumbnail(context, instance_id, overwrite=True, check_bbox=True):
++    return run_geoserver_create_thumbnail(context, instance_id, overwrite=overwrite, check_bbox=check_bbox)
++
++
++@taskferry_task(queue_name="cleanup", max_attempts=6)
++def geoserver_cascading_delete(context, *args, **kwargs):
++    return run_geoserver_cascading_delete(context, *args, **kwargs)
++
++
++@taskferry_task(queue_name="cleanup", max_attempts=6)
++def geoserver_delete_map(context, object_id):
++    return run_geoserver_delete_map(context, object_id)
++
++
++@taskferry_task(queue_name="security", max_attempts=6)
++def synch_guardian(context):
++    return run_synch_guardian(context)
++
++
++@taskferry_task(queue_name="security", max_attempts=6)
++def geoserver_delete_security_rules(context, workspace, layer):
++    return run_geoserver_delete_security_rules(context, workspace, layer)
+--- a/geonode/geoserver/manager.py
++++ b/geonode/geoserver/manager.py
+@@ -29,6 +29,7 @@
+ from django.contrib.auth import get_user_model
+ from typing import Optional, Union
+ 
++from geonode.taskferry_support import enqueue_taskferry
+ from geonode.maps.models import Map
+ from geonode.layers.models import Dataset
+ from geonode.base.models import ResourceBase
+@@ -47,9 +48,9 @@
+ from geonode.geoserver.signals import acl_rule_assign
+ from geonoxt.geoserver.acl_rules import Noxt_ACLAutoPriorityBatch
+ from .tasks import (
+-    geoserver_set_style,
++    run_geoserver_set_style,
+     geoserver_delete_map,
+-    geoserver_create_style,
++    run_geoserver_create_style,
+     geoserver_cascading_delete,
+     synch_guardian,
+     geoserver_delete_security_rules,
+@@ -112,9 +113,9 @@
+                         or _real_instance.remote_service is None
+                         or _real_instance.remote_service.method == CASCADED
+                     ):
+-                        geoserver_cascading_delete.apply_async(args=(_real_instance.alternate,), expiration=30)
++                        enqueue_taskferry(geoserver_cascading_delete, _real_instance.alternate, expires=30)
+                 elif isinstance(_real_instance, Map):
+-                    geoserver_delete_map.apply_async(args=(_real_instance.id,), expiration=30)
++                    enqueue_taskferry(geoserver_delete_map, _real_instance.id, expires=30)
+             except Exception as e:
+                 logger.exception(e)
+ 
+@@ -158,16 +159,12 @@
+                             invalidate_acl_cache()
+                         else:
+                             transaction.on_commit(
+-                                lambda: geoserver_delete_security_rules.apply_async(
+-                                    args=(workspace, instance.name), countdown=5
+-                                )
++                                lambda: enqueue_taskferry(geoserver_delete_security_rules, workspace, instance.name, countdown=5)
+                             )
+                     else:
+                         workspace = get_dataset_workspace(instance)
+                         transaction.on_commit(
+-                            lambda: geoserver_delete_security_rules.apply_async(
+-                                args=(workspace, instance.name), countdown=5
+-                            )
++                            lambda: enqueue_taskferry(geoserver_delete_security_rules, workspace, instance.name, countdown=5)
+                         )
+         except Exception as e:
+             logger.exception(e)
+@@ -175,9 +172,7 @@
+                 try:
+                     workspace = get_dataset_workspace(instance)
+                     transaction.on_commit(
+-                        lambda: geoserver_delete_security_rules.apply_async(
+-                            args=(workspace, instance.name), countdown=5
+-                        )
++                        lambda: enqueue_taskferry(geoserver_delete_security_rules, workspace, instance.name, countdown=5)
+                     )
+                 except Exception:
+                     logger.exception("Could not enqueue security rule cleanup for deleted dataset")
+@@ -308,21 +303,21 @@
+                                     acl_client.invalidate_cache()
+                                 elif batch.length():
+                                     _resource.set_dirty_state()
+-                                    transaction.on_commit(lambda: synch_guardian.apply_async(countdown=5))
++                                    transaction.on_commit(lambda: enqueue_taskferry(synch_guardian, countdown=5))
+                             except Exception as e:
+                                 logger.warning(
+                                     f"Could not sync ACL for resource {_resource}: {e}." " Retrying async."
+                                 )
+                                 _resource.set_dirty_state()
+-                                transaction.on_commit(lambda: synch_guardian.apply_async(countdown=5))
++                                transaction.on_commit(lambda: enqueue_taskferry(synch_guardian, countdown=5))
+                         else:
+                             _resource.set_dirty_state()
+-                            transaction.on_commit(lambda: synch_guardian.apply_async(countdown=5))
++                            transaction.on_commit(lambda: enqueue_taskferry(synch_guardian, countdown=5))
+         except Exception as e:
+             logger.exception(e)
+             if _resource and isinstance(_resource.get_real_instance(), Dataset):
+                 _resource.set_dirty_state()
+-                transaction.on_commit(lambda: synch_guardian.apply_async(countdown=5))
++                transaction.on_commit(lambda: enqueue_taskferry(synch_guardian, countdown=5))
+             return False
+ 
+         acl_rule_assign.send_robust(sender=instance, instance=instance)
+@@ -371,9 +366,9 @@
+                 _sld_file = kwargs.get("sld_file", None)
+                 _tempdir = kwargs.get("tempdir", tempfile.gettempdir())
+                 if _sld_file and kwargs.get("sld_uploaded", False):
+-                    geoserver_set_style(instance.get_real_instance().id, _sld_file)
++                    run_geoserver_set_style(None, instance.get_real_instance().id, _sld_file)
+                 else:
+-                    geoserver_create_style(
++                    run_geoserver_create_style(None,
+                         instance.get_real_instance().id, instance.get_real_instance().name, _sld_file, _tempdir
+                     )
+             except Exception as e:
+--- a/geonode/geoserver/signals.py
++++ b/geonode/geoserver/signals.py
+@@ -27,6 +27,7 @@
+ from django.dispatch import Signal
+ 
+ # use different name to avoid module clash
++from geonode.taskferry_support import enqueue_taskferry
+ from geonode.utils import is_monochromatic_image
+ from geonode.decorators import on_ogc_backend
+ from geonode.geoserver.helpers import gs_catalog, ogc_server_settings
+@@ -48,7 +49,7 @@
+     # cascading_delete should only be called if
+     # ogc_server_settings.BACKEND_WRITE_ENABLED == True
+     if getattr(ogc_server_settings, "BACKEND_WRITE_ENABLED", True):
+-        geoserver_cascading_delete.apply_async(args=(typename,), expiration=30)
++        enqueue_taskferry(geoserver_cascading_delete, typename, expires=30)
+ 
+ 
+ @on_ogc_backend(BACKEND_PACKAGE)
+@@ -63,7 +64,7 @@
+             or instance.remote_service.method == CASCADED
+         ):
+             if instance.alternate:
+-                geoserver_cascading_delete.apply_async(args=(instance.alternate,), expiration=30)
++                enqueue_taskferry(geoserver_cascading_delete, instance.alternate, expires=30)
+ 
+ 
+ @on_ogc_backend(BACKEND_PACKAGE)
+@@ -79,7 +80,7 @@
+      * Metadata Links,
+      * Point of Contact name and url
+     """
+-    geoserver_post_save_datasets.apply_async(args=(instance.id, args, kwargs), expiration=30)
++    enqueue_taskferry(geoserver_post_save_datasets, instance.id, args, kwargs, expires=30)
+ 
+ 
+ @on_ogc_backend(BACKEND_PACKAGE)
+@@ -129,14 +130,7 @@
+     if not created:
+         if not instance.thumbnail_url:
+             logger.debug(f"... Creating Thumbnail for Map [{instance.title}]")
+-            geoserver_create_thumbnail.apply_async(
+-                args=(
+-                    instance.id,
+-                    False,
+-                    True,
+-                ),
+-                expiration=30,
+-            )
++            enqueue_taskferry(geoserver_create_thumbnail, instance.id, False, True, expires=30)
+ 
+ 
+ @deprecated(version="3.2.1", reason="Use direct calls to the ReourceManager.")
+@@ -158,14 +152,7 @@
+         ):
+             _recreate_thumbnail = True
+         if _recreate_thumbnail:
+-            geoserver_create_thumbnail.apply_async(
+-                args=(
+-                    instance.id,
+-                    False,
+-                    True,
+-                ),
+-                expiration=30,
+-            )
++            enqueue_taskferry(geoserver_create_thumbnail, instance.id, False, True, expires=30)
+         else:
+             logger.debug(f"... Thumbnail for Dataset {instance.title} already exists: {instance.thumbnail_url}")
+     except Exception as e:
+--- a/geonode/geoserver/views.py
++++ b/geonode/geoserver/views.py
+@@ -48,7 +48,7 @@
+ from geonode.layers.views import _resolve_dataset, _PERMISSION_MSG_MODIFY
+ from geonode.maps.models import Map
+ from geonode.proxy.views import proxy, fetch_response_headers
+-from .tasks import geoserver_update_datasets
++from .tasks import run_geoserver_update_datasets
+ from geonode.utils import (
+     _get_basic_auth_info,
+     http_client,
+@@ -88,11 +88,9 @@
+     workspace = params.get("workspace", None)
+     store = params.get("store", None)
+     filter = params.get("filter", None)
+-    result = geoserver_update_datasets.delay(
+-        ignore_errors=False, owner=owner, workspace=workspace, store=store, filter=filter
++    run_geoserver_update_datasets(
++        None, ignore_errors=False, owner=owner, workspace=workspace, store=store, filter=filter
+     )
+-    # Attempt to run task synchronously
+-    result.get()
+ 
+     return HttpResponseRedirect(hookset.dataset_list_url())
+ 
+--- a/geonode/tasks/tasks.py
++++ b/geonode/tasks/tasks.py
+@@ -18,8 +18,6 @@
+ #########################################################################
+ from datetime import datetime, timedelta
+ 
+-import celery
+-from celery.utils.log import get_task_logger
+ 
+ from django.conf import settings
+ from django.core.exceptions import ImproperlyConfigured
+@@ -31,7 +29,6 @@
+ 
+ from taskferry import Backoff, RetryPolicy
+ 
+-from geonode.celery_app import app
+ from geonode.taskferry_support import taskferry_task
+ from importlib import import_module
+ 
+@@ -65,9 +62,8 @@
+             if not blocking:
+                 logger.warning("Non-blocking lock not currently available!")
+             # cache.add fails if the key already exists
+-            from geonode.celery_app import app
+-
+-            status = cache.add(self.lock_id, app.oid, None)
++
++            status = cache.add(self.lock_id, uuid.uuid4().hex, None)
+             try:
+                 yield status
+             finally:
+@@ -81,7 +77,7 @@
+             pass
+ 
+ 
+-logger = get_task_logger(__name__)
++logger = logging.getLogger(__name__)
+ 
+ 
+ def redis_lock(lock_id):
+@@ -117,24 +113,6 @@
+             except Exception as e:
+                 logger.debug(e)
+ 
+-
+-class FaultTolerantTask(celery.Task):
+-    """Implements after return hook to close the invalid connection.
+-    This way, django is forced to serve a new connection for the next
+-    task.
+-    """
+-
+-    abstract = True
+-
+-    def after_return(self, *args, **kwargs):
+-        for conn in connections.all():
+-            try:
+-                if not conn.in_atomic_block and (
+-                    not conn.connection or (conn.connection.cursor() and not conn.is_usable())
+-                ):
+-                    conn.close()
+-            except Exception:
+-                pass
+ 
+ 
+ @taskferry_task(queue_name="email", max_attempts=6)

@@ -1,0 +1,475 @@
+--- a/geonode/taskferry_workflows.py
++++ b/geonode/taskferry_workflows.py
+@@ -5,11 +5,14 @@
+ import json
+ import logging
+ import uuid
++from datetime import timedelta
+ from typing import Any
+ 
++from django.conf import settings
+ from django.db import transaction
+ from django.db.models import Q
+ from django.utils import timezone
++from django.utils.dateparse import parse_datetime
+ from django.utils.module_loading import import_string
+ 
+ from geonode.resource.models import TaskferryWorkflow
+@@ -117,50 +120,184 @@
+         return str(value)
+ 
+ 
+-def start_child(workflow_id: str, child_id: str) -> bool:
+-    """Claim one pending child; aborted or duplicate deliveries become no-ops."""
++def _workflow_lease_seconds() -> int:
++    interval = max(1, int(getattr(settings, "TASKFERRY_WORKFLOW_HEARTBEAT_SECONDS", 30)))
++    configured = max(1, int(getattr(settings, "TASKFERRY_WORKFLOW_LEASE_SECONDS", 180)))
++    return max(configured, interval * 3)
++
++
++def start_child(workflow_id: str, child_id: str) -> str | None:
++    """Claim a child and return its fencing token; duplicate live deliveries are no-ops."""
++    now = timezone.now()
+     with transaction.atomic():
+         workflow = TaskferryWorkflow.objects.select_for_update().get(workflow_id=workflow_id)
+         if workflow.status != TaskferryWorkflow.RUNNING:
+-            return False
++            return None
+         child = next((row for row in workflow.children if row["child_id"] == child_id), None)
+-        if child is None or child["status"] != "pending":
+-            return False
+-        child.update(status="running", started_at=timezone.now().isoformat())
++        if child is None:
++            return None
++        if child["status"] == "running":
++            lease_until = parse_datetime(child.get("lease_until", ""))
++            if lease_until is None or lease_until > now:
++                return None
++        elif child["status"] != "pending":
++            return None
++
++        lease_token = str(uuid.uuid4())
++        child.update(
++            status="running",
++            attempt=int(child.get("attempt", 0)) + 1,
++            lease_token=lease_token,
++            started_at=now.isoformat(),
++            heartbeat_at=now.isoformat(),
++            lease_until=(now + timedelta(seconds=_workflow_lease_seconds())).isoformat(),
++        )
++        workflow.updated = now
++        workflow.save(update_fields=["children", "updated"])
++        return lease_token
++
++
++def heartbeat_child(workflow_id: str, child_id: str, lease_token: str) -> bool:
++    """Extend a live child's lease without changing the workflow's rotation timestamp."""
++    now = timezone.now()
++    with transaction.atomic():
++        workflow = TaskferryWorkflow.objects.select_for_update().get(workflow_id=workflow_id)
++        if workflow.status != TaskferryWorkflow.RUNNING:
++            return False
++        child = next((row for row in workflow.children if row["child_id"] == child_id), None)
++        if child is None or child.get("status") != "running" or child.get("lease_token") != lease_token:
++            return False
++        child["heartbeat_at"] = now.isoformat()
++        child["lease_until"] = (now + timedelta(seconds=_workflow_lease_seconds())).isoformat()
++        workflow.save(update_fields=["children"])
++        return True
++
++
++def release_child_for_retry(workflow_id: str, child_id: str, lease_token: str, error: Exception | str) -> bool:
++    """Release a failed attempt so the backend's configured retry can claim it again."""
++    with transaction.atomic():
++        workflow = TaskferryWorkflow.objects.select_for_update().get(workflow_id=workflow_id)
++        if workflow.status != TaskferryWorkflow.RUNNING:
++            return False
++        child = next((row for row in workflow.children if row["child_id"] == child_id), None)
++        if child is None or child.get("status") != "running" or child.get("lease_token") != lease_token:
++            return False
++        child.update(status="pending", last_attempt_error=str(error)[:1000])
++        for key in ("lease_token", "lease_until", "heartbeat_at", "started_at"):
++            child.pop(key, None)
+         workflow.updated = timezone.now()
+         workflow.save(update_fields=["children", "updated"])
+         return True
+ 
+ 
+-def complete_child(workflow_id: str, child_id: str, *, result=None, error: Exception | str | None = None):
+-    """Record a terminal delivery and release the callback when all running work ends."""
++def complete_child(
++    workflow_id: str,
++    child_id: str,
++    *,
++    lease_token: str,
++    result=None,
++    error: Exception | str | None = None,
++):
++    """Record a terminal delivery only if it still owns the child's lease."""
+     dispatch = None
+     with transaction.atomic():
+         workflow = TaskferryWorkflow.objects.select_for_update().get(workflow_id=workflow_id)
+         if workflow.status != TaskferryWorkflow.RUNNING:
+-            return
++            return False
+         rows = workflow.children
+         child = next((row for row in rows if row["child_id"] == child_id), None)
+-        if child is None or child["status"] not in ("pending", "running"):
+-            return
++        if (
++            child is None
++            or child.get("status") != "running"
++            or child.get("lease_token") != lease_token
++        ):
++            return False
+         if error is None:
+-            child.update(status="succeeded", result=_json_safe(result))
++            child.update(status="succeeded", result=_json_safe(result), finished_at=timezone.now().isoformat())
+         else:
+             message = str(error)
+-            child.update(status="failed", error=message)
++            child.update(status="failed", error=message, finished_at=timezone.now().isoformat())
+             if not workflow.failure:
+                 workflow.failure = message
+             # Tasks that have not started must not race a rollback callback.
+             for sibling in rows:
+                 if sibling["status"] == "pending":
+                     sibling.update(status="skipped", error="Not started because another child failed")
++        for key in ("lease_token", "lease_until"):
++            child.pop(key, None)
+         workflow.children = rows
+         dispatch = _finish_if_ready(workflow)
+         workflow.updated = timezone.now()
+         workflow.save(update_fields=["children", "failure", "status", "updated", "finished"])
+     if dispatch is not None:
+-        _dispatch_callback(workflow_id, success=dispatch, results=[row["result"] for row in rows] if dispatch else None, error=workflow.failure or error)
+-
++        _dispatch_callback(
++            workflow_id,
++            success=dispatch,
++            results=[row["result"] for row in rows] if dispatch else None,
++            error=workflow.failure or error,
++        )
++    return True
++
++
++def reconcile_stale_children() -> int:
++    """Fail children whose worker stopped renewing its lease; never retry side effects blindly."""
++    now = timezone.now()
++    legacy_grace = max(60, int(getattr(settings, "TASKFERRY_WORKFLOW_LEGACY_GRACE_SECONDS", 1800)))
++    workflow_ids = list(
++        TaskferryWorkflow.objects.filter(status=TaskferryWorkflow.RUNNING)
++        .order_by("updated")
++        .values_list("workflow_id", flat=True)
++    )
++    failed_count = 0
++    for workflow_id in workflow_ids:
++        dispatch = None
++        with transaction.atomic():
++            workflow = TaskferryWorkflow.objects.select_for_update().get(workflow_id=workflow_id)
++            if workflow.status != TaskferryWorkflow.RUNNING:
++                continue
++            changed = False
++            for child in workflow.children:
++                if child.get("status") != "running":
++                    continue
++                lease_until = parse_datetime(child.get("lease_until", ""))
++                if lease_until is None:
++                    started_at = parse_datetime(child.get("started_at", "")) or workflow.created
++                    expired = started_at + timedelta(seconds=legacy_grace) <= now
++                else:
++                    expired = lease_until <= now
++                if not expired:
++                    continue
++                message = (
++                    "Worker lease expired without a heartbeat. The child was marked failed; "
++                    "its external side effects may need inspection before retrying."
++                )
++                child.update(status="failed", error=message, finished_at=now.isoformat())
++                for key in ("lease_token", "lease_until"):
++                    child.pop(key, None)
++                if not workflow.failure:
++                    workflow.failure = message
++                for sibling in workflow.children:
++                    if sibling.get("status") == "pending":
++                        sibling.update(status="skipped", error="Not started because another child failed")
++                failed_count += 1
++                changed = True
++                logger.error(
++                    "Marked stale child %s in Taskferry workflow %s as failed",
++                    child["child_id"],
++                    workflow.workflow_id,
++                )
++            if changed:
++                dispatch = _finish_if_ready(workflow)
++                workflow.updated = now
++                workflow.save(update_fields=["children", "failure", "status", "updated", "finished"])
++        if dispatch is not None:
++            _dispatch_callback(
++                workflow_id,
++                success=dispatch,
++                results=[row.get("result") for row in workflow.children] if dispatch else None,
++                error=workflow.failure,
++            )
++    return failed_count
+ 
+ def _dispatch_callback(workflow_id, *, success: bool, results=None, error=None):
+     """Publish one durable callback attempt; failures remain discoverable for the scheduler."""
+--- a/geonode/taskferry_support.py
++++ b/geonode/taskferry_support.py
+@@ -3,6 +3,8 @@
+ from __future__ import annotations
+ 
+ from datetime import datetime, timedelta
++import logging
++import threading
+ from typing import Any, Callable
+ 
+ from django.conf import settings
+@@ -11,6 +13,8 @@
+ from django.tasks import task as django_task
+ from django.utils import timezone
+ from taskferry import Backoff, RetryPolicy
++
++logger = logging.getLogger(__name__)
+ 
+ 
+ def taskferry_task(
+@@ -43,26 +47,48 @@
+             child_id = kwargs.pop("_taskferry_child_id", None)
+             if expires_at and timezone.now() >= datetime.fromisoformat(expires_at):
+                 return None
++
++            lease_token = None
++            heartbeat_stop = None
++            heartbeat_thread = None
++            heartbeat_interval = max(1, int(getattr(settings, "TASKFERRY_WORKFLOW_HEARTBEAT_SECONDS", 30)))
++            if workflow_id and child_id:
++                from geonode.taskferry_workflows import start_child
++
++                lease_token = start_child(workflow_id, child_id)
++                if not lease_token:
++                    return None
++                heartbeat_stop = threading.Event()
++                heartbeat_thread = threading.Thread(
++                    target=_heartbeat_child,
++                    args=(workflow_id, child_id, lease_token, heartbeat_stop, heartbeat_interval),
++                    name=f"taskferry-lease-{child_id[:8]}",
++                    daemon=True,
++                )
++                heartbeat_thread.start()
++
+             try:
+-                if workflow_id and child_id:
+-                    from geonode.taskferry_workflows import start_child
+-
+-                    if not start_child(workflow_id, child_id):
+-                        return None
+                 result = function(context, *args, **kwargs)
+             except Exception as exc:
+-                if workflow_id and child_id:
++                _stop_heartbeat(heartbeat_stop, heartbeat_thread, heartbeat_interval)
++                if workflow_id and child_id and lease_token:
++                    from geonode.taskferry_workflows import complete_child, release_child_for_retry
++
++                    if _taskferry_retry_requested(context, exc, max_attempts):
++                        if not release_child_for_retry(workflow_id, child_id, lease_token, exc):
++                            logger.warning("Could not release Taskferry child %s for retry", child_id)
++                    else:
++                        complete_child(workflow_id, child_id, lease_token=lease_token, error=exc)
++                raise
++            else:
++                _stop_heartbeat(heartbeat_stop, heartbeat_thread, heartbeat_interval)
++                if workflow_id and child_id and lease_token:
+                     from geonode.taskferry_workflows import complete_child
+ 
+-                    complete_child(workflow_id, child_id, error=exc)
+-                raise
+-            else:
+-                if workflow_id and child_id:
+-                    from geonode.taskferry_workflows import complete_child
+-
+-                    complete_child(workflow_id, child_id, result=result)
++                    complete_child(workflow_id, child_id, lease_token=lease_token, result=result)
+                 return result
+             finally:
++                _stop_heartbeat(heartbeat_stop, heartbeat_thread, heartbeat_interval)
+                 close_unusable_connections()
+ 
+         run.__name__ = function.__name__
+@@ -72,6 +98,42 @@
+         return django_task(**options)(run)
+ 
+     return decorate
++
++
++def _heartbeat_child(workflow_id, child_id, lease_token, stop_event, interval):
++    from django.db import close_old_connections
++    from geonode.taskferry_workflows import heartbeat_child
++
++    while not stop_event.wait(interval):
++        close_old_connections()
++        try:
++            if not heartbeat_child(workflow_id, child_id, lease_token):
++                return
++        except Exception:
++            logger.exception("Could not renew Taskferry child lease %s", child_id)
++        finally:
++            close_old_connections()
++
++
++def _stop_heartbeat(stop_event, heartbeat_thread, interval):
++    if stop_event is None:
++        return
++    stop_event.set()
++    if heartbeat_thread is not None:
++        heartbeat_thread.join(timeout=interval + 1)
++
++
++def _taskferry_retry_requested(context, error, fallback_max_attempts):
++    result = getattr(context, "task_result", None)
++    attempt = getattr(result, "attempts", None) or 1
++    task = getattr(result, "task", None)
++    policy = getattr(task, "retry_policy", None)
++    if policy is not None and hasattr(policy, "should_retry"):
++        owner = getattr(policy, "owner", None)
++        if owner is not None and getattr(owner, "value", owner) != "backend":
++            return False
++        return bool(policy.should_retry(error, attempt))
++    return attempt < fallback_max_attempts
+ 
+ 
+ def taskferry_queue_name(queue_name: str) -> str:
+--- a/geonode/resource/test_taskferry_workflows.py
++++ b/geonode/resource/test_taskferry_workflows.py
+@@ -1,11 +1,19 @@
++from datetime import timedelta
++from types import SimpleNamespace
+ from unittest.mock import patch
+ 
+ from django.test import TestCase
++from django.utils import timezone
++from taskferry import RetryOwner, RetryPolicy
+ 
+ from geonode.resource.models import TaskferryWorkflow
++from geonode.taskferry_support import _taskferry_retry_requested
+ from geonode.taskferry_workflows import (
+     complete_child,
+     enqueue_chord,
++    heartbeat_child,
++    reconcile_stale_children,
++    release_child_for_retry,
+     retry_pending_callbacks,
+     start_child,
+     task_spec,
+@@ -27,13 +35,15 @@
+ 
+     def test_callback_runs_only_after_every_child_finishes(self):
+         workflow_id, child_ids = self._create_workflow()
+-        self.assertTrue(start_child(workflow_id, child_ids[0]))
+-        self.assertTrue(start_child(workflow_id, child_ids[1]))
++        token_0 = start_child(workflow_id, child_ids[0])
++        token_1 = start_child(workflow_id, child_ids[1])
++        self.assertTrue(token_0)
++        self.assertTrue(token_1)
+ 
+         with patch("geonode.taskferry_workflows.enqueue_task_spec") as enqueue:
+-            complete_child(workflow_id, child_ids[0], result={"id": 1})
++            complete_child(workflow_id, child_ids[0], lease_token=token_0, result={"id": 1})
+             enqueue.assert_not_called()
+-            complete_child(workflow_id, child_ids[1], result={"id": 2})
++            complete_child(workflow_id, child_ids[1], lease_token=token_1, result={"id": 2})
+             enqueue.assert_called_once()
+             self.assertEqual(enqueue.call_args.args[0]["name"], "geonode.example.success")
+             self.assertEqual(enqueue.call_args.args[0]["args"][0], [{"id": 1}, {"id": 2}])
+@@ -44,10 +54,11 @@
+ 
+     def test_failed_child_skips_unstarted_siblings_and_runs_error_callback(self):
+         workflow_id, child_ids = self._create_workflow()
+-        self.assertTrue(start_child(workflow_id, child_ids[0]))
++        lease_token = start_child(workflow_id, child_ids[0])
++        self.assertTrue(lease_token)
+ 
+         with patch("geonode.taskferry_workflows.enqueue_task_spec") as enqueue:
+-            complete_child(workflow_id, child_ids[0], error=RuntimeError("child failed"))
++            complete_child(workflow_id, child_ids[0], lease_token=lease_token, error=RuntimeError("child failed"))
+             enqueue.assert_called_once()
+             self.assertEqual(enqueue.call_args.args[0]["name"], "geonode.example.failure")
+             self.assertFalse(start_child(workflow_id, child_ids[1]))
+@@ -59,12 +70,12 @@
+ 
+     def test_failure_callback_dispatch_is_retried_from_durable_row(self):
+         workflow_id, child_ids = self._create_workflow(child_count=1)
+-        start_child(workflow_id, child_ids[0])
++        lease_token = start_child(workflow_id, child_ids[0])
+         with patch(
+             "geonode.taskferry_workflows.enqueue_task_spec",
+             side_effect=[RuntimeError("provider unavailable"), None],
+         ) as enqueue:
+-            complete_child(workflow_id, child_ids[0], error=RuntimeError("child failed"))
++            complete_child(workflow_id, child_ids[0], lease_token=lease_token, error=RuntimeError("child failed"))
+             workflow = TaskferryWorkflow.objects.get(pk=workflow_id)
+             self.assertFalse(workflow.error_callback["dispatched"])
+             self.assertEqual(workflow.error_callback["dispatch_attempts"], 1)
+@@ -77,7 +88,59 @@
+ 
+     def test_duplicate_or_aborted_delivery_cannot_start_child_twice(self):
+         workflow_id, child_ids = self._create_workflow(child_count=1)
+-        self.assertTrue(start_child(workflow_id, child_ids[0]))
++        lease_token = start_child(workflow_id, child_ids[0])
++        self.assertTrue(lease_token)
+         self.assertFalse(start_child(workflow_id, child_ids[0]))
+-        complete_child(workflow_id, child_ids[0], result="ok")
++        complete_child(workflow_id, child_ids[0], lease_token=lease_token, result="ok")
+         self.assertFalse(start_child(workflow_id, child_ids[0]))
++
++    def test_retryable_attempt_releases_child_and_fences_late_attempt(self):
++        workflow_id, child_ids = self._create_workflow(child_count=1)
++        first_token = start_child(workflow_id, child_ids[0])
++        self.assertTrue(release_child_for_retry(workflow_id, child_ids[0], first_token, "temporary"))
++        second_token = start_child(workflow_id, child_ids[0])
++        self.assertNotEqual(first_token, second_token)
++
++        complete_child(workflow_id, child_ids[0], lease_token=first_token, result="stale result")
++        workflow = TaskferryWorkflow.objects.get(pk=workflow_id)
++        self.assertEqual(workflow.children[0]["status"], "running")
++        self.assertTrue(heartbeat_child(workflow_id, child_ids[0], second_token))
++        complete_child(workflow_id, child_ids[0], lease_token=second_token, result="current result")
++        workflow.refresh_from_db()
++        self.assertEqual(workflow.children[0]["result"], "current result")
++
++    def test_expired_child_lease_fails_workflow_and_runs_error_callback(self):
++        workflow_id, child_ids = self._create_workflow(child_count=1)
++        old_token = start_child(workflow_id, child_ids[0])
++        workflow = TaskferryWorkflow.objects.get(pk=workflow_id)
++        workflow.children[0]["lease_until"] = (timezone.now() - timedelta(seconds=1)).isoformat()
++        workflow.save(update_fields=["children"])
++
++        with patch("geonode.taskferry_workflows.enqueue_task_spec") as enqueue:
++            self.assertEqual(reconcile_stale_children(), 1)
++            enqueue.assert_called_once()
++            self.assertEqual(enqueue.call_args.args[0]["name"], "geonode.example.failure")
++
++        workflow.refresh_from_db()
++        self.assertEqual(workflow.status, TaskferryWorkflow.FAILED)
++        self.assertEqual(workflow.children[0]["status"], "failed")
++        self.assertIn("lease expired", workflow.failure)
++        self.assertFalse(complete_child(workflow_id, child_ids[0], lease_token=old_token, result="late"))
++        self.assertFalse(start_child(workflow_id, child_ids[0]))
++
++    def test_retry_decision_uses_taskferry_attempt_and_exception_policy(self):
++        policy = RetryPolicy(max_attempts=3, no_retry_on=("ValueError",))
++        task = SimpleNamespace(retry_policy=policy)
++        context = SimpleNamespace(task_result=SimpleNamespace(task=task, attempts=1))
++
++        self.assertTrue(_taskferry_retry_requested(context, RuntimeError("temporary"), 1))
++        self.assertFalse(_taskferry_retry_requested(context, ValueError("permanent"), 6))
++        context.task_result.attempts = 3
++        self.assertFalse(_taskferry_retry_requested(context, RuntimeError("exhausted"), 1))
++
++    def test_retry_owned_by_application_is_not_released_for_backend_redelivery(self):
++        policy = RetryPolicy(max_attempts=3, owner=RetryOwner.APPLICATION)
++        task = SimpleNamespace(retry_policy=policy)
++        context = SimpleNamespace(task_result=SimpleNamespace(task=task, attempts=1))
++
++        self.assertFalse(_taskferry_retry_requested(context, RuntimeError("temporary"), 3))

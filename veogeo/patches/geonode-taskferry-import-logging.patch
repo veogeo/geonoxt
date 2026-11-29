@@ -1,0 +1,10 @@
+--- a/geonode/tasks/tasks.py
++++ b/geonode/tasks/tasks.py
+@@ -16,6 +16,7 @@
+ # along with this program. If not, see <http://www.gnu.org/licenses/>.
+ #
+ #########################################################################
++import logging
+ from datetime import datetime, timedelta
+ 
+ 

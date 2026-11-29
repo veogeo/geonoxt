@@ -1,0 +1,1244 @@
+diff --git a/geonode/management_commands_http/admin.py b/geonode/management_commands_http/admin.py
+--- a/geonode/management_commands_http/admin.py
++++ b/geonode/management_commands_http/admin.py
+@@ -22,9 +22,9 @@
+ from geonode.management_commands_http.forms import ManagementCommandJobAdminForm
+ from geonode.management_commands_http.models import ManagementCommandJob
+ from geonode.management_commands_http.utils.jobs import (
++    get_task_meta,
+     start_task,
+     stop_task,
+-    get_celery_task_meta,
+ )
+ 
+ 
+@@ -44,9 +44,22 @@
+         "end_time",
+         "status",
+         "celery_result_id",
++        "taskferry_execution_id",
++        "taskferry_backend",
++        "taskferry_external_id",
++        "taskferry_attempt_count",
++        "cancel_status",
+     )
+     list_filter = ("command", "app_name", "user")
+-    search_fields = ("command", "app_name", "user", "celery_result_id", "output_message")
++    search_fields = (
++        "command",
++        "app_name",
++        "user",
++        "celery_result_id",
++        "taskferry_execution_id",
++        "taskferry_external_id",
++        "output_message",
++    )
+ 
+     def start(self, request, queryset):
+         for job in queryset:
+@@ -59,11 +72,11 @@
+         for job in queryset:
+             stop_task(job)
+ 
+-    def celery_state(self, instance):
+-        return get_celery_task_meta(instance).get("status")
++    def task_state(self, instance):
++        return get_task_meta(instance).get("status")
+ 
+-    def celery_traceback(self, instance):
+-        return get_celery_task_meta(instance).get("traceback")
++    def task_traceback(self, instance):
++        return get_task_meta(instance).get("traceback")
+ 
+     def has_module_permission(self, request):
+         return request.user.is_superuser
+@@ -93,6 +106,14 @@
+         self.form = ModelForm
+         self.fields = (
+             "celery_result_id",
++            "taskferry_execution_id",
++            "taskferry_backend",
++            "taskferry_external_id",
++            "taskferry_attempt_count",
++            "cancel_status",
++            "cancel_requested_at",
++            "cancelled_at",
++            "cancel_message",
+             "user",
+             "command",
+             "app_name",
+@@ -104,8 +125,8 @@
+             "modified_at",
+             "status",
+             "output_message",
+-            "celery_state",
+-            "celery_traceback",
++            "task_state",
++            "task_traceback",
+         )
+         self.readonly_fields = self.fields
+         return super().change_view(request, object_id, form_url, extra_context)
+diff --git a/geonode/management_commands_http/migrations/0002_managementcommandjob_taskferry.py b/geonode/management_commands_http/migrations/0002_managementcommandjob_taskferry.py
+new file mode 100644
+--- /dev/null
++++ b/geonode/management_commands_http/migrations/0002_managementcommandjob_taskferry.py
+@@ -0,0 +1,41 @@
++from django.db import migrations, models
++
++
++class Migration(migrations.Migration):
++
++    dependencies = [
++        ("management_commands_http", "0001_initial"),
++    ]
++
++    operations = [
++        migrations.AddField(
++            model_name="managementcommandjob",
++            name="taskferry_execution_id",
++            field=models.CharField(blank=True, editable=False, max_length=64, null=True),
++        ),
++        migrations.AddField(
++            model_name="managementcommandjob",
++            name="taskferry_backend",
++            field=models.CharField(blank=True, editable=False, max_length=128, null=True),
++        ),
++        migrations.AddField(
++            model_name="managementcommandjob",
++            name="taskferry_external_id",
++            field=models.CharField(blank=True, editable=False, max_length=1024, null=True),
++        ),
++        migrations.AlterField(
++            model_name="managementcommandjob",
++            name="status",
++            field=models.CharField(
++                choices=[
++                    ("CREATED", "Created"),
++                    ("QUEUED", "Queued"),
++                    ("STARTED", "Started"),
++                    ("FINISHED", "Finished"),
++                    ("FAILED", "Failed"),
++                ],
++                default="CREATED",
++                max_length=8,
++            ),
++        ),
++    ]
+diff --git a/geonode/management_commands_http/migrations/0003_managementcommandjob_taskferry_delivery.py b/geonode/management_commands_http/migrations/0003_managementcommandjob_taskferry_delivery.py
+new file mode 100644
+--- /dev/null
++++ b/geonode/management_commands_http/migrations/0003_managementcommandjob_taskferry_delivery.py
+@@ -0,0 +1,64 @@
++from django.db import migrations, models
++
++
++class Migration(migrations.Migration):
++
++    dependencies = [
++        ("management_commands_http", "0002_managementcommandjob_taskferry"),
++    ]
++
++    operations = [
++        migrations.AddField(
++            model_name="managementcommandjob",
++            name="taskferry_attempt_count",
++            field=models.PositiveIntegerField(default=0, editable=False),
++        ),
++        migrations.AddField(
++            model_name="managementcommandjob",
++            name="cancel_status",
++            field=models.CharField(
++                choices=[
++                    ("NOT_REQUESTED", "Not requested"),
++                    ("REQUESTED", "Requested"),
++                    ("CONFIRMED", "Confirmed"),
++                    ("TOO_LATE", "Too late"),
++                    ("UNSUPPORTED", "Unsupported"),
++                    ("FAILED", "Failed"),
++                ],
++                default="NOT_REQUESTED",
++                editable=False,
++                max_length=16,
++            ),
++        ),
++        migrations.AddField(
++            model_name="managementcommandjob",
++            name="cancel_requested_at",
++            field=models.DateTimeField(blank=True, editable=False, null=True),
++        ),
++        migrations.AddField(
++            model_name="managementcommandjob",
++            name="cancelled_at",
++            field=models.DateTimeField(blank=True, editable=False, null=True),
++        ),
++        migrations.AddField(
++            model_name="managementcommandjob",
++            name="cancel_message",
++            field=models.TextField(blank=True, default="", editable=False),
++        ),
++        migrations.AlterField(
++            model_name="managementcommandjob",
++            name="status",
++            field=models.CharField(
++                choices=[
++                    ("CREATED", "Created"),
++                    ("QUEUED", "Queued"),
++                    ("STARTED", "Started"),
++                    ("FINISHED", "Finished"),
++                    ("FAILED", "Failed"),
++                    ("CANCELLED", "Cancelled"),
++                ],
++                default="CREATED",
++                max_length=9,
++            ),
++        ),
++    ]
+diff --git a/geonode/management_commands_http/models.py b/geonode/management_commands_http/models.py
+--- a/geonode/management_commands_http/models.py
++++ b/geonode/management_commands_http/models.py
+@@ -6,14 +6,6 @@
+ # it under the terms of the GNU General Public License as published by
+ # the Free Software Foundation, either version 3 of the License, or
+ # (at your option) any later version.
+-#
+-# This program is distributed in the hope that it will be useful,
+-# but WITHOUT ANY WARRANTY; without even the implied warranty of
+-# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+-# GNU General Public License for more details.
+-#
+-# You should have received a copy of the GNU General Public License
+-# along with this program. If not, see <http://www.gnu.org/licenses/>.
+ #
+ #########################################################################
+ from django.contrib.auth import get_user_model
+@@ -26,21 +18,38 @@
+ 
+ 
+ class ManagementCommandJob(models.Model):
+-    """
+-    Stores the requests to run a management command using this app.
+-    It allows us to have more control over the celery TaskResults.
+-    """
++    """Persist a management-command request and its execution outcome."""
+ 
+     CREATED = "CREATED"
+     QUEUED = "QUEUED"
+     STARTED = "STARTED"
+     FINISHED = "FINISHED"
++    FAILED = "FAILED"
++    CANCELLED = "CANCELLED"
+     STATUS_CHOICES = (
+         (CREATED, "Created"),
+         (QUEUED, "Queued"),
+         (STARTED, "Started"),
+         (FINISHED, "Finished"),
++        (FAILED, "Failed"),
++        (CANCELLED, "Cancelled"),
+     )
++
++    CANCEL_NOT_REQUESTED = "NOT_REQUESTED"
++    CANCEL_REQUESTED = "REQUESTED"
++    CANCEL_CONFIRMED = "CONFIRMED"
++    CANCEL_TOO_LATE = "TOO_LATE"
++    CANCEL_UNSUPPORTED = "UNSUPPORTED"
++    CANCEL_FAILED = "FAILED"
++    CANCEL_STATUS_CHOICES = (
++        (CANCEL_NOT_REQUESTED, "Not requested"),
++        (CANCEL_REQUESTED, "Requested"),
++        (CANCEL_CONFIRMED, "Confirmed"),
++        (CANCEL_TOO_LATE, "Too late"),
++        (CANCEL_UNSUPPORTED, "Unsupported"),
++        (CANCEL_FAILED, "Failed"),
++    )
++
+     command = models.CharField(max_length=250, null=False)
+     app_name = models.CharField(max_length=250, null=False)
+     user = models.ForeignKey(get_user_model(), on_delete=models.CASCADE)
+@@ -63,13 +72,28 @@
+         help_text=_("JSON encoded keyword arguments " '(Example: {"argument": "value"})'),
+     )
+ 
++    # Retain legacy ids for jobs submitted before and during the profile migration.
+     celery_result_id = models.UUIDField(null=True, blank=True)
++    taskferry_execution_id = models.CharField(max_length=64, null=True, blank=True, editable=False)
++    taskferry_backend = models.CharField(max_length=128, null=True, blank=True, editable=False)
++    taskferry_external_id = models.CharField(max_length=1024, null=True, blank=True, editable=False)
++    taskferry_attempt_count = models.PositiveIntegerField(default=0, editable=False)
++
++    cancel_status = models.CharField(
++        choices=CANCEL_STATUS_CHOICES,
++        default=CANCEL_NOT_REQUESTED,
++        max_length=16,
++        editable=False,
++    )
++    cancel_requested_at = models.DateTimeField(null=True, blank=True, editable=False)
++    cancelled_at = models.DateTimeField(null=True, blank=True, editable=False)
++    cancel_message = models.TextField(blank=True, default="", editable=False)
+     output_message = models.TextField(null=True)
+ 
+     status = models.CharField(
+         choices=STATUS_CHOICES,
+         default=CREATED,
+-        max_length=max([len(e[0]) for e in STATUS_CHOICES]),
++        max_length=max(len(choice[0]) for choice in STATUS_CHOICES),
+     )
+ 
+     def clean(self):
+@@ -81,4 +105,4 @@
+         return super().clean()
+ 
+     def __str__(self):
+-        return f"ManagementCommandJob" f"({self.id}, {self.command}, {self.user}, {self.created_at})"
++        return f"ManagementCommandJob({self.id}, {self.command}, {self.user}, {self.created_at})"
+diff --git a/geonode/management_commands_http/serializers.py b/geonode/management_commands_http/serializers.py
+--- a/geonode/management_commands_http/serializers.py
++++ b/geonode/management_commands_http/serializers.py
+@@ -17,6 +17,7 @@
+ #
+ #########################################################################
+ from rest_framework import serializers
++
+ from geonode.management_commands_http.models import ManagementCommandJob
+ from geonode.management_commands_http.utils.commands import (
+     get_management_commands_apps,
+@@ -38,6 +39,11 @@
+             "args",
+             "kwargs",
+             "celery_result_id",
++            "taskferry_attempt_count",
++            "cancel_status",
++            "cancel_requested_at",
++            "cancelled_at",
++            "cancel_message",
+             "output_message",
+         ]
+ 
+diff --git a/geonode/management_commands_http/tasks.py b/geonode/management_commands_http/tasks.py
+--- a/geonode/management_commands_http/tasks.py
++++ b/geonode/management_commands_http/tasks.py
+@@ -7,17 +7,40 @@
+ # the Free Software Foundation, either version 3 of the License, or
+ # (at your option) any later version.
+ #
+-# This program is distributed in the hope that it will be useful,
+-# but WITHOUT ANY WARRANTY; without even the implied warranty of
+-# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+-# GNU General Public License for more details.
+-#
+-# You should have received a copy of the GNU General Public License
+-# along with this program. If not, see <http://www.gnu.org/licenses/>.
+-#
+ #########################################################################
++import logging
++
+ from celery import shared_task
++from django.conf import settings
++from django.tasks import task
++
++from geonode.management_commands_http.models import ManagementCommandJob
+ from geonode.management_commands_http.utils.job_runner import run_management_command
++
++logger = logging.getLogger(__name__)
++
++
++_TASKFERRY_QUEUE = (
++    "management_commands_http"
++    if getattr(settings, "GEONODE_TASKFERRY_ENABLED", False)
++    else "default"
++)
++
++
++@task(queue_name=_TASKFERRY_QUEUE, takes_context=True)
++def run_management_command_task(context, job_id):
++    """Django Tasks entry point used by Taskferry provider profiles."""
++    try:
++        run_management_command(
++            job_id, taskferry_attempt=context.attempt, taskferry_delivery=True
++        )
++    except Exception:
++        # A management-command exception is a durable domain failure. Acknowledge
++        # that terminal outcome so a queue retry cannot rerun side effects.
++        if ManagementCommandJob.objects.filter(pk=job_id, status=ManagementCommandJob.FAILED).exists():
++            logger.exception("Management command job %s failed", job_id)
++            return
++        raise
+ 
+ 
+ @shared_task(
+@@ -27,9 +50,5 @@
+     ignore_result=False,
+ )
+ def run_management_command_async(self, job_id):
+-    """
+-    Celery Task responsible to run the management command.
+-    It justs sends the `job_id` arg to a function that gonna call
+-    `django.core.management.call_command` with all the required setup.
+-    """
++    """Legacy Celery entry point retained for unconverted deployments/jobs."""
+     run_management_command(job_id, async_result_id=self.request.id)
+diff --git a/geonode/management_commands_http/test_taskferry_overlay.py b/geonode/management_commands_http/test_taskferry_overlay.py
+new file mode 100644
+--- /dev/null
++++ b/geonode/management_commands_http/test_taskferry_overlay.py
+@@ -0,0 +1,104 @@
++from types import SimpleNamespace
++from unittest.mock import ANY, patch
++
++from django.test import RequestFactory, SimpleTestCase, TestCase
++
++from geonode.management_commands_http.models import ManagementCommandJob
++from geonode.management_commands_http.tasks import run_management_command_task
++from geonode.management_commands_http.utils.jobs import _enqueue_management_command
++
++
++class TaskferryWebhookTests(SimpleTestCase):
++    def setUp(self):
++        self.factory = RequestFactory()
++
++    @patch("geonode.taskferry_webhook.handle_request")
++    @patch("geonode.taskferry_webhook._authenticate_cloud_tasks", return_value=True)
++    def test_forwards_body_and_cloud_tasks_headers(self, _authenticate, handle_request):
++        from geonode.taskferry_webhook import task_webhook
++
++        request = self.factory.post(
++            "/_taskferry/execute",
++            data=b'{"task":"taskferry_django.execute:run_task"}',
++            content_type="application/json",
++            HTTP_X_CLOUDTASKS_TASKRETRYCOUNT="2",
++        )
++        response = task_webhook(request)
++
++        self.assertEqual(response.status_code, 204)
++        body, headers = handle_request.call_args.args[:2]
++        self.assertEqual(body, request.body)
++        normalized = {key.lower(): value for key, value in headers.items()}
++        self.assertEqual(normalized["x-cloudtasks-taskretrycount"], "2")
++        self.assertEqual(
++            handle_request.call_args.kwargs["registry"].allowed_modules,
++            ("taskferry_django.execute",),
++        )
++
++    @patch("geonode.taskferry_webhook.handle_request")
++    @patch("geonode.taskferry_webhook._authenticate_cloud_tasks", return_value=False)
++    def test_rejects_unauthenticated_delivery(self, _authenticate, handle_request):
++        from geonode.taskferry_webhook import task_webhook
++
++        response = task_webhook(self.factory.post("/_taskferry/execute", data=b"{}", content_type="application/json"))
++
++        self.assertEqual(response.status_code, 403)
++        handle_request.assert_not_called()
++
++    @patch.dict(
++        "os.environ",
++        {
++            "GEONODE_TASKFERRY_AUDIENCE": "https://geonode.example",
++            "GEONODE_TASKFERRY_SERVICE_ACCOUNT": "tasks@example.iam.gserviceaccount.com",
++        },
++    )
++    @patch("google.oauth2.id_token.verify_oauth2_token")
++    def test_validates_oidc_audience_and_service_identity(self, verify_token):
++        from geonode.taskferry_webhook import _authenticate_cloud_tasks
++
++        verify_token.return_value = {
++            "email": "tasks@example.iam.gserviceaccount.com",
++            "email_verified": True,
++        }
++        request = self.factory.post(
++            "/_taskferry/execute",
++            data=b"{}",
++            content_type="application/json",
++            HTTP_AUTHORIZATION="Bearer signed-token",
++        )
++
++        self.assertTrue(_authenticate_cloud_tasks(request))
++        verify_token.assert_called_once_with("signed-token", ANY, audience="https://geonode.example")
++
++
++class TaskferryTaskContextTests(SimpleTestCase):
++    @patch("geonode.management_commands_http.tasks.run_management_command")
++    def test_persists_provider_attempt_before_running_command(self, run_command):
++        run_management_command_task.call(SimpleNamespace(attempt=4), job_id=123)
++        run_command.assert_called_once_with(123, taskferry_attempt=4, taskferry_delivery=True)
++
++
++class TaskferryEnqueueFailureTests(TestCase):
++    @patch("geonode.management_commands_http.utils.jobs.enqueue_taskferry_management_command")
++    def test_enqueue_failure_marks_job_failed(self, enqueue):
++        from django.contrib.auth import get_user_model
++        from django.test import override_settings
++
++        user = get_user_model().objects.create_superuser(
++            username="taskferry-admin", password="pw", email="taskferry@example.test"
++        )
++        job = ManagementCommandJob.objects.create(
++            command="ping_mngmt_commands_http",
++            app_name="management_commands_http",
++            user=user,
++            status=ManagementCommandJob.QUEUED,
++        )
++        enqueue.side_effect = RuntimeError("provider unavailable")
++
++        with override_settings(GEONODE_TASKFERRY_ENABLED=True):
++            _enqueue_management_command(job.pk)
++
++        job.refresh_from_db()
++        self.assertEqual(job.status, ManagementCommandJob.FAILED)
++        self.assertIn("provider unavailable", job.output_message)
++        self.assertIsNotNone(job.end_time)
+diff --git a/geonode/management_commands_http/tests.py b/geonode/management_commands_http/tests.py
+--- a/geonode/management_commands_http/tests.py
++++ b/geonode/management_commands_http/tests.py
+@@ -16,14 +16,19 @@
+ # along with this program. If not, see <http://www.gnu.org/licenses/>.
+ #
+ #########################################################################
++from datetime import datetime
++from types import SimpleNamespace
++from unittest.mock import patch
++
++from django.conf import settings
++from django.contrib.auth import get_user_model
++from django.test import override_settings
+ from rest_framework import status
+ from rest_framework.test import APITestCase
+-from datetime import datetime
+-from django.conf import settings
+-from django.contrib.auth import get_user_model
+-from unittest.mock import patch
++
+ from geonode.management_commands_http.models import ManagementCommandJob
+-from geonode.management_commands_http.utils.job_runner import run_management_command
++from geonode.management_commands_http.tasks import run_management_command_task
++from geonode.management_commands_http.utils.jobs import get_task_meta, stop_task
+ 
+ 
+ class ManagementCommandsTestCase(APITestCase):
+@@ -73,7 +78,8 @@
+     @patch("geonode.management_commands_http.utils.jobs.run_management_command_async")
+     def test_management_commands_create(self, mocked_async_task):
+         cmd_name = "ping_mngmt_commands_http"
+-        response = self.client.post(self.resource_details_url.format(cmd_name))
++        with self.captureOnCommitCallbacks(execute=True):
++            response = self.client.post(self.resource_details_url.format(cmd_name))
+         self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+         response_json = response.json()
+         self.assertTrue(response_json["success"])
+@@ -130,11 +136,36 @@
+             status=ManagementCommandJob.CREATED,
+         )
+ 
+-    def test_run_management_command(self):
+-        run_management_command(self.job.id)
++    def test_run_management_command_through_django_task(self):
++        self.job.status = ManagementCommandJob.QUEUED
++        self.job.taskferry_execution_id = "task_lab_0123456789abcdef0123456789abcdef"
++        self.job.taskferry_backend = "cloudtasks"
++        self.job.taskferry_external_id = "projects/lab/locations/us-central1/queues/q/tasks/t"
++        self.job.save()
++        run_management_command_task.call(SimpleNamespace(attempt=1), job_id=self.job.id)
+         self.job.refresh_from_db()
+         self.assertEqual(self.job.status, ManagementCommandJob.FINISHED)
+         self.assertIn("pong", self.job.output_message)
++        self.assertEqual(self.job.taskferry_execution_id, "task_lab_0123456789abcdef0123456789abcdef")
++        self.assertEqual(self.job.taskferry_backend, "cloudtasks")
++        # A duplicate Cloud Tasks delivery must not execute a completed job again.
++        with patch("geonode.management_commands_http.utils.job_runner.call_command") as call_command:
++            run_management_command_task.call(SimpleNamespace(attempt=1), job_id=self.job.id)
++        call_command.assert_not_called()
++
++    @patch(
++        "geonode.management_commands_http.utils.job_runner.call_command",
++        side_effect=RuntimeError("lab command failed"),
++    )
++    def test_failed_command_is_persisted_for_taskferry(self, mocked_call_command):
++        self.job.status = ManagementCommandJob.QUEUED
++        self.job.taskferry_backend = "cloudtasks"
++        self.job.save(update_fields=["status", "taskferry_backend"])
++        run_management_command_task.call(SimpleNamespace(attempt=1), job_id=self.job.id)
++        self.job.refresh_from_db()
++        self.assertEqual(self.job.status, ManagementCommandJob.FAILED)
++        self.assertIn("lab command failed", self.job.output_message)
++        self.assertEqual(self.job.taskferry_attempt_count, 1)
+ 
+ 
+ class ManagementCommandJobsTestCase(APITestCase):
+@@ -205,9 +236,9 @@
+         self.assertEqual(response_json["id"], self.job1.id)
+         self.assertEqual(response_json["command"], self.job1.command)
+ 
+-    @patch("geonode.management_commands_http.views.get_celery_task_meta")
+-    def test_management_command_job_status(self, mocked_celery_task_meta):
+-        mocked_celery_task_meta.return_value = {
++    @patch("geonode.management_commands_http.views.get_task_meta")
++    def test_management_command_job_status(self, mocked_task_meta):
++        mocked_task_meta.return_value = {
+             "status": "some_value",
+             "worker": "some_worker",
+             "traceback": None,
+@@ -222,22 +253,24 @@
+         self.assertEqual(response_json["celery_task_meta"]["status"], "some_value")
+         self.assertEqual(response_json["celery_task_meta"]["worker"], "some_worker")
+         self.assertNotIn("result", response_json["celery_task_meta"])
+-        mocked_celery_task_meta.assert_called_once()
+-        mocked_celery_task_meta.assert_called_with(self.job1)
++        mocked_task_meta.assert_called_once()
++        mocked_task_meta.assert_called_with(self.job1)
+ 
+     @patch("geonode.management_commands_http.utils.jobs.run_management_command_async")
+     def test_management_command_job_start(self, mocked_async_task):
+         cmd_name = "ping_mngmt_commands_http"
+         resource_url = f"/api/v2/management/commands/{cmd_name}/jobs/{self.job1.id}/start/"
+-        response = self.client.patch(resource_url)
++        with self.captureOnCommitCallbacks(execute=True):
++            response = self.client.patch(resource_url)
+         self.assertEqual(response.status_code, status.HTTP_200_OK)
+         response_json = response.json()
+         self.assertEqual(response_json["data"]["status"], ManagementCommandJob.QUEUED)
+         mocked_async_task.delay.assert_called_once()
+         mocked_async_task.delay.assert_called_with(job_id=self.job1.id)
+ 
+-    @patch("geonode.management_commands_http.utils.jobs.celery_app")
++    @patch("geonode.celery_app.app")
+     def test_management_command_job_stop(self, mocked_celery_app):
++        self.job2.status = ManagementCommandJob.QUEUED
+         self.job2.celery_result_id = "73a412f6-70f7-4b6f-a8ae-152651e6a2f7"
+         self.job2.save()
+         cmd_name = "ping_mngmt_commands_http"
+@@ -247,14 +280,95 @@
+         mocked_celery_app.control.terminate.assert_called_once()
+         mocked_celery_app.control.terminate.assert_called_with(self.job2.celery_result_id)
+ 
++    @override_settings(GEONODE_TASKFERRY_ENABLED=True)
++    @patch("geonode.management_commands_http.utils.jobs._store_taskferry_metadata")
++    @patch("geonode.management_commands_http.utils.jobs.enqueue_taskferry_management_command")
++    def test_taskferry_profile_uses_django_tasks_enqueue(self, mocked_enqueue, _store_metadata):
++
++        mocked_enqueue.return_value = SimpleNamespace(id="task_lab_1", provider_id="native-task-1")
++        with self.captureOnCommitCallbacks(execute=True):
++            start_response = self.client.patch(
++                f"/api/v2/management/commands/ping_mngmt_commands_http/jobs/{self.job1.id}/start/"
++            )
++        self.assertEqual(start_response.status_code, status.HTTP_200_OK)
++        mocked_enqueue.assert_called_once_with(self.job1.id)
++
++    @patch("geonode.management_commands_http.utils.jobs._get_taskferry_backend")
++    def test_taskferry_metadata_stores_native_provider_id(self, mocked_get_backend):
++
++        from taskferry_django import TaskferryBackend
++
++        from geonode.management_commands_http.utils.jobs import (
++            _store_taskferry_metadata,
++        )
++
++        backend = TaskferryBackend(alias="default", params={"OPTIONS": {}})
++        backend.use_runtime(SimpleNamespace(router=SimpleNamespace(resolve=lambda spec: "cloudtasks")))
++        mocked_get_backend.return_value = backend
++        _store_taskferry_metadata(
++            self.job2,
++            SimpleNamespace(id="portable-task-id", provider_id="projects/p/tasks/native-task-id"),
++            run_management_command_task,
++        )
++        self.job2.refresh_from_db()
++        self.assertEqual(self.job2.taskferry_execution_id, "portable-task-id")
++        self.assertEqual(self.job2.taskferry_backend, "cloudtasks")
++        self.assertEqual(self.job2.taskferry_external_id, "projects/p/tasks/native-task-id")
++
++    @patch("taskferry_django.get_runtime")
++    def test_cloud_tasks_cancel_deletes_pending_and_records_confirmation(self, mocked_runtime):
++        from taskferry.capabilities import Capability
++
++        self.job2.status = ManagementCommandJob.QUEUED
++        self.job2.taskferry_backend = "cloudtasks"
++        self.job2.taskferry_external_id = "projects/lab/locations/us-central1/queues/q/tasks/t"
++        self.job2.save()
++        provider = mocked_runtime.return_value.backend.return_value
++        provider.capabilities.supports.side_effect = lambda capability: capability is Capability.DELETE_PENDING
++        self.assertTrue(stop_task(self.job2))
++        provider.delete_pending.assert_called_once_with(self.job2.taskferry_external_id)
++        self.job2.refresh_from_db()
++        self.assertEqual(self.job2.status, ManagementCommandJob.CANCELLED)
++        self.assertEqual(self.job2.cancel_status, ManagementCommandJob.CANCEL_CONFIRMED)
++
++    @patch("taskferry_django.get_runtime")
++    def test_running_task_cannot_claim_cooperative_cancellation(self, mocked_runtime):
++        self.job2.status = ManagementCommandJob.STARTED
++        self.job2.taskferry_backend = "cloudtasks"
++        self.job2.taskferry_external_id = "projects/lab/locations/us-central1/queues/q/tasks/t"
++        self.job2.save()
++        self.assertFalse(stop_task(self.job2))
++        self.job2.refresh_from_db()
++        self.assertEqual(self.job2.status, ManagementCommandJob.STARTED)
++        self.assertEqual(self.job2.cancel_status, ManagementCommandJob.CANCEL_TOO_LATE)
++        mocked_runtime.assert_not_called()
++
++    @patch("taskferry_django.get_runtime")
++    def test_cloud_tasks_metadata_persists_observed_dispatch_count(self, mocked_runtime):
++        from taskferry.capabilities import Capability
++
++        self.job2.taskferry_backend = "cloudtasks"
++        self.job2.taskferry_execution_id = "task_lab_cloudtasks"
++        self.job2.taskferry_external_id = "projects/lab/locations/us-central1/queues/q/tasks/t"
++        self.job2.save(update_fields=["taskferry_backend", "taskferry_execution_id", "taskferry_external_id"])
++        provider = mocked_runtime.return_value.backend.return_value
++        provider.capabilities.supports.side_effect = lambda capability: capability is Capability.ATTEMPT_COUNT
++        provider.attempt_count.return_value = 4
++        metadata = get_task_meta(self.job2)
++        self.job2.refresh_from_db()
++        self.assertEqual(metadata["attempt_count"], 4)
++        self.assertEqual(metadata["provider_dispatch_count"], 4)
++        self.assertEqual(self.job2.taskferry_attempt_count, 4)
++
+     @patch("geonode.management_commands_http.utils.jobs.run_management_command_async")
+     def test_management_command_job_create(self, mocked_async_task):
+         cmd_name = "ping_mngmt_commands_http"
+-        response = self.client.post(
+-            self.resource_list_url,
+-            data={"command": cmd_name},
+-            format="json",
+-        )
++        with self.captureOnCommitCallbacks(execute=True):
++            response = self.client.post(
++                self.resource_list_url,
++                data={"command": cmd_name},
++                format="json",
++            )
+         self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+         response_json = response.json()
+         self.assertTrue(response_json["success"])
+diff --git a/geonode/management_commands_http/utils/job_runner.py b/geonode/management_commands_http/utils/job_runner.py
+--- a/geonode/management_commands_http/utils/job_runner.py
++++ b/geonode/management_commands_http/utils/job_runner.py
+@@ -7,40 +7,60 @@
+ # the Free Software Foundation, either version 3 of the License, or
+ # (at your option) any later version.
+ #
+-# This program is distributed in the hope that it will be useful,
+-# but WITHOUT ANY WARRANTY; without even the implied warranty of
+-# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+-# GNU General Public License for more details.
+-#
+-# You should have received a copy of the GNU General Public License
+-# along with this program. If not, see <http://www.gnu.org/licenses/>.
+-#
+ #########################################################################
+ import io
+ import sys
+ 
+ from django.core.management import call_command
++from django.db import transaction
+ from django.utils import timezone
+ from rest_framework import exceptions
+ 
+ from geonode.management_commands_http.models import ManagementCommandJob
+ 
+ 
++def _claim_taskferry_job(job_id, attempt=None):
++    """Claim one queued job atomically; duplicate deliveries become no-ops."""
++    with transaction.atomic():
++        try:
++            job = ManagementCommandJob.objects.select_for_update().get(pk=job_id)
++        except ManagementCommandJob.DoesNotExist:
++            raise exceptions.NotFound(f"ManagementCommandJob with id {job_id} was not found.")
++
++        if job.status != ManagementCommandJob.QUEUED:
++            return None
++        if job.cancel_status == ManagementCommandJob.CANCEL_REQUESTED:
++            now = timezone.now()
++            job.status = ManagementCommandJob.CANCELLED
++            job.cancel_status = ManagementCommandJob.CANCEL_CONFIRMED
++            job.cancelled_at = now
++            job.end_time = now
++            job.cancel_message = "The delivery observed the cancellation request before starting."
++            job.save(update_fields=[
++                "status", "cancel_status", "cancelled_at", "end_time", "cancel_message", "modified_at"
++            ])
++            return None
++
++        job.status = ManagementCommandJob.STARTED
++        job.start_time = timezone.now()
++        update_fields = ["status", "start_time", "modified_at"]
++        if attempt is not None:
++            job.taskferry_attempt_count = max(job.taskferry_attempt_count, int(attempt))
++            update_fields.append("taskferry_attempt_count")
++        job.save(update_fields=update_fields)
++        return job
++
++
+ class JobRunner:
+-    """
+-    With-statement context used to execute a ManagementCommandJob.
+-    It handles status, start_time and end_time.
+-    And duplicates stdout and stderr to a specified file stream.
+-    """
++    """Run a ManagementCommandJob while capturing output and terminal status."""
+ 
+-    def __init__(self, job, stream: io.StringIO, celery_result_id: str):
++    def __init__(self, job, stream: io.StringIO, celery_result_id: str = "", already_started=False):
+         self.job = job
+         self.stream = stream
+         self.celery_result_id = celery_result_id
+-
++        self.already_started = already_started
+         self.stdout = sys.stdout
+         self.stderr = sys.stderr
+-
+         sys.stdout = self
+         sys.stderr = self
+ 
+@@ -52,32 +72,46 @@
+         self.stream.flush()
+ 
+     def __enter__(self):
+-        self.job.status = ManagementCommandJob.STARTED
+-        if self.celery_result_id:
+-            self.job.celery_result_id = self.celery_result_id
+-        self.job.start_time = timezone.now()
+-        self.job.save()
++        if not self.already_started:
++            self.job.status = ManagementCommandJob.STARTED
++            if self.celery_result_id:
++                self.job.celery_result_id = self.celery_result_id
++            self.job.start_time = timezone.now()
++            self.job.save(update_fields=["status", "celery_result_id", "start_time", "modified_at"])
+         return self.job
+ 
+     def __exit__(self, exc_type, exc_value, traceback):
+         sys.stdout = self.stdout
+         sys.stderr = self.stderr
+-        self.job.status = ManagementCommandJob.FINISHED
++        self.job.status = (
++            ManagementCommandJob.FAILED if exc_type is not None else ManagementCommandJob.FINISHED
++        )
+         self.job.end_time = timezone.now()
+         self.job.output_message = self.stream.getvalue()
+-        self.job.save()
++        if exc_value is not None:
++            error = f"{exc_type.__name__}: {exc_value}"
++            self.job.output_message = f"{self.job.output_message}\n{error}".strip()
++        self.job.save(update_fields=["status", "end_time", "output_message", "modified_at"])
+ 
+ 
+-def run_management_command(job_id, async_result_id: str = ""):
+-    """
+-    Loads the job model from database and run it using `call_command` inside a
+-    context responsible to updating the status and redirecting stdout and
+-    stderr.
+-    """
+-    try:
+-        job = ManagementCommandJob.objects.get(id=job_id)
+-    except ManagementCommandJob.DoesNotExist:
+-        raise exceptions.NotFound(f"ManagementCommandJob with id {job_id} was not found.")
+-    with io.StringIO() as output:
+-        with JobRunner(job, output, async_result_id):
+-            call_command(job.command, *job.args, **job.kwargs, stdout=output)
++def run_management_command(
++    job_id, async_result_id: str = "", taskferry_attempt=None, taskferry_delivery=False
++):
++    """Load and execute a job, with an atomic claim for Taskferry deliveries."""
++    if not taskferry_delivery:
++        try:
++            job = ManagementCommandJob.objects.get(pk=job_id)
++        except ManagementCommandJob.DoesNotExist:
++            raise exceptions.NotFound(f"ManagementCommandJob with id {job_id} was not found.")
++        already_started = False
++    else:
++        job = _claim_taskferry_job(job_id, taskferry_attempt)
++        if job is None:
++            return False
++        already_started = True
++
++    with io.StringIO() as output, JobRunner(
++        job, output, async_result_id, already_started=already_started
++    ):
++        call_command(job.command, *job.args, **job.kwargs, stdout=output)
++    return True
+diff --git a/geonode/management_commands_http/utils/jobs.py b/geonode/management_commands_http/utils/jobs.py
+--- a/geonode/management_commands_http/utils/jobs.py
++++ b/geonode/management_commands_http/utils/jobs.py
+@@ -7,39 +7,268 @@
+ # the Free Software Foundation, either version 3 of the License, or
+ # (at your option) any later version.
+ #
+-# This program is distributed in the hope that it will be useful,
+-# but WITHOUT ANY WARRANTY; without even the implied warranty of
+-# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+-# GNU General Public License for more details.
+-#
+-# You should have received a copy of the GNU General Public License
+-# along with this program. If not, see <http://www.gnu.org/licenses/>.
+-#
+ #########################################################################
+-from geonode.celery_app import app as celery_app
+-from geonode.management_commands_http.tasks import run_management_command_async
++import logging
++
++from django.conf import settings
++from django.db import transaction
++from django.utils import timezone
++from django.utils.translation import gettext_lazy as _
++
+ from geonode.management_commands_http.models import ManagementCommandJob
+-from django.utils.translation import gettext_lazy as _
++from geonode.management_commands_http.tasks import (
++    run_management_command_async,
++    run_management_command_task,
++)
++
++logger = logging.getLogger(__name__)
++
++
++def _get_taskferry_backend(task):
++    """Return the selected Taskferry backend, if this task uses Taskferry."""
++    from taskferry_django import TaskferryBackend
++
++    backend = task.get_backend()
++    return backend if isinstance(backend, TaskferryBackend) else None
++
++
++def _store_taskferry_metadata(job, task_result, task):
++    """Persist portable and native ids returned at submit time."""
++    backend = _get_taskferry_backend(task)
++    if backend is None:
++        return
++
++    spec = backend.build_spec(task, [], {"job_id": job.pk})
++    backend_name = backend.options.get("backend") or backend.runtime.router.resolve(spec)
++    job.taskferry_execution_id = task_result.id
++    job.taskferry_backend = str(backend_name)
++    job.taskferry_external_id = task_result.provider_id
++    job.save(update_fields=[
++        "taskferry_execution_id", "taskferry_backend", "taskferry_external_id", "modified_at"
++    ])
++
++
++def enqueue_taskferry_management_command(job_id):
++    """Submit the pilot task through Django Tasks and Taskferry."""
++    return run_management_command_task.enqueue(job_id=job_id)
++
++
++def _enqueue_management_command(job_id):
++    job = ManagementCommandJob.objects.get(pk=job_id)
++    if getattr(settings, "GEONODE_TASKFERRY_ENABLED", False):
++        try:
++            task_result = enqueue_taskferry_management_command(job.pk)
++            _store_taskferry_metadata(job, task_result, run_management_command_task)
++        except Exception as exc:
++            failed_at = timezone.now()
++            logger.exception("Could not enqueue Taskferry management job %s", job.pk)
++            ManagementCommandJob.objects.filter(
++                pk=job.pk, status=ManagementCommandJob.QUEUED
++            ).update(
++                status=ManagementCommandJob.FAILED,
++                end_time=failed_at,
++                modified_at=failed_at,
++                output_message=f"Taskferry enqueue failed: {type(exc).__name__}: {exc}",
++            )
++        return
++    run_management_command_async.delay(job_id=job.pk)
+ 
+ 
+ def start_task(job: ManagementCommandJob):
+     if job.status != ManagementCommandJob.CREATED:
+-        raise ValueError(_(f'You can not start the job {job.id} because its status is "{job.status}".'))
++        raise ValueError(_("You can not start the job %(id)s because its status is %(status)s.") % {
++            "id": job.id,
++            "status": job.status,
++        })
+     job.status = ManagementCommandJob.QUEUED
+     job.save()
+-    run_management_command_async.delay(job_id=job.id)
++    # The worker must not race the transaction that created/queued its job.
++    transaction.on_commit(lambda: _enqueue_management_command(job.pk))
++
++
++def _save_cancellation(job_id, *, status, message, terminal=False):
++    with transaction.atomic():
++        current = ManagementCommandJob.objects.select_for_update().get(pk=job_id)
++        now = timezone.now()
++        if current.cancel_requested_at is None:
++            current.cancel_requested_at = now
++        if current.status == ManagementCommandJob.CANCELLED:
++            current.cancel_status = ManagementCommandJob.CANCEL_CONFIRMED
++            current.cancelled_at = current.cancelled_at or now
++        elif current.status in {
++            ManagementCommandJob.STARTED,
++            ManagementCommandJob.FINISHED,
++            ManagementCommandJob.FAILED,
++        }:
++            current.cancel_status = ManagementCommandJob.CANCEL_TOO_LATE
++            current.cancel_message = "The command started or finished before cancellation was confirmed."
++        elif terminal and current.status == ManagementCommandJob.QUEUED:
++            current.status = ManagementCommandJob.CANCELLED
++            current.cancel_status = ManagementCommandJob.CANCEL_CONFIRMED
++            current.cancelled_at = now
++            current.end_time = now
++            current.cancel_message = message
++        else:
++            current.cancel_status = status
++            current.cancel_message = message
++        current.save(update_fields=[
++            "status", "cancel_status", "cancel_requested_at", "cancelled_at", "end_time",
++            "cancel_message", "modified_at"
++        ])
++        return current
+ 
+ 
+ def stop_task(job: ManagementCommandJob):
+-    if not job.celery_result_id:
+-        return False
+-    celery_app.control.terminate(str(job.celery_result_id))
+-
+-
+-def get_celery_task_meta(job: ManagementCommandJob):
+-    if not job.celery_result_id or celery_app.conf.task_always_eager:
+-        return {}
+-    celery_result_id = str(job.celery_result_id)
+-    async_result = run_management_command_async.AsyncResult(celery_result_id)
+-    task_meta = async_result.backend.get_task_meta(celery_result_id)
+-    return task_meta
++    with transaction.atomic():
++        current = ManagementCommandJob.objects.select_for_update().get(pk=job.pk)
++        if current.status == ManagementCommandJob.CREATED:
++            now = timezone.now()
++            current.status = ManagementCommandJob.CANCELLED
++            current.cancel_status = ManagementCommandJob.CANCEL_CONFIRMED
++            current.cancel_requested_at = now
++            current.cancelled_at = now
++            current.end_time = now
++            current.cancel_message = "Cancelled before the task was submitted."
++            current.save(update_fields=[
++                "status", "cancel_status", "cancel_requested_at", "cancelled_at", "end_time",
++                "cancel_message", "modified_at"
++            ])
++            return True
++        if current.status == ManagementCommandJob.CANCELLED:
++            return True
++        if current.taskferry_backend and current.status in {
++            ManagementCommandJob.STARTED,
++            ManagementCommandJob.FINISHED,
++            ManagementCommandJob.FAILED,
++        }:
++            current.cancel_status = ManagementCommandJob.CANCEL_TOO_LATE
++            current.cancel_requested_at = current.cancel_requested_at or timezone.now()
++            current.cancel_message = "The command already started and has no cooperative cancellation checkpoints."
++            current.save(update_fields=["cancel_status", "cancel_requested_at", "cancel_message", "modified_at"])
++            return False
++        if current.taskferry_backend:
++            current.cancel_status = ManagementCommandJob.CANCEL_REQUESTED
++            current.cancel_requested_at = current.cancel_requested_at or timezone.now()
++            current.cancel_message = "Waiting for the provider operation and the worker claim to resolve."
++            current.save(update_fields=["cancel_status", "cancel_requested_at", "cancel_message", "modified_at"])
++            provider_name = current.taskferry_backend
++            provider_id = current.taskferry_external_id
++            job_id = current.pk
++        elif current.celery_result_id:
++            celery_result_id = current.celery_result_id
++            provider_name = provider_id = job_id = None
++        else:
++            return False
++
++    if provider_name is None:
++        # Keep the legacy route for jobs created before the Taskferry profile.
++        from geonode.celery_app import app as celery_app
++
++        celery_app.control.terminate(str(celery_result_id))
++        return True
++
++    if not provider_id:
++        latest = _save_cancellation(
++            job_id,
++            status=ManagementCommandJob.CANCEL_FAILED,
++            message="The provider did not return a native task id; cancellation could not be confirmed.",
++        )
++        return latest.status == ManagementCommandJob.CANCELLED
++
++    from taskferry.capabilities import Capability
++    from taskferry.errors import UnsupportedCapability
++    from taskferry_django import get_runtime
++
++    try:
++        provider = get_runtime().backend(provider_name)
++        capabilities = provider.capabilities
++        if capabilities.supports(Capability.DELETE_PENDING):
++            provider.delete_pending(provider_id)
++        elif capabilities.supports(Capability.CANCEL):
++            provider.cancel(provider_id)
++        else:
++            latest = _save_cancellation(
++                job_id,
++                status=ManagementCommandJob.CANCEL_UNSUPPORTED,
++                message=f"Provider {provider_name!r} has no pending-delete or cancellation capability.",
++            )
++            return latest.status == ManagementCommandJob.CANCELLED
++    except UnsupportedCapability:
++        latest = _save_cancellation(
++            job_id,
++            status=ManagementCommandJob.CANCEL_UNSUPPORTED,
++            message=f"Provider {provider_name!r} does not support this cancellation operation.",
++        )
++        return latest.status == ManagementCommandJob.CANCELLED
++    except Exception as exc:  # noqa: BLE001 - provider clients expose backend-specific errors.
++        latest = ManagementCommandJob.objects.get(pk=job_id)
++        resolved = _save_cancellation(
++            job_id,
++            status=ManagementCommandJob.CANCEL_FAILED,
++            message=(
++                "The command started while cancellation was attempted."
++                if latest.status == ManagementCommandJob.STARTED
++                else f"The provider could not confirm cancellation: {type(exc).__name__}."
++            ),
++        )
++        return resolved.status == ManagementCommandJob.CANCELLED
++
++    # The worker's atomic claim also observes REQUESTED, closing the race where
++    # delivery starts as the provider deletes the pending task.
++    latest = _save_cancellation(
++        job_id,
++        status=ManagementCommandJob.CANCEL_CONFIRMED,
++        message="Provider operation accepted and the worker has not claimed the job.",
++        terminal=True,
++    )
++    return latest.status == ManagementCommandJob.CANCELLED
++
++
++def get_task_meta(job: ManagementCommandJob):
++    """Return provider metadata only where the provider can report it."""
++    metadata = {
++        "backend": job.taskferry_backend,
++        "execution_id": job.taskferry_execution_id,
++        "attempt_count": job.taskferry_attempt_count,
++    }
++    if job.taskferry_backend and job.taskferry_external_id:
++        from taskferry.capabilities import Capability
++        from taskferry_django import get_runtime
++
++        try:
++            provider = get_runtime().backend(job.taskferry_backend)
++            if provider.capabilities.supports(Capability.ATTEMPT_COUNT):
++                dispatch_count = provider.attempt_count(job.taskferry_external_id)
++                metadata["provider_dispatch_count"] = dispatch_count
++                observed_attempt = max(job.taskferry_attempt_count, dispatch_count)
++                if observed_attempt != job.taskferry_attempt_count:
++                    ManagementCommandJob.objects.filter(pk=job.pk).update(
++                        taskferry_attempt_count=observed_attempt
++                    )
++                metadata["attempt_count"] = observed_attempt
++            if provider.capabilities.supports(Capability.STATE):
++                execution = provider.get(job.taskferry_external_id)
++                metadata.update({
++                    "date_done": execution.finished_at,
++                    "status": execution.state.value.upper(),
++                    "traceback": None,
++                    "worker": None,
++                })
++        except Exception:  # Provider resources may expire before the job row.
++            logger.debug("Could not read transient Taskferry provider metadata", exc_info=True)
++        return metadata
++
++    # Read metadata for jobs created by the pre-overlay Celery implementation.
++    if job.celery_result_id:
++        from geonode.celery_app import app as celery_app
++
++        if celery_app.conf.task_always_eager:
++            return {}
++        result_id = str(job.celery_result_id)
++        async_result = celery_app.AsyncResult(result_id)
++        return async_result.backend.get_task_meta(result_id)
++    return metadata if job.taskferry_backend else {}
++
++
++# Backwards-compatible import name used by upstream admin and API clients/tests.
++get_celery_task_meta = get_task_meta
+diff --git a/geonode/management_commands_http/views.py b/geonode/management_commands_http/views.py
+--- a/geonode/management_commands_http/views.py
++++ b/geonode/management_commands_http/views.py
+@@ -16,30 +16,28 @@
+ # along with this program. If not, see <http://www.gnu.org/licenses/>.
+ #
+ #########################################################################
+-from rest_framework import permissions, status, views, viewsets, mixins
++from django_filters.rest_framework import DjangoFilterBackend
++from rest_framework import mixins, permissions, status, views, viewsets
+ from rest_framework.decorators import action
+ from rest_framework.response import Response
+ 
+-from django_filters.rest_framework import DjangoFilterBackend
+-
+ from geonode.base.api.pagination import GeoNodeApiPagination
+-
++from geonode.management_commands_http.filters import ManagementCommandJobFilterSet
+ from geonode.management_commands_http.mixins import CreateJobMixin
+ from geonode.management_commands_http.models import ManagementCommandJob
+-from geonode.management_commands_http.filters import ManagementCommandJobFilterSet
+ from geonode.management_commands_http.serializers import (
++    ManagementCommandJobCreateSerializer,
++    ManagementCommandJobListSerializer,
+     ManagementCommandJobSerializer,
+-    ManagementCommandJobListSerializer,
+-    ManagementCommandJobCreateSerializer,
+ )
+ from geonode.management_commands_http.utils.commands import (
+     get_management_command_details,
+     get_management_commands,
+ )
+ from geonode.management_commands_http.utils.jobs import (
++    get_task_meta,
+     start_task,
+     stop_task,
+-    get_celery_task_meta,
+ )
+ 
+ 
+@@ -148,8 +146,15 @@
+     @action(detail=True, methods=["PATCH"])
+     def stop(self, request, pk=None, **kwargs):
+         job = self.get_object()
+-        stop_task(job)
++        stopped = stop_task(job)
+         serializer = self.get_serializer(instance=job)
++        if not stopped:
++            response = {
++                "success": False,
++                "error": "Cancellation was not confirmed; see cancel_status and cancel_message.",
++                "data": serializer.data,
++            }
++            return Response(response, status=status.HTTP_409_CONFLICT)
+         response = {"success": True, "error": None, "data": serializer.data}
+         return Response(response)
+ 
+@@ -157,13 +162,26 @@
+     def status(self, request, pk=None, **kwargs):
+         instance = self.get_object()
+         serializer = self.get_serializer(instance=instance)
+-        celery_task_meta = get_celery_task_meta(instance)
+-        celery_data = {
+-            "celery_task_meta": {
+-                "date_done": celery_task_meta.get("date_done"),
+-                "status": celery_task_meta.get("status"),
+-                "traceback": celery_task_meta.get("traceback"),
+-                "worker": celery_task_meta.get("worker"),
+-            }
++        task_meta = get_task_meta(instance)
++        metadata = {
++            "date_done": task_meta.get("date_done"),
++            "status": task_meta.get("status"),
++            "traceback": task_meta.get("traceback"),
++            "worker": task_meta.get("worker"),
++            "backend": task_meta.get("backend"),
++            "execution_id": task_meta.get("execution_id"),
++            "attempt_count": task_meta.get("attempt_count", instance.taskferry_attempt_count),
++            "provider_dispatch_count": task_meta.get("provider_dispatch_count"),
++            "cancellation": {
++                "status": instance.cancel_status,
++                "requested_at": instance.cancel_requested_at,
++                "confirmed_at": instance.cancelled_at,
++                "message": instance.cancel_message,
++            },
+         }
+-        return Response({**serializer.data, **celery_data})
++        # Keep the old response key for clients that have not migrated yet.
++        return Response({
++            **serializer.data,
++            "task_meta": metadata,
++            "celery_task_meta": metadata,
++        })

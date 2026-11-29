@@ -1,0 +1,487 @@
+diff --git a/geonode/harvesting/tasks.py b/geonode/harvesting/tasks.py
+index 059cca1..f3e9009 100644
+--- a/geonode/harvesting/tasks.py
++++ b/geonode/harvesting/tasks.py
+@@ -292,6 +292,7 @@ def harvest_resources(
+                 (chunk_groups, harvesting_session_id, execution_id),
+                 {"batch_index": 0, "dynamic_expiration": task_dynamic_expiration, "dynamic_time_limit": dynamic_time_limit},
+                 expires=task_dynamic_expiration,
++                timeout_seconds=dynamic_time_limit,
+             )
+         )
+ 
+@@ -510,6 +511,7 @@ def _finish_harvesting_chunk(
+                 "dynamic_time_limit": dynamic_time_limit,
+             },
+             expires=dynamic_expiration,
++            timeout_seconds=dynamic_time_limit,
+         )
+ 
+ 
+diff --git a/geonode/resource/api/tasks.py b/geonode/resource/api/tasks.py
+index 4d0b4c0..19e738c 100644
+--- a/geonode/resource/api/tasks.py
++++ b/geonode/resource/api/tasks.py
+@@ -30,6 +30,7 @@ from django.utils import timezone
+ from django.contrib.auth import get_user_model
+ from django.utils.translation import gettext_lazy as _
+ from django.tasks import task
++from geonode.taskferry_support import taskferry_task_options
+ 
+ from geonode.base.models import ResourceBase
+ from geonode.resource.registry import resource_manager_registry
+@@ -186,7 +187,14 @@ def _close_unusable_connections():
+             logger.debug("Could not check a database connection after Resource Service work", exc_info=True)
+ 
+ 
+-@task(queue_name=_TASKFERRY_RESOURCE_SERVICE_QUEUE)
++@task(
++    queue_name=_TASKFERRY_RESOURCE_SERVICE_QUEUE,
++    **taskferry_task_options(
++        queue_name=_TASKFERRY_RESOURCE_SERVICE_QUEUE,
++        task_name="geonode.resource.api.tasks.resouce_service_dispatcher_task",
++        timeout_seconds=600,
++    ),
++)
+ def resouce_service_dispatcher_task(execution_id: str, expires_at: str):
+     """Django Tasks entry point for the durable Resource Service request."""
+     try:
+diff --git a/geonode/taskferry_support.py b/geonode/taskferry_support.py
+index 4520a43..b63a933 100644
+--- a/geonode/taskferry_support.py
++++ b/geonode/taskferry_support.py
+@@ -2,9 +2,13 @@
+ 
+ from __future__ import annotations
+ 
+-from datetime import datetime, timedelta
+ import logging
++import re
+ import threading
++from dataclasses import replace
++from datetime import datetime, timedelta
++from decimal import Decimal, InvalidOperation
++from fractions import Fraction
+ from typing import Any, Callable
+ 
+ from django.conf import settings
+@@ -12,9 +16,86 @@ from django.core.exceptions import ImproperlyConfigured
+ from django.db import connections
+ from django.tasks import task as django_task
+ from django.utils import timezone
+-from taskferry import Backoff, RetryPolicy
++from taskferry import Backoff, RateLimitPolicy, RetryPolicy, TaskSpec, TimeoutPolicy
+ 
+ logger = logging.getLogger(__name__)
++_RATE_LIMIT_PATTERN = re.compile(
++    r"^\s*(?P<count>(?:\d+(?:\.\d*)?|\.\d+))\s*(?:/\s*(?P<unit>[smh]))?\s*$",
++    re.IGNORECASE,
++)
++_RATE_PERIOD_SECONDS = {"s": 1, "m": 60, "h": 3600}
++
++
++def parse_taskferry_rate_limit(value: int | float | str | None) -> RateLimitPolicy | None:
++    """Translate Celery's numeric or N/s|m|h rate into a portable paced policy.
++
++    The configured number is treated as tasks per second when no unit is
++    provided, matching Celery. A global Taskferry bucket makes the cap stable
++    across worker counts and providers; it intentionally has no burst allowance.
++    """
++    if value is None:
++        return None
++    if isinstance(value, bool):
++        raise ImproperlyConfigured("Taskferry rate limit must be a positive number or N/s, N/m, N/h")
++    match = _RATE_LIMIT_PATTERN.fullmatch(str(value))
++    if match is None:
++        raise ImproperlyConfigured(
++            f"Invalid Taskferry rate limit {value!r}; use a positive number or N/s, N/m, N/h"
++        )
++    try:
++        count = Decimal(match.group("count"))
++    except InvalidOperation as exc:
++        raise ImproperlyConfigured(f"Invalid Taskferry rate limit {value!r}") from exc
++    if not count.is_finite() or count <= 0:
++        raise ImproperlyConfigured(f"Taskferry rate limit must be positive, got {value!r}")
++    unit = (match.group("unit") or "s").lower()
++    fraction = Fraction(count)
++    return RateLimitPolicy(
++        max_starts=fraction.numerator,
++        per_seconds=float(fraction.denominator * _RATE_PERIOD_SECONDS[unit]),
++    )
++
++
++def _taskferry_backend_factory(queue_name: str, task_name: str) -> str:
++    """Resolve the configured provider for this Django task without instantiating it."""
++    from taskferry_django import config_from_settings
++
++    config = config_from_settings(settings)
++    task_backend = getattr(settings, "TASKS", {}).get("default", {})
++    pinned_backend = task_backend.get("OPTIONS", {}).get("backend")
++    if pinned_backend:
++        backend_name = pinned_backend
++    else:
++        spec = TaskSpec(
++            task="taskferry_django.execute:run_task",
++            name=task_name,
++            queue=queue_name,
++        )
++        backend_name = config.router().resolve(spec)
++    try:
++        return config.backends[backend_name].factory.strip().lower()
++    except KeyError as exc:
++        raise ImproperlyConfigured(f"Taskferry task backend {backend_name!r} is not configured") from exc
++
++
++def taskferry_task_options(
++    *,
++    queue_name: str,
++    task_name: str,
++    timeout_seconds: float | None = None,
++    rate_limit: int | float | str | None = None,
++) -> dict[str, Any]:
++    """Build provider-aware Taskferry options for a Django task definition."""
++    if not getattr(settings, "GEONODE_TASKFERRY_ENABLED", False):
++        return {}
++    options: dict[str, Any] = {}
++    if rate_limit is not None:
++        policy = parse_taskferry_rate_limit(rate_limit)
++        if policy is not None:
++            options["rate_limit_policy"] = policy
++    if timeout_seconds is not None and _taskferry_backend_factory(queue_name, task_name) == "celery":
++        options["timeout_policy"] = TimeoutPolicy(seconds=timeout_seconds)
++    return options
+ 
+ 
+ def taskferry_task(
+@@ -24,23 +105,33 @@ def taskferry_task(
+     initial_delay: float = 3,
+     max_delay: float = 30,
+     jitter: bool = False,
++    timeout_seconds: float | None = 600,
++    rate_limit: int | float | str | None = None,
+ ):
+-    """Declare a Django Task with the former Celery queue/retry intent."""
+-    enabled = getattr(settings, "GEONODE_TASKFERRY_ENABLED", False)
+-    options: dict[str, Any] = {
+-        "queue_name": taskferry_queue_name(queue_name) if enabled else "default",
+-        "takes_context": True,
+-    }
+-    if enabled and max_attempts > 1:
+-        options["retry_policy"] = RetryPolicy(
+-            max_attempts=max_attempts,
+-            backoff=Backoff.EXPONENTIAL,
+-            initial_delay=initial_delay,
+-            max_delay=max_delay,
+-            jitter=jitter,
+-        )
+-
++    """Declare a Django Task with portable policy for the selected provider."""
+     def decorate(function: Callable[..., Any]):
++        enabled = getattr(settings, "GEONODE_TASKFERRY_ENABLED", False)
++        routed_queue = taskferry_queue_name(queue_name) if enabled else "default"
++        options: dict[str, Any] = {"queue_name": routed_queue, "takes_context": True}
++        if enabled:
++            task_name = f"{function.__module__}.{function.__qualname__}"
++            options.update(
++                taskferry_task_options(
++                    queue_name=routed_queue,
++                    task_name=task_name,
++                    timeout_seconds=timeout_seconds,
++                    rate_limit=rate_limit,
++                )
++            )
++        if enabled and max_attempts > 1:
++            options["retry_policy"] = RetryPolicy(
++                max_attempts=max_attempts,
++                backoff=Backoff.EXPONENTIAL,
++                initial_delay=initial_delay,
++                max_delay=max_delay,
++                jitter=jitter,
++            )
++
+         def run(context=None, *args, **kwargs):
+             expires_at = kwargs.pop("_taskferry_expires_at", None)
+             workflow_id = kwargs.pop("_taskferry_workflow_id", None)
+@@ -169,6 +260,7 @@ def enqueue_taskferry(
+     *args,
+     expires: int | None = 30,
+     countdown: int | float | None = None,
++    timeout_seconds: float | None = None,
+     **kwargs,
+ ):
+     """Enqueue only through the configured Django Tasks + Taskferry backend."""
+@@ -179,6 +271,16 @@ def enqueue_taskferry(
+     if expires is not None:
+         kwargs["_taskferry_expires_at"] = (timezone.now() + timedelta(seconds=expires)).isoformat()
+     selected_task = task_object
++    if timeout_seconds is not None:
++        factory = _taskferry_backend_factory(task_object.queue_name, task_object.name)
++        if factory == "celery":
++            from taskferry_django import TaskferryTask
++
++            if not isinstance(task_object, TaskferryTask):
++                raise ImproperlyConfigured(
++                    "Dynamic Taskferry timeouts require the taskferry-django TaskferryTask backend"
++                )
++            selected_task = replace(task_object, timeout_policy=TimeoutPolicy(seconds=timeout_seconds))
+     if countdown is not None:
+-        selected_task = task_object.using(run_after=timedelta(seconds=countdown))
++        selected_task = selected_task.using(run_after=timedelta(seconds=countdown))
+     return selected_task.enqueue(*args, **kwargs)
+diff --git a/geonode/taskferry_workflows.py b/geonode/taskferry_workflows.py
+index 4367a93..f527d3e 100644
+--- a/geonode/taskferry_workflows.py
++++ b/geonode/taskferry_workflows.py
+@@ -22,9 +22,19 @@ logger = logging.getLogger(__name__)
+ _TERMINAL_CHILD_STATES = {"succeeded", "failed", "skipped"}
+ 
+ 
+-def task_spec(name: str, args=(), kwargs=None, *, expires: int | None = None):
+-    """Describe a task by its registered name, positional arguments and kwargs."""
+-    return {"name": name, "args": list(args or ()), "kwargs": dict(kwargs or {}), "expires": expires}
++def task_spec(
++    name: str,
++    args=(),
++    kwargs=None,
++    *,
++    expires: int | None = None,
++    timeout_seconds: float | None = None,
++):
++    """Describe a task and optional provider-enforced timeout intent."""
++    spec = {"name": name, "args": list(args or ()), "kwargs": dict(kwargs or {}), "expires": expires}
++    if timeout_seconds is not None:
++        spec["timeout_seconds"] = timeout_seconds
++    return spec
+ 
+ 
+ def resolve_task(name: str):
+@@ -36,16 +46,26 @@ def resolve_task(name: str):
+     return import_string(name)
+ 
+ 
+-def enqueue_named_task(name: str, args=(), kwargs=None, *, expires: int | None = 30, countdown=None):
++def enqueue_named_task(
++    name: str, args=(), kwargs=None, *, expires: int | None = 30, countdown=None, timeout_seconds=None
++):
+     """Enqueue a module-level Django Task by its dotted import path."""
+     task = resolve_task(name)
+-    return enqueue_taskferry(task, *(args or ()), expires=expires, countdown=countdown, **(kwargs or {}))
++    return enqueue_taskferry(
++        task, *(args or ()), expires=expires, countdown=countdown, timeout_seconds=timeout_seconds, **(kwargs or {})
++    )
+ 
+ 
+ def enqueue_task_spec(spec: dict, **extra_kwargs):
+     task = resolve_task(spec["name"])
+     kwargs = {**spec.get("kwargs", {}), **extra_kwargs}
+-    return enqueue_taskferry(task, *(spec.get("args") or ()), expires=spec.get("expires"), **kwargs)
++    return enqueue_taskferry(
++        task,
++        *(spec.get("args") or ()),
++        expires=spec.get("expires"),
++        timeout_seconds=spec.get("timeout_seconds"),
++        **kwargs,
++    )
+ 
+ 
+ def _children_are_terminal(children):
+diff --git a/geonode/tasks/tasks.py b/geonode/tasks/tasks.py
+index 8d106d8..2274059 100644
+--- a/geonode/tasks/tasks.py
++++ b/geonode/tasks/tasks.py
+@@ -30,7 +30,7 @@ from django.utils import timezone
+ 
+ from taskferry import Backoff, RetryPolicy
+ 
+-from geonode.taskferry_support import taskferry_task
++from geonode.taskferry_support import taskferry_task, taskferry_task_options
+ from importlib import import_module
+ 
+ try:
+@@ -172,6 +172,13 @@ _SET_PERMISSIONS_RETRY_POLICY = RetryPolicy(
+ _SET_PERMISSIONS_TASK_OPTIONS = {"queue_name": _TASKFERRY_SET_PERMISSIONS_QUEUE}
+ if getattr(settings, "GEONODE_TASKFERRY_ENABLED", False):
+     _SET_PERMISSIONS_TASK_OPTIONS["retry_policy"] = _SET_PERMISSIONS_RETRY_POLICY
++    _SET_PERMISSIONS_TASK_OPTIONS.update(
++        taskferry_task_options(
++            queue_name=_TASKFERRY_SET_PERMISSIONS_QUEUE,
++            task_name="geonode.tasks.tasks.set_permissions_task",
++            timeout_seconds=600,
++        )
++    )
+ 
+ 
+ @task(**_SET_PERMISSIONS_TASK_OPTIONS)
+diff --git a/geonode/test_taskferry_policies.py b/geonode/test_taskferry_policies.py
+new file mode 100644
+index 0000000..80a3cfc
+--- /dev/null
++++ b/geonode/test_taskferry_policies.py
+@@ -0,0 +1,57 @@
++from django.core.exceptions import ImproperlyConfigured
++from django.test import SimpleTestCase, override_settings
++from taskferry import RateLimitPolicy, TimeoutPolicy
++
++from geonode.taskferry_support import parse_taskferry_rate_limit, taskferry_task_options
++
++
++class TaskferryPolicyTests(SimpleTestCase):
++    def test_rate_limit_accepts_celery_numeric_tasks_per_second(self):
++        self.assertEqual(parse_taskferry_rate_limit(5), RateLimitPolicy(max_starts=5, per_seconds=1))
++
++    def test_rate_limit_accepts_celery_period_suffixes(self):
++        self.assertEqual(parse_taskferry_rate_limit("120/m"), RateLimitPolicy(max_starts=120, per_seconds=60))
++        self.assertEqual(parse_taskferry_rate_limit("0.5/s"), RateLimitPolicy(max_starts=1, per_seconds=2))
++
++    def test_rate_limit_rejects_invalid_or_zero_values(self):
++        for value in (0, "fast", "5/d", True):
++            with self.subTest(value=value), self.assertRaises(ImproperlyConfigured):
++                parse_taskferry_rate_limit(value)
++
++    @override_settings(
++        GEONODE_TASKFERRY_ENABLED=True,
++        TASKFERRY={"backends": {"vm": {"factory": "celery"}}, "defaults": {"task": "vm"}},
++    )
++    def test_celery_profile_gets_timeout_and_rate_limit(self):
++        options = taskferry_task_options(
++            queue_name="geoserver.catalog",
++            task_name="geonode.geoserver.tasks.geoserver_update_datasets",
++            timeout_seconds=600,
++            rate_limit="5/s",
++        )
++        self.assertEqual(options["timeout_policy"], TimeoutPolicy(seconds=600))
++        self.assertEqual(options["rate_limit_policy"], RateLimitPolicy(max_starts=5, per_seconds=1))
++
++    @override_settings(
++        GEONODE_TASKFERRY_ENABLED=True,
++        TASKFERRY={
++            "backends": {"vm": {"factory": "celery"}, "cloud": {"factory": "cloudtasks"}},
++            "routes": [{"kind": "task", "queue": "management_commands_http", "backend": "cloud"}],
++            "defaults": {"task": "vm"},
++        },
++    )
++    def test_timeout_follows_selected_queue_backend(self):
++        cloud = taskferry_task_options(
++            queue_name="management_commands_http",
++            task_name="geonode.harvesting.tasks.harvesting_scheduler",
++            timeout_seconds=600,
++            rate_limit="10/m",
++        )
++        vm = taskferry_task_options(
++            queue_name="harvesting",
++            task_name="geonode.harvesting.tasks.harvesting_scheduler",
++            timeout_seconds=600,
++        )
++        self.assertNotIn("timeout_policy", cloud)
++        self.assertEqual(cloud["rate_limit_policy"], RateLimitPolicy(max_starts=10, per_seconds=60))
++        self.assertEqual(vm["timeout_policy"], TimeoutPolicy(seconds=600))
+diff --git a/geonode/upload/celery_tasks.py b/geonode/upload/celery_tasks.py
+index e0f5f7d..12abb00 100644
+--- a/geonode/upload/celery_tasks.py
++++ b/geonode/upload/celery_tasks.py
+@@ -226,7 +226,7 @@ class UpdateDynamicTaskClass:
+         evaluate_error(self, exc, task_id, args, kwargs, einfo)
+ 
+ 
+-@taskferry_upload_task(name="geonode.upload.import_orchestrator", queue_name="geonode.upload.import_orchestrator", base=ErrorBaseTaskClass)
++@taskferry_upload_task(name="geonode.upload.import_orchestrator", queue_name="geonode.upload.import_orchestrator", base=ErrorBaseTaskClass, rate_limit=IMPORTER_GLOBAL_RATE_LIMIT)
+ def import_orchestrator(
+     self,
+     files: dict,
+@@ -268,7 +268,7 @@ def import_orchestrator(
+         raise StartImportException(detail=error_handler(e, execution_id))
+ 
+ 
+-@taskferry_upload_task(name="geonode.upload.import_resource", queue_name="geonode.upload.import_resource", base=UpdateTaskClass)
++@taskferry_upload_task(name="geonode.upload.import_resource", queue_name="geonode.upload.import_resource", base=UpdateTaskClass, rate_limit=IMPORTER_GLOBAL_RATE_LIMIT)
+ def import_resource(self, execution_id, /, handler_module_path, action, **kwargs):
+     """
+     Task to import the resources.
+@@ -334,7 +334,7 @@ def import_resource(self, execution_id, /, handler_module_path, action, **kwargs
+         raise InvalidInputFileException(detail=error_handler(e, execution_id))
+ 
+ 
+-@taskferry_upload_task(name="geonode.upload.publish_resource", queue_name="geonode.upload.publish_resource", base=UpdateTaskClass)
++@taskferry_upload_task(name="geonode.upload.publish_resource", queue_name="geonode.upload.publish_resource", base=UpdateTaskClass, rate_limit=IMPORTER_PUBLISHING_RATE_LIMIT)
+ def publish_resource(
+     self,
+     execution_id: str,
+@@ -431,7 +431,7 @@ def publish_resource(
+         raise PublishResourceException(detail=error_handler(e, execution_id))
+ 
+ 
+-@taskferry_upload_task(name="geonode.upload.create_geonode_resource", queue_name="geonode.upload.create_geonode_resource", base=UpdateTaskClass)
++@taskferry_upload_task(name="geonode.upload.create_geonode_resource", queue_name="geonode.upload.create_geonode_resource", base=UpdateTaskClass, rate_limit=IMPORTER_RESOURCE_CREATION_RATE_LIMIT)
+ def create_geonode_resource(
+     self,
+     execution_id: str,
+@@ -524,7 +524,7 @@ def create_geonode_resource(
+         raise ResourceCreationException(detail=error_handler(e))
+ 
+ 
+-@taskferry_upload_task(name="geonode.upload.copy_geonode_resource", queue_name="geonode.upload.copy_geonode_resource", base=UpdateTaskClass)
++@taskferry_upload_task(name="geonode.upload.copy_geonode_resource", queue_name="geonode.upload.copy_geonode_resource", base=UpdateTaskClass, rate_limit=IMPORTER_RESOURCE_CREATION_RATE_LIMIT)
+ def copy_geonode_resource(self, exec_id, actual_step, layer_name, alternate, handler_module_path, action, **kwargs):
+     """
+     Copy the geonode resource and create a new one. an assert is performed to be sure that the new resource
+@@ -933,7 +933,7 @@ def dynamic_model_error_callback(*args, **kwargs):
+     return "error"
+ 
+ 
+-@taskferry_upload_task(name="geonode.upload.upsert_data", queue_name="geonode.upload.upsert_data", base=UpdateTaskClass)
++@taskferry_upload_task(name="geonode.upload.upsert_data", queue_name="geonode.upload.upsert_data", base=UpdateTaskClass, rate_limit=IMPORTER_PUBLISHING_RATE_LIMIT)
+ def upsert_data(self, execution_id, /, handler_module_path, action, **kwargs):
+     """
+     Task to publish a single resource in geoserver.
+@@ -1020,7 +1020,7 @@ def upsert_data(self, execution_id, /, handler_module_path, action, **kwargs):
+         raise InvalidInputFileException(detail=error_handler(e, execution_id))
+ 
+ 
+-@taskferry_upload_task(name="geonode.upload.refresh_geonode_resource", queue_name="geonode.upload.refresh_geonode_resource", base=UpdateTaskClass)
++@taskferry_upload_task(name="geonode.upload.refresh_geonode_resource", queue_name="geonode.upload.refresh_geonode_resource", base=UpdateTaskClass, rate_limit=IMPORTER_RESOURCE_CREATION_RATE_LIMIT)
+ def refresh_geonode_resource(
+     self,
+     execution_id: str,
+diff --git a/geonode/upload/handlers/common/document.py b/geonode/upload/handlers/common/document.py
+index 4d8d641..84e4d12 100644
+--- a/geonode/upload/handlers/common/document.py
++++ b/geonode/upload/handlers/common/document.py
+@@ -420,7 +420,12 @@ class BaseDocumentFileHandler(BaseHandler):
+             Document.objects.filter(uuid=uuid).delete()
+ 
+ 
+-@taskferry_upload_task(name="geonode.upload.copy_document_resource", queue_name="geonode.upload.copy_document_resource", base=UpdateTaskClass)
++@taskferry_upload_task(
++    name="geonode.upload.copy_document_resource",
++    queue_name="geonode.upload.copy_document_resource",
++    base=UpdateTaskClass,
++    rate_limit=IMPORTER_RESOURCE_COPY_RATE_LIMIT,
++)
+ def copy_document_resource(self, execution_id, /, handler_module_path, action, **kwargs):
+     """
+     Clone the document assigned to the execution request.
+diff --git a/geonode/upload/taskferry.py b/geonode/upload/taskferry.py
+index b35e94f..95a0048 100644
+--- a/geonode/upload/taskferry.py
++++ b/geonode/upload/taskferry.py
+@@ -13,7 +13,7 @@ from django.conf import settings
+ from geonode.taskferry_support import enqueue_taskferry, taskferry_task_id
+ 
+ 
+-def taskferry_upload_task(*, name: str, queue_name: str = "default", base=None):
++def taskferry_upload_task(*, name: str, queue_name: str = "default", base=None, rate_limit=None):
+     """Wrap the existing importer lifecycle in a Django Task.
+ 
+     The compatibility object exposes only the Celery Task attributes the
+@@ -60,7 +60,10 @@ def taskferry_upload_task(*, name: str, queue_name: str = "default", base=None):
+         execute.__module__ = function.__module__
+         execute.__doc__ = function.__doc__
+         return __import__("geonode.taskferry_support", fromlist=["taskferry_task"]).taskferry_task(
+-            queue_name=queue_name, max_attempts=1
++            queue_name=queue_name,
++            max_attempts=1,
++            timeout_seconds=None,
++            rate_limit=rate_limit,
+         )(execute)
+ 
+     return decorate

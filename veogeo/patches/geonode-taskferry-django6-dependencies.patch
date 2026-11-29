@@ -1,0 +1,16 @@
+diff --git a/Dockerfile b/Dockerfile
+--- a/Dockerfile
++++ b/Dockerfile
+@@ -28,6 +28,10 @@
+ COPY . /usr/src/geonode/
+ 
+ RUN chmod +x /usr/src/geonode/tasks.py /usr/src/geonode/entrypoint.sh
+ 
+-RUN pip install --no-cache-dir -e .
++RUN pip install --no-cache-dir -e . \
++    && pip install --no-cache-dir --no-deps \
++        "django_geonode_mapstore_client @ https://github.com/veogeo/geonoxt-mapstore-client/releases/download/mapstore-client-5.1.0.dev0-8a124bb6225f/django_geonode_mapstore_client-5.1.0.dev0-py3-none-any.whl#sha256=d44470d31559e1063319da3639ba14916289d24a3371193815e9817e5954d871" \
++        "geonode-dynamic-rest==2.3.0.3" \
++        "geonode-pinax-notifications==6.0.0.4"
+ 
+ EXPOSE 8000

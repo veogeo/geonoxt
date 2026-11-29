@@ -1,0 +1,3366 @@
+--- a/geonode/celery_app.py
++++ b/geonode/celery_app.py
+@@ -63,9 +63,9 @@
+ """
+ 
+ 
+-# Taskferry's Celery adapter keeps the existing broker and worker, but routes
+-# Django Tasks through one allowlisted dispatcher. Legacy Celery tasks remain
+-# registered by autodiscovery.
++# Taskferry's Celery adapter keeps the existing VM broker and worker, routing
++# Django Tasks through one allowlisted dispatcher. GeoNode task definitions
++# and new dispatches use Django Tasks; Celery remains the configured engine.
+ from django.conf import settings
+ 
+ if (
+--- a/geonode/documents/tasks.py
++++ b/geonode/documents/tasks.py
+@@ -18,11 +18,10 @@
+ #########################################################################
+ import os
+ import io
++import logging
+ 
+ from PIL import Image
+ import fitz
+-
+-from celery.utils.log import get_task_logger
+ 
+ from geonode.taskferry_support import taskferry_task
+ from geonode.storage.manager import StorageManager
+@@ -32,7 +31,7 @@
+ from ..base.models import ResourceBase
+ from .models import Document
+ 
+-logger = get_task_logger(__name__)
++logger = logging.getLogger(__name__)
+ 
+ 
+ class DocumentRenderer:
+--- a/geonode/harvesting/api/serializers.py
++++ b/geonode/harvesting/api/serializers.py
+@@ -202,28 +202,30 @@
+                 harvester=instance,
+                 session_type=models.AsynchronousHarvestingSession.TYPE_DISCOVER_HARVESTABLE_RESOURCES,
+             )
+-            post_update_task = tasks.update_harvestable_resources.signature(args=(session.pk,))
++            post_update_task = ("geonode.harvesting.tasks.update_harvestable_resources", (session.pk,))
+         elif desired_status == models.Harvester.STATUS_PERFORMING_HARVESTING:
+             session = models.AsynchronousHarvestingSession.objects.create(
+                 harvester=instance, session_type=models.AsynchronousHarvestingSession.TYPE_HARVESTING
+             )
+-            post_update_task = tasks.harvesting_dispatcher.signature(args=(session.pk,))
++            post_update_task = ("geonode.harvesting.tasks.harvesting_dispatcher", (session.pk,))
+         elif desired_status == models.Harvester.STATUS_CHECKING_AVAILABILITY:
+-            post_update_task = tasks.check_harvester_available.signature(args=(instance.id,))
++            post_update_task = ("geonode.harvesting.tasks.check_harvester_available", (instance.id,))
+         elif desired_status is None:
+             current_worker_config = instance.harvester_type_specific_configuration
+             desired_worker_config = validated_data.get("harvester_type_specific_configuration", current_worker_config)
+             if desired_worker_config != current_worker_config:
+                 logger.debug(f"Regenerating harvestable resource list for harvester " f"{instance!r} asynchronously...")
+                 models.HarvestableResource.objects.filter(harvester=instance).delete()
+-                post_update_task = tasks.update_harvestable_resources.signature(args=(instance.id,))
++                post_update_task = ("geonode.harvesting.tasks.update_harvestable_resources", (instance.id,))
+             else:
+                 post_update_task = None
+         else:
+             post_update_task = None
+         updated_instance = super().update(instance, validated_data)
+         if post_update_task is not None:
+-            post_update_task.apply_async(args=(), expiration=30)
++            from geonode.taskferry_workflows import enqueue_named_task
++
++            enqueue_named_task(post_update_task[0], post_update_task[1], expires=30)
+         return updated_instance
+ 
+ 
+--- a/geonode/harvesting/apps.py
++++ b/geonode/harvesting/apps.py
+@@ -29,7 +29,8 @@
+     def ready(self):
+         from . import signals  # noqa
+ 
+-        settings.CELERY_BEAT_SCHEDULE["harvesting-scheduler"] = {
+-            "task": "geonode.harvesting.tasks.harvesting_scheduler",
+-            "schedule": config.get_setting("HARVESTER_SCHEDULER_FREQUENCY_MINUTES") * 0.5,
+-        }
++        if not getattr(settings, "GEONODE_TASKFERRY_ENABLED", False):
++            settings.CELERY_BEAT_SCHEDULE["harvesting-scheduler"] = {
++                "task": "geonode.harvesting.tasks.harvesting_scheduler",
++                "schedule": config.get_setting("HARVESTER_SCHEDULER_FREQUENCY_MINUTES") * 0.5,
++            }
+--- a/geonode/harvesting/models.py
++++ b/geonode/harvesting/models.py
+@@ -31,7 +31,6 @@
+ from django.utils.module_loading import import_string
+ from django.utils.translation import gettext_lazy as _
+ from django.core.cache import caches
+-from geonode import celery_app
+ 
+ from .config import get_setting
+ 
+@@ -343,45 +342,32 @@
+         return result
+ 
+     def initiate(self, harvestable_resource_ids: typing.Optional[typing.List[int]] = None):
+-        """Initiate the asynchronous process that performs the work related to this session."""
+-        # NOTE: below we are calling celery tasks using the method of creating a
+-        # signature from the main celery app object in order to avoid having
+-        # to import the `tasks` module, which would create circular
+-        # dependency issues - this is a common celery pattern, described here:
+-        #
+-        # https://docs.celeryproject.org/en/stable/faq.html#can-i-call-a-task-by-name
+-        #
+-        # Also note that using `app.send_task()` does not seem to work in this case (which
+-        # is mysterious, since the celery docs say it should work)
++        """Start the session by enqueuing its Taskferry-backed entry task."""
++        from geonode.taskferry_workflows import enqueue_named_task
++
+         if self.session_type == self.TYPE_DISCOVER_HARVESTABLE_RESOURCES:
+-            task_signature = celery_app.app.signature(
+-                "geonode.harvesting.tasks.update_harvestable_resources", args=(self.pk,)
+-            )
++            task_name = "geonode.harvesting.tasks.update_harvestable_resources"
++            task_args = (self.pk,)
+         elif self.session_type == self.TYPE_HARVESTING:
+             if harvestable_resource_ids is None:
+-                task_signature = celery_app.app.signature(
+-                    "geonode.harvesting.tasks.harvesting_dispatcher", args=(self.pk,)
+-                )
++                task_name = "geonode.harvesting.tasks.harvesting_dispatcher"
++                task_args = (self.pk,)
+             else:
+-                task_signature = celery_app.app.signature(
+-                    "geonode.harvesting.tasks.harvest_resources", args=(harvestable_resource_ids or [], self.pk)
+-                )
++                task_name = "geonode.harvesting.tasks.harvest_resources"
++                task_args = (harvestable_resource_ids or [], self.pk)
+         else:
+             raise RuntimeError("Invalid selection")
+         self.status = self.STATUS_PENDING
+         self.save()
+-        task_signature.apply_async(args=())
++        enqueue_named_task(task_name, task_args)
+ 
+     def abort(self):
+         """Abort a pending or on-going session."""
+ 
+-        # NOTE: We do not use celery's task revoke feature when aborting a session. This
+-        # is an explicit design choice. The main reason being that we keep track of a session's
+-        # state and want to know when it has finished. This is done by leveraging celery's `chord`
+-        # feature, whereby the async tasks are executed in parallel and there is a final
+-        # synchronization step when they are done that updates the session's state in the DB.
+-        # Maintaining this synchronization step working OK together with revoking tasks would be
+-        # harder to address.
++        # Aborting is cooperative: workers check the durable session state and already-started
++        # imports are allowed to reach a safe boundary. TaskferryWorkflow records fan-out
++        # children and runs the finalizer only after active children finish; there is no
++        # provider-level promise that an already-running task can be interrupted.
+         if self.status == self.STATUS_PENDING:
+             self.status = self.STATUS_ABORTED
+             self.session_details = "Aborted"
+--- a/geonode/harvesting/tasks.py
++++ b/geonode/harvesting/tasks.py
+@@ -22,7 +22,6 @@
+ import typing
+ from datetime import timedelta
+ 
+-from celery import chord
+ from django.core.exceptions import ValidationError
+ from django.db.models import (
+     F,
+@@ -34,8 +33,9 @@
+ from django.db import transaction, IntegrityError
+ 
+ from geonode.resource.models import ExecutionRequest
++from geonode.taskferry_support import taskferry_task
++from geonode.taskferry_workflows import enqueue_named_task, enqueue_chord, task_spec
+ from geonode.resource.enumerator import ExecutionRequestAction
+-from geonode.celery_app import app
+ 
+ from . import models
+ from .harvesters import base
+@@ -43,17 +43,20 @@
+ logger = logging.getLogger(__name__)
+ 
+ 
+-@app.task(bind=True, queue="harvesting", expires=30, time_limit=600, acks_late=False, ignore_result=False)
++@taskferry_task(queue_name="harvesting")
+ def harvesting_scheduler(self):
+     """Check whether any of the configured harvesters needs to be run or not.
+ 
+-    This function is called periodically by celery beat. It is configured to run every
++    This function is called periodically by the Taskferry scheduler. It is configured to run every
+     `HARVESTER_SCHEDULER_FREQUENCY_MINUTES` minutes. This can be configured in the GeoNode
+     settings. The default value is 0.5, which means that this function is called every
+     thirty seconds.
+ 
+     """
+ 
++    from geonode.taskferry_workflows import retry_pending_callbacks
++
++    retry_pending_callbacks()
+     logger.debug("+++++ harvesting_dispatcher starting... +++++")
+     for harvester in models.Harvester.objects.all():
+         if harvester.is_availability_check_due():
+@@ -85,14 +88,7 @@
+     logger.debug("+++++ harvesting_dispatcher ending... +++++")
+ 
+ 
+-@app.task(
+-    bind=True,
+-    queue="harvesting",
+-    expires=30,
+-    time_limit=600,
+-    acks_late=False,
+-    ignore_result=False,
+-)
++@taskferry_task(queue_name="harvesting")
+ def harvesting_dispatcher(self, harvesting_session_id: int):
+     """Perform harvesting asynchronously.
+ 
+@@ -107,7 +103,7 @@
+     - schedule each harvestable resource to be harvested asynchronously
+     - when all resources have been harvested, finish the harvesting session
+ 
+-    Internally, the code uses celery's `chord` workflow primitive. This is used to
++    Internally, the code uses a durable Taskferry fan-out/fan-in workflow. This is used to
+     allow the harvesting of individual resources to be done in parallel (as much
+     as the celery worker config allows for) and still have a final synchronization
+     step, once all resources are harvested, that finalizes the harvesting session.
+@@ -120,7 +116,7 @@
+         harvester.harvestable_resources.filter(should_be_harvested=True).values_list("id", flat=True)
+     )
+     if len(harvestable_resources) > 0:
+-        harvest_resources.apply_async(args=(harvestable_resources, harvesting_session_id))
++        enqueue_named_task("geonode.harvesting.tasks.harvest_resources", (harvestable_resources, harvesting_session_id))
+     else:
+         message = "harvesting_dispatcher - Nothing to do"
+         logger.debug(message)
+@@ -129,14 +125,7 @@
+         )
+ 
+ 
+-@app.task(
+-    bind=True,
+-    # We define the geonode queue so that the main worker runs this task
+-    queue="geonode",
+-    time_limit=600,
+-    acks_late=False,
+-    ignore_result=False,
+-)
++@taskferry_task(queue_name="geonode")
+ def harvesting_session_monitor(
+     self, harvesting_session_id: int, workflow_time: int, delay: int = 30, execution_id: str = None
+ ):
+@@ -160,18 +149,22 @@
+         if now_ > expected_finish:
+             logger.warning(f"Session {harvesting_session_id} appears stuck. Running finalizer.")
+             # Call your finalizer directly
+-            _finish_harvesting.s(harvesting_session_id, execution_id, force_failure=True).on_error(
+-                _handle_harvesting_error.s(harvesting_session_id=harvesting_session_id)
+-            ).apply_async()
++            enqueue_named_task(
++                "geonode.harvesting.tasks._finish_harvesting",
++                (harvesting_session_id, execution_id),
++                {"force_failure": True},
++            )
+         else:
+             logger.debug(
+                 f"Session {harvesting_session_id} still ongoing. Rescheduling Harvesting session monitor in {delay}s."
+             )
+             # Reschedule itself
+-            harvesting_session_monitor.apply_async(
+-                args=(harvesting_session_id, workflow_time, delay),
+-                kwargs={"execution_id": execution_id},
++            enqueue_named_task(
++                "geonode.harvesting.tasks.harvesting_session_monitor",
++                (harvesting_session_id, workflow_time, delay),
++                {"execution_id": execution_id},
+                 countdown=delay,
++                expires=None,
+             )
+ 
+     except models.AsynchronousHarvestingSession.DoesNotExist:
+@@ -180,14 +173,7 @@
+         logger.exception(f"Harvesting session monitor failed for session {harvesting_session_id}: {exc}")
+ 
+ 
+-@app.task(
+-    bind=True,
+-    queue="harvesting",
+-    expires=120,
+-    time_limit=600,
+-    acks_late=False,
+-    ignore_result=False,
+-)
++@taskferry_task(queue_name="harvesting")
+ def harvest_resources(
+     self,
+     harvestable_resource_ids: typing.List[int],
+@@ -254,28 +240,44 @@
+             f"Starting harvesting session monitor for session {harvesting_session_id} "
+             f"with workflow_time={workflow_time}s, delay={monitor_delay}s"
+         )
+-        harvesting_session_monitor.apply_async(
+-            args=(harvesting_session_id, workflow_time, monitor_delay),
+-            kwargs={"execution_id": execution_id},
+-            countdown=0,
++        enqueue_named_task(
++            "geonode.harvesting.tasks.harvesting_session_monitor",
++            (harvesting_session_id, workflow_time, monitor_delay),
++            {"execution_id": execution_id},
++            expires=None,
+         )
+ 
+     if len(harvestable_resource_ids) <= harvestable_resources_limit:
+         # No chunking, just one chord for all resources
+         resource_tasks = [
+-            _harvest_resource.signature((rid, harvesting_session_id, execution_id)).set(expires=task_dynamic_expiration)
++            task_spec(
++                "geonode.harvesting.tasks._harvest_resource",
++                (rid, harvesting_session_id, execution_id),
++                expires=task_dynamic_expiration,
++            )
+             for rid in harvestable_resource_ids
+         ]
+-        finalizer = (
+-            _finish_harvesting.signature((harvesting_session_id, execution_id), immutable=True)
+-            .on_error(_handle_harvesting_error.signature(kwargs={"harvesting_session_id": harvesting_session_id}))
+-            .set(expires=task_dynamic_expiration)
+-        )
+-        harvesting_workflow = chord(resource_tasks, body=finalizer)
+-        transaction.on_commit(lambda: harvesting_workflow.apply_async())
++        harvest_workflow = lambda: enqueue_chord(
++            resource_tasks,
++            task_spec(
++                "geonode.harvesting.tasks._finish_harvesting",
++                (harvesting_session_id, execution_id),
++                expires=task_dynamic_expiration,
++            ),
++            error_callback={
++                **task_spec(
++                    "geonode.harvesting.tasks._handle_harvesting_error",
++                    (harvesting_session_id,),
++                    expires=task_dynamic_expiration,
++                ),
++                "error_argument": True,
++            },
++            execution_id=execution_id,
++        )
++        transaction.on_commit(harvest_workflow)
+ 
+     else:
+-        # Chunk the resource IDs only, NOT the Celery tasks
++        # Chunk resource IDs before publishing bounded durable batches.
+         chunks = list(chunked(harvestable_resource_ids, size=settings.CHUNK_SIZE))
+         chunk_groups = list(chunked(chunks, size=settings.MAX_PARALLEL_QUEUE_CHUNKS))
+ 
+@@ -285,27 +287,16 @@
+         logger.debug(f"Chunk groups: {chunk_groups}")
+ 
+         transaction.on_commit(
+-            lambda: queue_next_chunk_batch.apply_async(
+-                args=(chunk_groups, harvesting_session_id, execution_id),
+-                kwargs={
+-                    "batch_index": 0,
+-                    "dynamic_expiration": task_dynamic_expiration,
+-                    "dynamic_time_limit": dynamic_time_limit,
+-                },
++            lambda: enqueue_named_task(
++                "geonode.harvesting.tasks.queue_next_chunk_batch",
++                (chunk_groups, harvesting_session_id, execution_id),
++                {"batch_index": 0, "dynamic_expiration": task_dynamic_expiration, "dynamic_time_limit": dynamic_time_limit},
+                 expires=task_dynamic_expiration,
+-                time_limit=dynamic_time_limit,
+-                immutable=True,
+             )
+         )
+ 
+ 
+-@app.task(
+-    bind=True,
+-    queue="harvesting",
+-    time_limit=600,
+-    acks_late=False,
+-    ignore_result=False,
+-)
++@taskferry_task(queue_name="harvesting")
+ def _harvest_resource(self, harvestable_resource_id: int, harvesting_session_id: int, execution_id: str):
+     """
+     Harvest a single resource from the input harvestable resource id
+@@ -436,13 +427,7 @@
+         }
+ 
+ 
+-@app.task(
+-    bind=True,
+-    queue="harvesting",
+-    time_limit=600,
+-    acks_late=False,
+-    ignore_result=False,
+-)
++@taskferry_task(queue_name="harvesting")
+ def _finish_harvesting(self, harvesting_session_id: int, execution_id: str, force_failure=False):
+     """
+     Finalize the harvesting session by marking it as completed and updating
+@@ -496,25 +481,39 @@
+         logger.exception(f"Failed to finalize harvesting session {harvesting_session_id}: {exc}")
+ 
+ 
+-@app.task(bind=True, queue="harvesting", time_limit=600, acks_late=False, ignore_result=False)
+-def _finish_harvesting_chunk(self, _results, harvesting_session_id: int):
+-    """
+-    Optionally log chunk completion, but do NOT change final status here
+-
+-    NOTE:
+-    The expiration time is set dynamically when this task is scheduled,
+-    so the decorator does NOT specify an expires parameter.
+-    """
+-    logger.debug(f"Chunk finished for session {harvesting_session_id} with {len(_results)} resources.")
+-
+-
+-@app.task(
+-    bind=True,
+-    queue="harvesting",
+-    time_limit=600,
+-    acks_late=False,
+-    ignore_result=False,
+-)
++@taskferry_task(queue_name="harvesting")
++def _finish_harvesting_chunk(
++    self,
++    _results,
++    chunk_groups: list,
++    harvesting_session_id: int,
++    execution_id: str,
++    next_batch_index: int,
++    dynamic_expiration: int | None = None,
++    dynamic_time_limit: int | None = None,
++):
++    """Advance the bounded, sequential batch workflow after a durable barrier."""
++    logger.debug(f"Chunk batch finished for session {harvesting_session_id} with {len(_results)} results.")
++    if next_batch_index >= len(chunk_groups):
++        enqueue_named_task(
++            "geonode.harvesting.tasks._finish_harvesting",
++            (harvesting_session_id, execution_id),
++            expires=dynamic_expiration,
++        )
++    else:
++        enqueue_named_task(
++            "geonode.harvesting.tasks.queue_next_chunk_batch",
++            (chunk_groups, harvesting_session_id, execution_id),
++            {
++                "batch_index": next_batch_index,
++                "dynamic_expiration": dynamic_expiration,
++                "dynamic_time_limit": dynamic_time_limit,
++            },
++            expires=dynamic_expiration,
++        )
++
++
++@taskferry_task(queue_name="harvesting")
+ def queue_next_chunk_batch(
+     self,
+     chunk_groups: list,
+@@ -526,7 +525,7 @@
+ ):
+     """
+     Queue the next batch of chunk (group of harvestable resources)
+-    chords (default is 2 at a time).
++    batches (default is 2 at a time).
+ 
+     NOTE:
+     The dynamic_expiration parameter controls the dynamic expiration time for all subtasks and chords.
+@@ -544,105 +543,61 @@
+     )
+ 
+     current_chunk_group = chunk_groups[batch_index]
+-    chords_in_batch = []
+-
+-    for chunk in current_chunk_group:
+-        resource_tasks = [
+-            _harvest_resource.s(rid, harvesting_session_id, execution_id).set(expires=dynamic_expiration)
+-            for rid in chunk
+-        ]
+-
+-        chunk_finalizer = _finish_harvesting_chunk.s(harvesting_session_id).set(expires=dynamic_expiration)
+-        chords_in_batch.append(chord(resource_tasks, body=chunk_finalizer))
+-
+-    # Add global finalizer only to the last batch
+-    is_last_batch = batch_index == len(chunk_groups) - 1
+-    if is_last_batch:
+-        global_finalizer = (
+-            _finish_harvesting.s(harvesting_session_id, execution_id)
+-            .on_error(_handle_harvesting_error.s(harvesting_session_id))
+-            .set(expires=dynamic_expiration)
+-        )
+-        chords_in_batch.append(global_finalizer)
+-
+-    next_batch = queue_next_chunk_batch.s(
+-        chunk_groups,
+-        harvesting_session_id,
+-        execution_id,
+-        batch_index + 1,
+-        dynamic_expiration=dynamic_expiration,
+-        dynamic_time_limit=dynamic_time_limit,
+-    ).set(expires=dynamic_expiration, time_limit=dynamic_time_limit, immutable=True)
+-
+-    chord(chords_in_batch, body=next_batch).apply_async()
+-
+-
+-@app.task(
+-    bind=True,
+-    queue="harvesting",
+-    expires=30,
+-    time_limit=600,
+-    acks_late=False,
+-    ignore_result=False,
+-)
+-def _handle_harvesting_error(self, task_id, *args, **kwargs):
+-    """Ensure harvester status is set back to `ready` in case of an error."""
+-    # FIXME NOTE: Unfortunately, we don't seem to have a nice way of knowing what
+-    # caused the error of a harvesting session. Maybe I just don't understand how
+-    # this is supposed to work (quite possible) but apparently this is a bug with
+-    # celery (or maybe just a case of unclear documentation):
+-    #
+-    # https://github.com/celery/celery/issues/3709#issuecomment-695809092
+-    #
+-    # The celery docs do not match the code:
+-    #
+-    # https://docs.celeryproject.org/en/stable/userguide/canvas.html#error-handling
+-    #
+-    # Celery docs claim that the error handler receives `request, exc, traceback` as its
+-    # parameters. However, what we are indeed receiving is `self, task_id, args, kwargs`.
+-    #
+-    # Moreover, there does not seem to be a way to get the actual traceback of the failed task.
+-    # Below we are instantiating the result object, which is gotten from the input `task_id`,
+-    # However, when checking the result's `traceback` attribute, it shows up empty.
+-    #
+-    logger.debug(
+-        "Inside handle_harvesting_error task ---------------------------------------------------------------------------------------------"
++    resource_specs = [
++        task_spec(
++            "geonode.harvesting.tasks._harvest_resource",
++            (rid, harvesting_session_id, execution_id),
++            expires=dynamic_expiration,
++        )
++        for chunk in current_chunk_group
++        for rid in chunk
++    ]
++    enqueue_chord(
++        resource_specs,
++        {
++            **task_spec(
++                "geonode.harvesting.tasks._finish_harvesting_chunk",
++                (
++                    chunk_groups,
++                    harvesting_session_id,
++                    execution_id,
++                    batch_index + 1,
++                    dynamic_expiration,
++                    dynamic_time_limit,
++                ),
++                expires=dynamic_expiration,
++            ),
++            "prepend_results": True,
++        },
++        error_callback={
++            **task_spec(
++                "geonode.harvesting.tasks._handle_harvesting_error",
++                (harvesting_session_id,),
++                expires=dynamic_expiration,
++            ),
++            "error_argument": True,
++        },
++        execution_id=execution_id,
+     )
+-    logger.debug(f"locals before getting the result: {locals()}")
+-    result = self.app.AsyncResult(str(task_id))
+-    logger.debug(f"locals after getting the result: {locals()}")
+-    logger.debug(f"state: {result.state}")
+-    logger.debug(f"result: {result.result}")
+-    logger.debug(f"traceback: {result.traceback}")
+-    logger.debug(f"harvesting task with kwargs: {kwargs} has failed")
+-    session = models.AsynchronousHarvestingSession.objects.get(pk=kwargs["harvesting_session_id"])
+-    details = f"state: {result.state}\nresult: {result.result}\ntraceback: {result.traceback}"
++
++@taskferry_task(queue_name="harvesting")
++def _handle_harvesting_error(self, failure: dict, harvesting_session_id: int):
++    """Finalize a failed durable harvest workflow using its persisted error."""
++    session = models.AsynchronousHarvestingSession.objects.get(pk=harvesting_session_id)
++    details = f"Taskferry workflow {failure.get('workflow_id')} failed: {failure.get('error')}"
+     finish_asynchronous_session(
+-        kwargs["harvesting_session_id"], session.STATUS_FINISHED_SOME_FAILED, final_details=details
++        harvesting_session_id, session.STATUS_FINISHED_SOME_FAILED, final_details=details
+     )
+ 
+ 
+-@app.task(
+-    bind=True,
+-    # name='geonode.harvesting.tasks.check_harvester_available',
+-    queue="harvesting",
+-    expires=30,
+-    time_limit=600,
+-    acks_late=False,
+-)
++@taskferry_task(queue_name="harvesting")
+ def check_harvester_available(self, harvester_id: int):
+     harvester = models.Harvester.objects.get(pk=harvester_id)
+     available = harvester.update_availability()
+     logger.info(f"Harvester {harvester!r}: remote server is " f"{'' if available else 'not '}available")
+ 
+ 
+-@app.task(
+-    bind=True,
+-    queue="harvesting",
+-    time_limit=600,
+-    acks_late=False,
+-    ignore_result=False,
+-)
++@taskferry_task(queue_name="harvesting")
+ def update_harvestable_resources(self, refresh_session_id: int):
+     # NOTE: we are able to implement batch discovery of existing harvestable resources
+     # because we want to know about all of them. We are not able to batch harvesting
+@@ -691,24 +646,32 @@
+         session.save()
+         page_size = 10
+         total_pages = math.ceil(num_resources / page_size)
+-        batches = []
+-        for page in range(total_pages):
+-            batches.append(
+-                _update_harvestable_resources_batch.signature(
+-                    args=(refresh_session_id, page, page_size),
+-                ).set(expires=task_expiration_time)
++        batches = [
++            task_spec(
++                "geonode.harvesting.tasks._update_harvestable_resources_batch",
++                (refresh_session_id, page, page_size),
++                expires=task_expiration_time,
+             )
+-        update_finalizer = (
+-            _finish_harvestable_resources_update.signature(args=(refresh_session_id,), immutable=True)
+-            .on_error(
+-                _handle_harvestable_resources_update_error.signature(kwargs={"refresh_session_id": refresh_session_id})
+-            )
+-            .set(expires=task_expiration_time)
+-        )
+-
+-        update_workflow = chord(batches, body=update_finalizer)
+-        update_workflow.apply_async(args=(), expires=task_expiration_time)
+-        logger.info(f"Applying harvesting chord with expiration in {task_expiration_time} seconds")
++            for page in range(total_pages)
++        ]
++        enqueue_chord(
++            batches,
++            task_spec(
++                "geonode.harvesting.tasks._finish_harvestable_resources_update",
++                (refresh_session_id,),
++                expires=task_expiration_time,
++            ),
++            error_callback={
++                **task_spec(
++                    "geonode.harvesting.tasks._handle_harvestable_resources_update_error",
++                    (refresh_session_id,),
++                    expires=task_expiration_time,
++                ),
++                "error_argument": True,
++            },
++            execution_id=str(refresh_session_id),
++        )
++        logger.info("Queued durable Taskferry refresh workflow with expiration in %s seconds", task_expiration_time)
+ 
+     except Exception as exc:
+         logger.exception("Unexpected error during update_harvestable_resources for harvester %s", harvester.id)
+@@ -720,14 +683,7 @@
+         )
+ 
+ 
+-@app.task(
+-    bind=True,
+-    queue="harvesting",
+-    expires=30,
+-    time_limit=600,
+-    acks_late=False,
+-    ignore_result=False,
+-)
++@taskferry_task(queue_name="harvesting")
+ def _update_harvestable_resources_batch(self, refresh_session_id: int, page: int, page_size: int):
+     session = models.AsynchronousHarvestingSession.objects.get(pk=refresh_session_id)
+     if session.status == session.STATUS_ON_GOING:
+@@ -776,14 +732,7 @@
+         logger.info("The refresh session has been asked to abort, so skipping...")
+ 
+ 
+-@app.task(
+-    bind=True,
+-    queue="harvesting",
+-    expires=30,
+-    time_limit=600,
+-    acks_late=False,
+-    ignore_result=False,
+-)
++@taskferry_task(queue_name="harvesting")
+ def _finish_harvestable_resources_update(self, refresh_session_id: int):
+     session = models.AsynchronousHarvestingSession.objects.get(pk=refresh_session_id)
+     harvester = session.harvester
+@@ -802,35 +751,20 @@
+     harvester.save()
+ 
+ 
+-@app.task(
+-    bind=True,
+-    queue="harvesting",
+-    expires=30,
+-    time_limit=600,
+-    acks_late=False,
+-    ignore_result=False,
+-)
+-def _handle_harvestable_resources_update_error(self, task_id, *args, **kwargs):
+-    logger.debug("Inside _handle_harvestable_resources_update_error -----------------------------------------")
+-    result = self.app.AsyncResult(str(task_id))
+-    logger.debug(f"locals: {locals()}")
+-    logger.debug(f"state: {result.state}")
+-    logger.debug(f"result: {result.result}")
+-    logger.debug(f"traceback: {result.traceback}")
+-    result = self.app.AsyncResult(str(task_id))
+-    session = models.AsynchronousHarvestingSession.objects.get(pk=kwargs["refresh_session_id"])
++@taskferry_task(queue_name="harvesting")
++def _handle_harvestable_resources_update_error(self, failure: dict, refresh_session_id: int):
++    """Persist a durable workflow failure and close the refresh session."""
++    session = models.AsynchronousHarvestingSession.objects.get(pk=refresh_session_id)
+     harvester = session.harvester
+     now_ = timezone.now()
++    details = f"Taskferry workflow {failure.get('workflow_id')} failed: {failure.get('error')}"
+     harvester.last_checked_harvestable_resources = now_
+     harvester.last_check_harvestable_resources_message = (
+-        f"{now_} - There was an error retrieving information on available "
+-        f"resources: {result.traceback} - {args} {kwargs}"
+-        f"Please check the logs"
++        f"{now_} - There was an error retrieving information on available resources: {details}"
+     )
+     harvester.save()
+-    details = f"state: {result.state}\nresult: {result.result}\ntraceback: {result.traceback}"
+     finish_asynchronous_session(
+-        kwargs["refresh_session_id"],
++        refresh_session_id,
+         final_status=models.AsynchronousHarvestingSession.STATUS_FINISHED_SOME_FAILED,
+         final_details=details,
+     )
+--- a/geonode/harvesting/tests/test_api_serializers.py
++++ b/geonode/harvesting/tests/test_api_serializers.py
+@@ -152,8 +152,8 @@
+         with self.assertRaises(ValidationError):
+             serializer.save()
+ 
+-    @mock.patch("geonode.harvesting.api.serializers.tasks")
+-    def test_update_calls_update_harvestable_resources_task(self, mock_tasks):
++    @mock.patch("geonode.taskferry_workflows.enqueue_named_task")
++    def test_update_calls_update_harvestable_resources_task(self, mock_enqueue):
+         request = _REQUEST_FACTORY.patch(f"/api/v2/harvesters/{self.harvester.pk}")
+         self.assertEqual(self.harvester.status, models.Harvester.STATUS_READY)
+         serializer = serializers.HarvesterSerializer(
+@@ -164,11 +164,12 @@
+         )
+         serializer.is_valid(raise_exception=True)
+         serializer.save()
+-        mock_tasks.update_harvestable_resources.signature.assert_called()
+-        mock_tasks.update_harvestable_resources.signature.return_value.apply_async.assert_called()
+-
+-    @mock.patch("geonode.harvesting.api.serializers.tasks")
+-    def test_update_calls_harvesting_dispatcher_task(self, mock_tasks):
++        mock_enqueue.assert_called_once_with(
++            "geonode.harvesting.tasks.update_harvestable_resources", (self.harvester.pk,), expires=30
++        )
++
++    @mock.patch("geonode.taskferry_workflows.enqueue_named_task")
++    def test_update_calls_harvesting_dispatcher_task(self, mock_enqueue):
+         request = _REQUEST_FACTORY.patch(f"/api/v2/harvesters/{self.harvester.pk}")
+         self.assertEqual(self.harvester.status, models.Harvester.STATUS_READY)
+         serializer = serializers.HarvesterSerializer(
+@@ -179,14 +180,15 @@
+         )
+         serializer.is_valid(raise_exception=True)
+         serializer.save()
+-        called_args = mock_tasks.harvesting_dispatcher.signature.call_args_list[0].kwargs["args"]
+-        called_session_pk = called_args[0]
++        mock_enqueue.assert_called_once()
++        self.assertEqual(mock_enqueue.call_args.args[0], "geonode.harvesting.tasks.harvesting_dispatcher")
++        called_session_pk = mock_enqueue.call_args.args[1][0]
+         session = models.AsynchronousHarvestingSession.objects.get(pk=called_session_pk)
+         self.assertEqual(session.harvester.pk, self.harvester.pk)
+-        mock_tasks.harvesting_dispatcher.signature.return_value.apply_async.assert_called()
+-
+-    @mock.patch("geonode.harvesting.api.serializers.tasks")
+-    def test_update_calls_update_harvester_availability_task(self, mock_tasks):
++
++
++    @mock.patch("geonode.taskferry_workflows.enqueue_named_task")
++    def test_update_calls_update_harvester_availability_task(self, mock_enqueue):
+         request = _REQUEST_FACTORY.patch(f"/api/v2/harvesters/{self.harvester.pk}")
+         self.assertEqual(self.harvester.status, models.Harvester.STATUS_READY)
+         serializer = serializers.HarvesterSerializer(
+@@ -197,11 +199,12 @@
+         )
+         serializer.is_valid(raise_exception=True)
+         serializer.save()
+-        mock_tasks.check_harvester_available.signature.assert_called_with(args=(self.harvester.pk,))
+-        mock_tasks.check_harvester_available.signature.return_value.apply_async.assert_called()
+-
+-    @mock.patch("geonode.harvesting.api.serializers.tasks")
+-    def test_update_updates_harvestable_resources_whenever_worker_config_changes(self, mock_tasks):
++        mock_enqueue.assert_called_once_with(
++            "geonode.harvesting.tasks.check_harvester_available", (self.harvester.pk,), expires=30
++        )
++
++    @mock.patch("geonode.taskferry_workflows.enqueue_named_task")
++    def test_update_updates_harvestable_resources_whenever_worker_config_changes(self, mock_enqueue):
+         request = _REQUEST_FACTORY.patch(f"/api/v2/harvesters/{self.harvester.pk}")
+         self.assertEqual(self.harvester.status, models.Harvester.STATUS_READY)
+         self.assertEqual(len(self.harvester.harvester_type_specific_configuration), 0)
+@@ -213,8 +216,9 @@
+         )
+         serializer.is_valid(raise_exception=True)
+         serializer.save()
+-        mock_tasks.update_harvestable_resources.signature.assert_called_with(args=(self.harvester.pk,))
+-        mock_tasks.update_harvestable_resources.signature.return_value.apply_async.assert_called()
++        mock_enqueue.assert_called_once_with(
++            "geonode.harvesting.tasks.update_harvestable_resources", (self.harvester.pk,), expires=30
++        )
+ 
+ 
+ class BriefAsynchronousHarvestingSessionSerializerTestCase(GeoNodeBaseTestSupport):
+--- a/geonode/harvesting/tests/test_tasks.py
++++ b/geonode/harvesting/tests/test_tasks.py
+@@ -197,59 +197,32 @@
+         tasks.check_harvester_available(1000)
+         mock_harvester.update_availability.assert_called()
+ 
+-    @mock.patch("geonode.harvesting.tasks.calculate_dynamic_expiration")
+-    @mock.patch("geonode.harvesting.tasks._handle_harvestable_resources_update_error")
+-    @mock.patch("geonode.harvesting.tasks._finish_harvestable_resources_update")
+-    @mock.patch("geonode.harvesting.tasks._update_harvestable_resources_batch")
+-    @mock.patch("geonode.harvesting.tasks.chord")
++    @mock.patch("geonode.harvesting.tasks.calculate_dynamic_expiration", return_value=123)
++    @mock.patch("geonode.harvesting.tasks.enqueue_chord")
+     @mock.patch("geonode.harvesting.tasks.models")
+-    def test_update_harvestable_resources_sends_batched_requests(
+-        self,
+-        mock_models,
+-        mock_chord,
+-        mock_batch,
+-        mock_finalizer,
+-        mock_error_handler,
+-        mock_calculate_expiration,
+-    ):
+-        """Verify that `update_harvestable_resources` creates a celery chord with expiration."""
+-
+-        # Set up mock harvester and session
++    def test_update_harvestable_resources_sends_batched_requests(self, mock_models, mock_enqueue_chord, mock_expiration):
++        """Verify Django Task specs and their durable completion callbacks."""
+         mock_worker = mock.MagicMock()
+         mock_worker.get_num_available_resources.return_value = 1
+-
+         mock_harvester = mock.MagicMock()
+         mock_harvester.get_harvester_worker.return_value = mock_worker
+         mock_harvester.update_availability.return_value = True
+-
+-        mock_session = mock.MagicMock()
+-        mock_session.status = models.AsynchronousHarvestingSession.STATUS_ON_GOING
++        mock_session = mock.MagicMock()
++        mock_session.status = mock_models.AsynchronousHarvestingSession.STATUS_ON_GOING
+         mock_session.harvester = mock_harvester
+-
+         mock_models.AsynchronousHarvestingSession.objects.get.return_value = mock_session
+ 
+-        mock_calculate_expiration.return_value = 123
+-
+-        # Setup the finalizer signature and its chained call
+-        mock_finalizer_sig = mock.MagicMock(name="finalizer_signature")
+-        mock_finalizer_on_error = mock.MagicMock(name="finalizer_on_error")
+-        mock_finalizer_sig.on_error.return_value = mock_finalizer_on_error
+-        mock_finalizer.signature.return_value = mock_finalizer_sig
+-
+-        # Run the task
+         tasks.update_harvestable_resources("fake_session_id")
+ 
+-        # Assert expiration was calculated
+-        mock_calculate_expiration.assert_called_once_with(1)
+-
+-        # Assert batch task had expiration set
+-        mock_batch.signature.return_value.set.assert_any_call(expires=123)
+-
+-        # Assert finalizer had expiration set via the on_error chain
+-        mock_finalizer_on_error.set.assert_called_once_with(expires=123)
+-
+-        # Assert chord was called with expiration
+-        mock_chord.return_value.apply_async.assert_called_once_with(args=(), expires=123)
++        mock_expiration.assert_called_once_with(1)
++        mock_enqueue_chord.assert_called_once()
++        children, callback = mock_enqueue_chord.call_args.args
++        self.assertEqual(len(children), 1)
++        self.assertEqual(children[0]["name"], "geonode.harvesting.tasks._update_harvestable_resources_batch")
++        self.assertEqual(children[0]["expires"], 123)
++        self.assertEqual(callback["name"], "geonode.harvesting.tasks._finish_harvestable_resources_update")
++        self.assertEqual(mock_enqueue_chord.call_args.kwargs["error_callback"]["name"],
++                         "geonode.harvesting.tasks._handle_harvestable_resources_update_error")
+ 
+     @mock.patch("geonode.harvesting.models.Harvester.get_harvester_worker")
+     def test_update_batch_corrects_title_mismatch(self, mock_get_worker):
+@@ -332,7 +305,7 @@
+ 
+         harvestable_resource_ids = list(range(5))
+ 
+-        with mock.patch("geonode.harvesting.tasks.queue_next_chunk_batch.apply_async") as mock_apply_async:
++        with mock.patch("geonode.harvesting.tasks.enqueue_named_task") as mock_enqueue:
+-            with override_settings(CHUNK_SIZE=2, MAX_PARALLEL_QUEUE_CHUNKS=2):
++            with override_settings(CHUNK_SIZE=2, MAX_PARALLEL_QUEUE_CHUNKS=2, HARVESTING_MONITOR_ENABLED=False):
+                 tasks.harvest_resources(harvestable_resource_ids, mock_session.id)
+ 
+@@ -340,14 +313,10 @@
+                 callback = mock_on_commit.call_args[0][0]
+                 callback()
+ 
+-            mock_apply_async.assert_called_once()
+-            _, kwargs = mock_apply_async.call_args
+-
+-            expected_expires = 5 * 20 + 600  # adjust to match production logic
+-            expected_time_limit = 2 * 2 * 20 + 300
+-
+-            self.assertEqual(kwargs["expires"], expected_expires)
+-            self.assertEqual(kwargs["time_limit"], expected_time_limit)
++            mock_enqueue.assert_called_once()
++            self.assertEqual(mock_enqueue.call_args.args[0], "geonode.harvesting.tasks.queue_next_chunk_batch")
++            self.assertEqual(mock_enqueue.call_args.kwargs["expires"], 5 * 20 + 600)
++            self.assertEqual(mock_enqueue.call_args.args[2]["dynamic_time_limit"], 2 * 2 * 20 + 300)
+ 
+     @mock.patch("geonode.harvesting.tasks.transaction.on_commit")
+     @mock.patch("geonode.harvesting.tasks.models.AsynchronousHarvestingSession.objects.get")
+@@ -379,9 +348,7 @@
+ 
+         harvestable_resource_ids = list(range(5))
+ 
+-        with mock.patch("geonode.harvesting.tasks.chord") as mock_chord:
+-            mock_workflow = mock.MagicMock()
+-            mock_chord.return_value = mock_workflow
++        with mock.patch("geonode.harvesting.tasks.enqueue_chord") as mock_enqueue_chord:
+ 
+             # Large CHUNK_SIZE disables chunking logic
+             with override_settings(CHUNK_SIZE=100, MAX_PARALLEL_QUEUE_CHUNKS=2):
+@@ -392,13 +359,11 @@
+                 callback = mock_on_commit.call_args[0][0]
+                 callback()
+ 
+-            # Validate that chord was built correctly
+-            self.assertTrue(mock_chord.called)
+-            subtasks = mock_chord.call_args[0][0]
++            # Validate that the durable fan-out barrier has all child task specs
++            mock_enqueue_chord.assert_called_once()
++            subtasks, callback = mock_enqueue_chord.call_args.args
+             self.assertEqual(len(subtasks), len(harvestable_resource_ids))
+-
+-            # Verify final workflow trigger
+-            mock_workflow.apply_async.assert_called_once()
++            self.assertEqual(callback["name"], "geonode.harvesting.tasks._finish_harvesting")
+ 
+     @mock.patch("geonode.harvesting.tasks.logger")
+     @mock.patch("geonode.harvesting.tasks.models")
+@@ -452,81 +417,44 @@
+             final_details=mock_logger.warning.call_args[0][0],
+         )
+ 
+-    @mock.patch("geonode.harvesting.tasks.chord")
+-    def test_queue_next_chunk_batch_schedules_next_batch(self, mock_chord):
++    @mock.patch("geonode.harvesting.tasks.enqueue_chord")
++    def test_queue_next_chunk_batch_schedules_next_batch(self, mock_enqueue_chord):
+         chunk_groups = [[[1, 2], [3]], [[4, 5]]]
+-        session_id = 42
+-        batch_index = 0
+-        fake_execution_id = str(uuid.uuid4())
+-        dynamic_expiration = 900
+-        dynamic_time_limit = 1800
+-
+-        mock_chord_obj = mock.Mock()
+-        mock_chord.return_value = mock_chord_obj
+-
++        execution_id = str(uuid.uuid4())
+         tasks.queue_next_chunk_batch(
+             chunk_groups=chunk_groups,
+-            harvesting_session_id=session_id,
+-            execution_id=fake_execution_id,
+-            batch_index=batch_index,
+-            dynamic_expiration=dynamic_expiration,
+-            dynamic_time_limit=dynamic_time_limit,
+-        )
+-
+-        # Check that chord() was called
+-        self.assertEqual(mock_chord.call_count, 3)
+-        chords_args, chords_kwargs = mock_chord.call_args
+-
+-        chords_in_batch = chords_args[0]
+-        next_batch = chords_kwargs["body"]
+-
+-        # Expect 2 chunks in batch 0 → 2 chords
+-        self.assertEqual(len(chords_in_batch), 2)
+-
+-        # Check next_batch is queue_next_chunk_batch task for batch 1
+-        self.assertEqual(next_batch.args[3], 1)
+-
+-        # Final: check apply_async was called
+-        mock_chord.return_value.apply_async.assert_called_once()
+-
+-    @mock.patch("geonode.harvesting.tasks.chord")
+-    @mock.patch("geonode.harvesting.tasks._finish_harvesting")
+-    @mock.patch("geonode.harvesting.tasks._handle_harvesting_error")
+-    def test_queue_next_chunk_batch_adds_global_finalizer_on_last_batch(
+-        self, mock_handle_error, mock_finish_harvesting, mock_chord
+-    ):
++            harvesting_session_id=42,
++            execution_id=execution_id,
++            batch_index=0,
++            dynamic_expiration=900,
++            dynamic_time_limit=1800,
++        )
++        mock_enqueue_chord.assert_called_once()
++        children, callback = mock_enqueue_chord.call_args.args
++        self.assertEqual([child["args"][0] for child in children], [1, 2, 3])
++        self.assertEqual(callback["name"], "geonode.harvesting.tasks._finish_harvesting_chunk")
++        self.assertEqual(callback["args"][3], 1)
++        self.assertEqual(callback["args"][4:], [900, 1800])
++        self.assertEqual(mock_enqueue_chord.call_args.kwargs["execution_id"], execution_id)
++
++    @mock.patch("geonode.harvesting.tasks.enqueue_chord")
++    def test_queue_next_chunk_batch_adds_finalizer_on_last_batch(self, mock_enqueue_chord):
+         chunk_groups = [[[1, 2], [3]], [[4, 5]]]
+-        session_id = 42
+-        batch_index = 1
+-        fake_execution_id = str(uuid.uuid4())
+-        dynamic_expiration = 900
+-        dynamic_time_limit = 1800
+-
+-        mock_chord_obj = mock.Mock()
+-        mock_chord.return_value = mock_chord_obj
+-
++        execution_id = str(uuid.uuid4())
+         tasks.queue_next_chunk_batch(
+             chunk_groups=chunk_groups,
+-            harvesting_session_id=session_id,
+-            execution_id=fake_execution_id,
+-            batch_index=batch_index,
+-            dynamic_expiration=dynamic_expiration,
+-            dynamic_time_limit=dynamic_time_limit,
+-        )
+-
+-        # Ensure global finalizer was built and passed to chords_in_batch
+-        self.assertTrue(mock_finish_harvesting.s.called)
+-        self.assertTrue(mock_handle_error.s.called)
+-
+-        chord_args, chord_kwargs = mock_chord.call_args
+-        chords_in_batch = chord_args[0]
+-
+-        # Expect 1 chunk + 1 global finalizer = 2 entries in chords_in_batch
+-        self.assertEqual(len(chords_in_batch), 2)
+-        self.assertIn(mock_finish_harvesting.s.return_value.on_error.return_value.set.return_value, chords_in_batch)
+-
+-        # Final: check apply_async was called
+-        mock_chord.return_value.apply_async.assert_called_once()
++            harvesting_session_id=42,
++            execution_id=execution_id,
++            batch_index=1,
++            dynamic_expiration=900,
++            dynamic_time_limit=1800,
++        )
++        children, callback = mock_enqueue_chord.call_args.args
++        self.assertEqual([child["args"][0] for child in children], [4, 5])
++        self.assertEqual(callback["name"], "geonode.harvesting.tasks._finish_harvesting_chunk")
++        self.assertEqual(callback["args"][3], 2)
++        self.assertEqual(mock_enqueue_chord.call_args.kwargs["error_callback"]["name"],
++                         "geonode.harvesting.tasks._handle_harvesting_error")
+ 
+     def test_harvest_resource_sets_status_in_execution_request(self):
+         harvesting_session = self.harvesting_session
+@@ -675,9 +603,9 @@
+         tasks.harvesting_session_monitor(1, 60)
+         mock_get.assert_called_once()
+ 
+-    @mock.patch("geonode.harvesting.tasks.harvesting_session_monitor.apply_async")
+-    @mock.patch("geonode.harvesting.tasks.models.AsynchronousHarvestingSession.objects.get")
+-    def test_monitor_reschedules_itself(self, mock_get, mock_apply_async):
++    @mock.patch("geonode.harvesting.tasks.enqueue_named_task")
++    @mock.patch("geonode.harvesting.tasks.models.AsynchronousHarvestingSession.objects.get")
++    def test_monitor_reschedules_itself(self, mock_get, mock_enqueue):
+         current_time = now()
+         mock_session = mock.MagicMock()
+         mock_session.status = "ON_GOING"
+@@ -687,11 +615,14 @@
+         mock_get.return_value = mock_session
+ 
+         tasks.harvesting_session_monitor(1, 3600, delay=5)
+-        mock_apply_async.assert_called_once()
+-
+-    @mock.patch("geonode.harvesting.tasks._finish_harvesting.apply_async")
+-    @mock.patch("geonode.harvesting.tasks.models.AsynchronousHarvestingSession.objects.get")
+-    def test_monitor_triggers_finalizer_if_stuck(self, mock_get, mock_apply_async):
++        mock_enqueue.assert_called_once_with(
++            "geonode.harvesting.tasks.harvesting_session_monitor", (1, 3600, 5),
++            {"execution_id": None}, countdown=5, expires=None
++        )
++
++    @mock.patch("geonode.harvesting.tasks.enqueue_named_task")
++    @mock.patch("geonode.harvesting.tasks.models.AsynchronousHarvestingSession.objects.get")
++    def test_monitor_triggers_finalizer_if_stuck(self, mock_get, mock_enqueue):
+         mock_session = mock.MagicMock()
+         mock_session.status = "ON_GOING"
+         mock_session.STATUS_ON_GOING = "ON_GOING"
+@@ -702,9 +633,10 @@
+         # Call your monitor
+         tasks.harvesting_session_monitor(harvesting_session_id=1, workflow_time=60, delay=0)
+ 
+-        # Check that apply_async was called with correct args
+-        mock_apply_async.assert_called_once()
+-        args, kwargs = mock_apply_async.call_args
++        mock_enqueue.assert_called_once_with(
++            "geonode.harvesting.tasks._finish_harvesting", (1, None),
++            {"force_failure": True}
++        )
+ 
+     @mock.patch("geonode.harvesting.tasks.models.AsynchronousHarvestingSession.objects.get")
+     def test_monitor_session_does_not_exist(self, mock_get):
+--- /dev/null
++++ b/geonode/management/commands/run_taskferry_harvesting_scheduler.py
+@@ -0,0 +1,33 @@
++"""Schedule harvesting checks through Django Tasks + Taskferry."""
++
++import logging
++import time
++
++from django.conf import settings
++from django.core.management.base import BaseCommand, CommandError
++
++from geonode.harvesting import config
++from geonode.taskferry_workflows import enqueue_named_task
++
++logger = logging.getLogger(__name__)
++
++
++class Command(BaseCommand):
++    help = "Periodically enqueue GeoNode harvesting checks through Taskferry."
++
++    def handle(self, *args, **options):
++        if not getattr(settings, "GEONODE_TASKFERRY_ENABLED", False):
++            raise CommandError("This scheduler requires GEONODE_TASKFERRY_ENABLED=true")
++
++        interval = max(1.0, float(config.get_setting("HARVESTER_SCHEDULER_FREQUENCY_MINUTES")) * 60.0)
++        self.stdout.write(self.style.SUCCESS(f"Taskferry harvesting scheduler started (every {interval:g}s)"))
++        while True:
++            started = time.monotonic()
++            try:
++                enqueue_named_task(
++                    "geonode.harvesting.tasks.harvesting_scheduler",
++                    expires=max(30, int(interval)),
++                )
++            except Exception:
++                logger.exception("Could not enqueue the harvesting scheduler task")
++            time.sleep(max(0.0, interval - (time.monotonic() - started)))
+--- /dev/null
++++ b/geonode/resource/migrations/0012_taskferryworkflow.py
+@@ -0,0 +1,30 @@
++# Generated for the GeoNoXT Taskferry overlay.
++import django.db.models.deletion
++import uuid
++from django.db import migrations, models
++
++
++class Migration(migrations.Migration):
++
++    dependencies = [("resource", "0011_executionrequest_tasks")]
++
++    operations = [
++        migrations.CreateModel(
++            name="TaskferryWorkflow",
++            fields=[
++                ("workflow_id", models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False, serialize=False)),
++                ("execution_id", models.CharField(max_length=64, blank=True, default="", db_index=True)),
++                ("status", models.CharField(max_length=16, choices=[("pending", "pending"), ("running", "running"), ("succeeded", "succeeded"), ("failed", "failed")], default="pending", db_index=True)),
++                ("children", models.JSONField(default=list)),
++                ("callback", models.JSONField(default=dict)),
++                ("error_callback", models.JSONField(default=dict, blank=True)),
++                ("created", models.DateTimeField(auto_now_add=True)),
++                ("updated", models.DateTimeField(auto_now=True)),
++                ("finished", models.DateTimeField(null=True, blank=True)),
++            ],
++        ),
++        migrations.AddIndex(
++            model_name="taskferryworkflow",
++            index=models.Index(fields=["status", "updated"], name="taskferry_wf_status_updated"),
++        ),
++    ]
+--- /dev/null
++++ b/geonode/resource/migrations/0013_taskferryworkflow_failure.py
+@@ -0,0 +1,15 @@
++# Generated for the GeoNoXT Taskferry overlay.
++from django.db import migrations, models
++
++
++class Migration(migrations.Migration):
++
++    dependencies = [("resource", "0012_taskferryworkflow")]
++
++    operations = [
++        migrations.AddField(
++            model_name="taskferryworkflow",
++            name="failure",
++            field=models.TextField(blank=True, default=""),
++        ),
++    ]
+--- a/geonode/resource/models.py
++++ b/geonode/resource/models.py
+@@ -61,3 +61,30 @@
+         max_length=50, choices=ACTION_CHOICES, default=ExecutionRequestAction.UNKNOWN.value, null=True
+     )
+     tasks = models.JSONField(blank=True, default=dict, help_text="Tracks the status of each task during the upload")
++
++
++class TaskferryWorkflow(models.Model):
++    """Durable coordination record for fan-out/fan-in task workflows."""
++
++    PENDING = "pending"
++    RUNNING = "running"
++    SUCCEEDED = "succeeded"
++    FAILED = "failed"
++    STATUS_CHOICES = [(value, value) for value in (PENDING, RUNNING, SUCCEEDED, FAILED)]
++
++    workflow_id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
++    execution_id = models.CharField(max_length=64, blank=True, default="", db_index=True)
++    status = models.CharField(max_length=16, choices=STATUS_CHOICES, default=PENDING, db_index=True)
++    children = models.JSONField(default=list)
++    callback = models.JSONField(default=dict)
++    error_callback = models.JSONField(default=dict, blank=True)
++    failure = models.TextField(blank=True, default="")
++    created = models.DateTimeField(auto_now_add=True)
++    updated = models.DateTimeField(auto_now=True)
++    finished = models.DateTimeField(null=True, blank=True)
++
++    class Meta:
++        indexes = [models.Index(fields=["status", "updated"], name="taskferry_wf_status_updated")]
++
++    def __str__(self):
++        return f"Taskferry workflow {self.workflow_id} ({self.status})"
+--- /dev/null
++++ b/geonode/resource/test_taskferry_workflows.py
+@@ -0,0 +1,83 @@
++from unittest.mock import patch
++
++from django.test import TestCase
++
++from geonode.resource.models import TaskferryWorkflow
++from geonode.taskferry_workflows import (
++    complete_child,
++    enqueue_chord,
++    retry_pending_callbacks,
++    start_child,
++    task_spec,
++)
++
++
++class TaskferryWorkflowTests(TestCase):
++    def _create_workflow(self, *, callback=None, error_callback=None, child_count=2):
++        children = [task_spec(f"geonode.example.child_{index}", (index,)) for index in range(child_count)]
++        with patch("geonode.taskferry_workflows.enqueue_task_spec") as enqueue:
++            workflow_id = enqueue_chord(
++                children,
++                callback or {**task_spec("geonode.example.success"), "prepend_results": True},
++                error_callback=error_callback or {**task_spec("geonode.example.failure"), "error_argument": True},
++            )
++            self.assertEqual(enqueue.call_count, child_count)
++        workflow = TaskferryWorkflow.objects.get(pk=workflow_id)
++        return workflow_id, [row["child_id"] for row in workflow.children]
++
++    def test_callback_runs_only_after_every_child_finishes(self):
++        workflow_id, child_ids = self._create_workflow()
++        self.assertTrue(start_child(workflow_id, child_ids[0]))
++        self.assertTrue(start_child(workflow_id, child_ids[1]))
++
++        with patch("geonode.taskferry_workflows.enqueue_task_spec") as enqueue:
++            complete_child(workflow_id, child_ids[0], result={"id": 1})
++            enqueue.assert_not_called()
++            complete_child(workflow_id, child_ids[1], result={"id": 2})
++            enqueue.assert_called_once()
++            self.assertEqual(enqueue.call_args.args[0]["name"], "geonode.example.success")
++            self.assertEqual(enqueue.call_args.args[0]["args"][0], [{"id": 1}, {"id": 2}])
++
++        workflow = TaskferryWorkflow.objects.get(pk=workflow_id)
++        self.assertEqual(workflow.status, TaskferryWorkflow.SUCCEEDED)
++        self.assertTrue(workflow.callback["dispatched"])
++
++    def test_failed_child_skips_unstarted_siblings_and_runs_error_callback(self):
++        workflow_id, child_ids = self._create_workflow()
++        self.assertTrue(start_child(workflow_id, child_ids[0]))
++
++        with patch("geonode.taskferry_workflows.enqueue_task_spec") as enqueue:
++            complete_child(workflow_id, child_ids[0], error=RuntimeError("child failed"))
++            enqueue.assert_called_once()
++            self.assertEqual(enqueue.call_args.args[0]["name"], "geonode.example.failure")
++            self.assertFalse(start_child(workflow_id, child_ids[1]))
++
++        workflow = TaskferryWorkflow.objects.get(pk=workflow_id)
++        self.assertEqual(workflow.status, TaskferryWorkflow.FAILED)
++        self.assertEqual(workflow.children[1]["status"], "skipped")
++        self.assertEqual(workflow.failure, "child failed")
++
++    def test_failure_callback_dispatch_is_retried_from_durable_row(self):
++        workflow_id, child_ids = self._create_workflow(child_count=1)
++        start_child(workflow_id, child_ids[0])
++        with patch(
++            "geonode.taskferry_workflows.enqueue_task_spec",
++            side_effect=[RuntimeError("provider unavailable"), None],
++        ) as enqueue:
++            complete_child(workflow_id, child_ids[0], error=RuntimeError("child failed"))
++            workflow = TaskferryWorkflow.objects.get(pk=workflow_id)
++            self.assertFalse(workflow.error_callback["dispatched"])
++            self.assertEqual(workflow.error_callback["dispatch_attempts"], 1)
++
++            self.assertEqual(retry_pending_callbacks(), 1)
++            self.assertEqual(enqueue.call_count, 2)
++
++        workflow.refresh_from_db()
++        self.assertTrue(workflow.error_callback["dispatched"])
++
++    def test_duplicate_or_aborted_delivery_cannot_start_child_twice(self):
++        workflow_id, child_ids = self._create_workflow(child_count=1)
++        self.assertTrue(start_child(workflow_id, child_ids[0]))
++        self.assertFalse(start_child(workflow_id, child_ids[0]))
++        complete_child(workflow_id, child_ids[0], result="ok")
++        self.assertFalse(start_child(workflow_id, child_ids[0]))
+--- a/geonode/services/serviceprocessors/base.py
++++ b/geonode/services/serviceprocessors/base.py
+@@ -217,14 +217,12 @@
+                     _h_session = AsynchronousHarvestingSession.objects.create(
+                         harvester=_h, session_type=AsynchronousHarvestingSession.TYPE_HARVESTING
+                     )
+-                    harvest_resources.apply_async(
+-                        args=(
+-                            [
+-                                resource_id,
+-                            ],
+-                            _h_session.pk,
+-                        ),
+-                        expiration=30,
++                    from geonode.taskferry_workflows import enqueue_named_task
++
++                    enqueue_named_task(
++                        "geonode.harvesting.tasks.harvest_resources",
++                        ([resource_id], _h_session.pk),
++                        expires=30,
+                     )
+             except Exception as e:
+                 logger.exception(e)
+--- a/geonode/settings.py
++++ b/geonode/settings.py
+@@ -2422,6 +2422,9 @@
+         for backend in TASKFERRY["backends"].values()
+         if isinstance(backend, dict) and backend.get("factory")
+     }
++    GEONODE_TASKFERRY_CLOUD_QUEUE = os.environ.get(
++        "GEONODE_TASKFERRY_CLOUD_QUEUE", "management_commands_http"
++    )
+     TASKS = {"default": {"BACKEND": "taskferry_django.TaskferryBackend"}}
+     INSTALLED_APPS = [*INSTALLED_APPS, "taskferry_django.apps.TaskferryConfig"]
+ else:
+--- a/geonode/taskferry_support.py
++++ b/geonode/taskferry_support.py
+@@ -24,7 +24,7 @@
+     """Declare a Django Task with the former Celery queue/retry intent."""
+     enabled = getattr(settings, "GEONODE_TASKFERRY_ENABLED", False)
+     options: dict[str, Any] = {
+-        "queue_name": queue_name if enabled else "default",
++        "queue_name": taskferry_queue_name(queue_name) if enabled else "default",
+         "takes_context": True,
+     }
+     if enabled and max_attempts > 1:
+@@ -37,12 +37,31 @@
+         )
+ 
+     def decorate(function: Callable[..., Any]):
+-        def run(context, *args, **kwargs):
++        def run(context=None, *args, **kwargs):
+             expires_at = kwargs.pop("_taskferry_expires_at", None)
++            workflow_id = kwargs.pop("_taskferry_workflow_id", None)
++            child_id = kwargs.pop("_taskferry_child_id", None)
+             if expires_at and timezone.now() >= datetime.fromisoformat(expires_at):
+                 return None
+             try:
+-                return function(context, *args, **kwargs)
++                if workflow_id and child_id:
++                    from geonode.taskferry_workflows import start_child
++
++                    if not start_child(workflow_id, child_id):
++                        return None
++                result = function(context, *args, **kwargs)
++            except Exception as exc:
++                if workflow_id and child_id:
++                    from geonode.taskferry_workflows import complete_child
++
++                    complete_child(workflow_id, child_id, error=exc)
++                raise
++            else:
++                if workflow_id and child_id:
++                    from geonode.taskferry_workflows import complete_child
++
++                    complete_child(workflow_id, child_id, result=result)
++                return result
+             finally:
+                 close_unusable_connections()
+ 
+@@ -53,6 +72,14 @@
+         return django_task(**options)(run)
+ 
+     return decorate
++
++
++def taskferry_queue_name(queue_name: str) -> str:
++    """Keep VM's Celery queues; use the single configured Cloud Tasks queue."""
++    factories = getattr(settings, "TASKFERRY_FACTORIES", set())
++    if "cloudtasks" in factories:
++        return getattr(settings, "GEONODE_TASKFERRY_CLOUD_QUEUE", "management_commands_http")
++    return queue_name
+ 
+ 
+ def close_unusable_connections() -> None:
+--- a/geonode/taskferry_webhook.py
++++ b/geonode/taskferry_webhook.py
+@@ -11,6 +11,8 @@
+ from taskferry import FunctionRegistry
+ from taskferry.errors import FunctionResolutionError, SerializationError
+ from taskferry_cloudtasks import handle_request
++
++from geonode.taskferry_workflows import enqueue_named_task
+ 
+ logger = logging.getLogger(__name__)
+ REGISTRY = FunctionRegistry(allowed_modules=["taskferry_django.execute"])
+@@ -56,3 +58,39 @@
+         return JsonResponse({"error": str(exc)}, status=404)
+ 
+     return HttpResponse(status=204)
++
++
++def _authenticate_scheduler(request) -> bool:
++    """Validate a Google OIDC identity dedicated to Cloud Scheduler."""
++    expected_audience = os.environ.get("GEONODE_TASKFERRY_SCHEDULER_AUDIENCE", "").strip()
++    expected_email = os.environ.get("GEONODE_TASKFERRY_SCHEDULER_SERVICE_ACCOUNT", "").strip()
++    expected_job = os.environ.get("GEONODE_TASKFERRY_SCHEDULER_JOB_NAME", "geonode-harvesting").strip()
++    if request.headers.get("X-CloudScheduler-JobName") != expected_job:
++        return False
++    authorization = request.headers.get("Authorization", "")
++    scheme, _, token = authorization.partition(" ")
++    if scheme.lower() != "bearer" or not token or not expected_audience or not expected_email:
++        return False
++    try:
++        from google.auth.transport.requests import Request
++        from google.oauth2 import id_token
++
++        claims = id_token.verify_oauth2_token(token, Request(), audience=expected_audience)
++    except Exception:
++        logger.warning("Rejected an invalid Cloud Scheduler OIDC token", exc_info=True)
++        return False
++    return claims.get("email") == expected_email and claims.get("email_verified") is True
++
++
++@csrf_exempt
++@require_POST
++def schedule_harvesting(request):
++    """Accept the configured Cloud Scheduler job and enqueue one harvesting check."""
++    if not _authenticate_scheduler(request):
++        return JsonResponse({"error": "unauthorized"}, status=403)
++    try:
++        enqueue_named_task("geonode.harvesting.tasks.harvesting_scheduler", expires=None)
++    except Exception as exc:
++        logger.exception("Could not enqueue harvesting scheduler work")
++        return JsonResponse({"error": str(exc)}, status=503)
++    return JsonResponse({"status": "queued"}, status=202)
+--- /dev/null
++++ b/geonode/taskferry_workflows.py
+@@ -0,0 +1,225 @@
++"""Durable fan-out/fan-in coordination for Django Tasks + Taskferry."""
++
++from __future__ import annotations
++
++import json
++import logging
++import uuid
++from typing import Any
++
++from django.db import transaction
++from django.db.models import Q
++from django.utils import timezone
++from django.utils.module_loading import import_string
++
++from geonode.resource.models import TaskferryWorkflow
++from geonode.taskferry_support import enqueue_taskferry
++
++logger = logging.getLogger(__name__)
++_TERMINAL_CHILD_STATES = {"succeeded", "failed", "skipped"}
++
++
++def task_spec(name: str, args=(), kwargs=None, *, expires: int | None = None):
++    """Describe a task by its registered name, positional arguments and kwargs."""
++    return {"name": name, "args": list(args or ()), "kwargs": dict(kwargs or {}), "expires": expires}
++
++
++def resolve_task(name: str):
++    """Resolve a GeoNode upload alias or a normal module-level Django Task."""
++    if name.startswith("geonode.upload.") or name == "dynamic_model_error_callback":
++        from geonode.upload.taskferry import resolve_upload_task
++
++        return resolve_upload_task(name)
++    return import_string(name)
++
++
++def enqueue_named_task(name: str, args=(), kwargs=None, *, expires: int | None = 30, countdown=None):
++    """Enqueue a module-level Django Task by its dotted import path."""
++    task = resolve_task(name)
++    return enqueue_taskferry(task, *(args or ()), expires=expires, countdown=countdown, **(kwargs or {}))
++
++
++def enqueue_task_spec(spec: dict, **extra_kwargs):
++    task = resolve_task(spec["name"])
++    kwargs = {**spec.get("kwargs", {}), **extra_kwargs}
++    return enqueue_taskferry(task, *(spec.get("args") or ()), expires=spec.get("expires"), **kwargs)
++
++
++def _children_are_terminal(children):
++    return all(child["status"] in _TERMINAL_CHILD_STATES for child in children)
++
++
++def _finish_if_ready(workflow):
++    if not _children_are_terminal(workflow.children):
++        return None
++    failed = bool(workflow.failure) or any(child["status"] == "failed" for child in workflow.children)
++    workflow.status = TaskferryWorkflow.FAILED if failed else TaskferryWorkflow.SUCCEEDED
++    workflow.finished = timezone.now()
++    return not failed
++
++
++def enqueue_chord(
++    children: list[dict],
++    callback: dict,
++    *,
++    error_callback: dict | None = None,
++    execution_id: str = "",
++):
++    """Persist a fan-out barrier before publishing its children."""
++    workflow_id = uuid.uuid4()
++    child_rows = [
++        {"child_id": str(uuid.uuid4()), "spec": spec, "status": "pending", "result": None, "error": None}
++        for spec in children
++    ]
++    workflow = TaskferryWorkflow.objects.create(
++        workflow_id=workflow_id,
++        execution_id=str(execution_id or ""),
++        status=TaskferryWorkflow.PENDING if child_rows else TaskferryWorkflow.SUCCEEDED,
++        children=child_rows,
++        callback={**callback, "dispatched": False},
++        error_callback={**(error_callback or {}), "dispatched": False},
++        finished=timezone.now() if not child_rows else None,
++    )
++    if not child_rows:
++        _dispatch_callback(workflow.workflow_id, success=True, results=[])
++        return workflow.workflow_id
++
++    TaskferryWorkflow.objects.filter(pk=workflow.workflow_id).update(status=TaskferryWorkflow.RUNNING)
++    try:
++        for child in child_rows:
++            enqueue_task_spec(
++                child["spec"],
++                _taskferry_workflow_id=str(workflow.workflow_id),
++                _taskferry_child_id=child["child_id"],
++            )
++    except Exception as exc:
++        logger.exception("Could not enqueue every child in Taskferry workflow %s", workflow.workflow_id)
++        dispatch = None
++        with transaction.atomic():
++            current = TaskferryWorkflow.objects.select_for_update().get(pk=workflow.workflow_id)
++            current.failure = str(exc)
++            for child in current.children:
++                if child["status"] == "pending":
++                    child.update(status="skipped", error="Not started because child submission failed")
++            dispatch = _finish_if_ready(current)
++            current.updated = timezone.now()
++            current.save(update_fields=["children", "failure", "status", "updated", "finished"])
++        if dispatch is not None:
++            _dispatch_callback(workflow.workflow_id, success=dispatch, error=str(exc))
++        raise
++    return workflow.workflow_id
++
++
++def _json_safe(value: Any):
++    try:
++        return json.loads(json.dumps(value, default=str))
++    except (TypeError, ValueError):
++        return str(value)
++
++
++def start_child(workflow_id: str, child_id: str) -> bool:
++    """Claim one pending child; aborted or duplicate deliveries become no-ops."""
++    with transaction.atomic():
++        workflow = TaskferryWorkflow.objects.select_for_update().get(workflow_id=workflow_id)
++        if workflow.status != TaskferryWorkflow.RUNNING:
++            return False
++        child = next((row for row in workflow.children if row["child_id"] == child_id), None)
++        if child is None or child["status"] != "pending":
++            return False
++        child.update(status="running", started_at=timezone.now().isoformat())
++        workflow.updated = timezone.now()
++        workflow.save(update_fields=["children", "updated"])
++        return True
++
++
++def complete_child(workflow_id: str, child_id: str, *, result=None, error: Exception | str | None = None):
++    """Record a terminal delivery and release the callback when all running work ends."""
++    dispatch = None
++    with transaction.atomic():
++        workflow = TaskferryWorkflow.objects.select_for_update().get(workflow_id=workflow_id)
++        if workflow.status != TaskferryWorkflow.RUNNING:
++            return
++        rows = workflow.children
++        child = next((row for row in rows if row["child_id"] == child_id), None)
++        if child is None or child["status"] not in ("pending", "running"):
++            return
++        if error is None:
++            child.update(status="succeeded", result=_json_safe(result))
++        else:
++            message = str(error)
++            child.update(status="failed", error=message)
++            if not workflow.failure:
++                workflow.failure = message
++            # Tasks that have not started must not race a rollback callback.
++            for sibling in rows:
++                if sibling["status"] == "pending":
++                    sibling.update(status="skipped", error="Not started because another child failed")
++        workflow.children = rows
++        dispatch = _finish_if_ready(workflow)
++        workflow.updated = timezone.now()
++        workflow.save(update_fields=["children", "failure", "status", "updated", "finished"])
++    if dispatch is not None:
++        _dispatch_callback(workflow_id, success=dispatch, results=[row["result"] for row in rows] if dispatch else None, error=workflow.failure or error)
++
++
++def _dispatch_callback(workflow_id, *, success: bool, results=None, error=None):
++    """Publish one durable callback attempt; failures remain discoverable for the scheduler."""
++    workflow = TaskferryWorkflow.objects.get(workflow_id=workflow_id)
++    field = "callback" if success else "error_callback"
++    callback = dict(getattr(workflow, field) or {})
++    if not callback.get("name") or callback.get("dispatched"):
++        return False
++    args = list(callback.get("args") or ())
++    if success and callback.get("prepend_results", False):
++        args.insert(0, _json_safe(results or []))
++    if not success and callback.get("error_argument", False):
++        args.insert(0, {"error": str(error or workflow.failure), "workflow_id": str(workflow_id)})
++    spec = {**callback, "args": args}
++    try:
++        enqueue_task_spec(spec)
++    except Exception as exc:
++        logger.exception("Could not enqueue Taskferry workflow callback for %s", workflow_id)
++        callback["dispatch_attempts"] = int(callback.get("dispatch_attempts", 0)) + 1
++        callback["last_dispatch_error"] = str(exc)[:1000]
++        setattr(workflow, field, callback)
++        workflow.updated = timezone.now()
++        workflow.save(update_fields=[field, "updated"])
++        return False
++    callback["dispatched"] = True
++    callback["dispatch_attempts"] = int(callback.get("dispatch_attempts", 0)) + 1
++    callback.pop("last_dispatch_error", None)
++    setattr(workflow, field, callback)
++    workflow.updated = timezone.now()
++    workflow.save(update_fields=[field, "updated"])
++    return True
++
++
++def retry_pending_callbacks(limit: int = 100) -> int:
++    """Retry unsent callbacks from durable terminal workflows (at-least-once)."""
++    pending = (
++        TaskferryWorkflow.objects.filter(
++            Q(
++                status=TaskferryWorkflow.SUCCEEDED,
++                callback__name__isnull=False,
++                callback__dispatched=False,
++            )
++            | Q(
++                status=TaskferryWorkflow.FAILED,
++                error_callback__name__isnull=False,
++                error_callback__dispatched=False,
++            )
++        )
++        .order_by("created")[:limit]
++    )
++    attempted = 0
++    for workflow in pending:
++        callback = workflow.callback if workflow.status == TaskferryWorkflow.SUCCEEDED else workflow.error_callback
++        if callback and callback.get("name") and not callback.get("dispatched"):
++            attempted += 1
++            _dispatch_callback(
++                workflow.workflow_id,
++                success=workflow.status == TaskferryWorkflow.SUCCEEDED,
++                results=[child.get("result") for child in workflow.children],
++                error=workflow.failure,
++            )
++    return attempted
+--- a/geonode/upload/api/tests.py
++++ b/geonode/upload/api/tests.py
+@@ -209,7 +209,7 @@
+         self.assertEqual(400, response.status_code)
+         self.assertIn(b"Invalid or unsafe SLD file", response.content)
+ 
+-    @patch("geonode.upload.api.views.import_orchestrator")
++    @patch("geonode.upload.api.views.enqueue_upload_task")
+     def test_importer_upload_accepts_safe_xml_and_sld(self, mock_orchestrator):
+         self.client.force_login(get_user_model().objects.get(username="admin"))
+         payload = {
+@@ -231,7 +231,7 @@
+ 
+         self.assertEqual(201, response.status_code)
+ 
+-    @patch("geonode.upload.api.views.import_orchestrator")
++    @patch("geonode.upload.api.views.enqueue_upload_task")
+     def test_importer_upload_accepts_iso_xml_without_xml_declaration(self, _orc):
+         self.client.force_login(get_user_model().objects.get(username="admin"))
+         iso_xml_content = (
+@@ -326,7 +326,7 @@
+     @override_settings(REGISTERED_USERS_CAN_ADD_REMOTE_RESOURCES=False)
+     @patch("geonode.upload.handlers.remote.cog.RemoteCOGResourceHandler.is_valid_url")
+     @patch("geonode.upload.handlers.remote.cog.RemoteCOGResourceHandler.can_handle")
+-    @patch("geonode.upload.api.views.import_orchestrator.s")
++    @patch("geonode.upload.api.views.enqueue_upload_task.s")
+     def test_remote_dataset_add_allowed_for_admin(
+         self,
+         mock_sig,
+@@ -362,9 +362,8 @@
+         response = self.client.post(self.url, data=payload)
+         self.assertEqual(403, response.status_code)
+ 
+-    @patch("geonode.upload.api.views.import_orchestrator")
++    @patch("geonode.upload.api.views.enqueue_upload_task")
+     def test_gpkg_task_is_called(self, patch_upload):
+-        patch_upload.apply_async.side_effect = MagicMock()
+ 
+         self.client.force_login(get_user_model().objects.get(username="admin"))
+         payload = {
+@@ -379,10 +378,10 @@
+         response = self.client.post(self.url, data=payload)
+ 
+         self.assertEqual(201, response.status_code)
+-
+-    @patch("geonode.upload.api.views.import_orchestrator")
++        patch_upload.assert_called_once()
++
++    @patch("geonode.upload.api.views.enqueue_upload_task")
+     def test_geojson_task_is_called(self, patch_upload):
+-        patch_upload.apply_async.side_effect = MagicMock()
+ 
+         self.client.force_login(get_user_model().objects.get(username="admin"))
+         payload = {
+@@ -397,12 +396,12 @@
+         response = self.client.post(self.url, data=payload)
+ 
+         self.assertEqual(201, response.status_code)
++        patch_upload.assert_called_once()
+ 
+         self.assertTrue(201, response.status_code)
+ 
+-    @patch("geonode.upload.api.views.import_orchestrator")
++    @patch("geonode.upload.api.views.enqueue_upload_task")
+     def test_geojson_mixed_geometry_succed(self, patch_upload):
+-        patch_upload.apply_async.side_effect = MagicMock()
+ 
+         self.client.force_login(get_user_model().objects.get(username="admin"))
+         payload = {
+@@ -422,10 +421,10 @@
+         response = self.client.post(self.url, data=payload)
+ 
+         self.assertEqual(201, response.status_code)
+-
+-    @patch("geonode.upload.api.views.import_orchestrator")
++        patch_upload.assert_called_once()
++
++    @patch("geonode.upload.api.views.enqueue_upload_task")
+     def test_zip_file_is_unzip_and_the_handler_is_found(self, patch_upload):
+-        patch_upload.apply_async.side_effect = MagicMock()
+ 
+         self.client.force_login(get_user_model().objects.get(username="admin"))
+         payload = {
+@@ -438,6 +437,7 @@
+         response = self.client.post(self.url, data=payload)
+ 
+         self.assertEqual(201, response.status_code)
++        patch_upload.assert_called_once()
+ 
+     def test_total_upload_size_counts_zip_file_of_different_size(self):
+         validator = UploadLimitValidator(user=None)
+@@ -512,7 +512,7 @@
+         response = self.client.patch(self.copy_url)
+         self.assertEqual(405, response.status_code)
+ 
+-    @patch("geonode.upload.api.views.import_orchestrator")
++    @patch("geonode.upload.api.views.enqueue_upload_task")
+     @patch("geonode.upload.api.views.ResourceBaseViewSet.resource_service_copy")
+     def test_redirect_to_old_upload_if_file_handler_is_not_set(self, copy_view, _orc):
+         copy_view.return_value = HttpResponse()
+@@ -524,7 +524,7 @@
+         _orc.assert_not_called()
+         copy_view.assert_called_once()
+ 
+-    @patch("geonode.upload.api.views.import_orchestrator")
++    @patch("geonode.upload.api.views.enqueue_upload_task")
+     def test_copy_ther_resource_if_file_handler_is_set(self, _orc):
+         user = get_user_model().objects.get(username="admin")
+         user.is_superuser = True
+--- a/geonode/upload/api/views.py
++++ b/geonode/upload/api/views.py
+@@ -43,7 +43,7 @@
+ from geonode.upload.utils import UploadLimitValidator
+ from geonode.upload.api.exceptions import CopyResourceException, HandlerException, ImportException
+ from geonode.upload.api.serializer import ResourceCopySerializer, ImporterSerializer
+-from geonode.upload.celery_tasks import import_orchestrator
++from geonode.upload.taskferry import enqueue_upload_task
+ from geonode.upload.orchestrator import orchestrator
+ from rest_framework.parsers import FileUploadParser, MultiPartParser, JSONParser
+ from rest_framework.permissions import IsAuthenticatedOrReadOnly
+@@ -203,10 +203,11 @@
+                 )
+ 
+                 # the first step of the action is not always the start_import, a clone starts with the copy
+-                sig = import_orchestrator.s(
+-                    _data, str(execution_id), handler=str(handler), action=action, step=first_step
+-                )
+-                sig.apply_async()
++                enqueue_upload_task(
++                    "geonode.upload.import_orchestrator",
++                    (_data, str(execution_id)),
++                    {"handler": str(handler), "action": action, "step": first_step},
++                )
+                 return Response(data={"execution_id": execution_id}, status=201)
+         except Exception as e:
+             # in case of any exception, is better to delete the
+@@ -311,16 +312,17 @@
+                     },
+                 )
+ 
+-                sig = import_orchestrator.s(
+-                    {},
+-                    str(execution_id),
+-                    step=step,
+-                    handler=str(handler_module_path),
+-                    action=action,
+-                    layer_name=resource.title,
+-                    alternate=resource.alternate,
+-                )
+-                sig.apply_async()
++                enqueue_upload_task(
++                    "geonode.upload.import_orchestrator",
++                    ({}, str(execution_id)),
++                    {
++                        "step": step,
++                        "handler": str(handler_module_path),
++                        "action": action,
++                        "layer_name": resource.title,
++                        "alternate": resource.alternate,
++                    },
++                )
+ 
+                 # to reduce the work on the FE, the old payload is mantained
+                 return Response(
+--- a/geonode/upload/celery_tasks.py
++++ b/geonode/upload/celery_tasks.py
+@@ -20,7 +20,6 @@
+ import os
+ from typing import Optional
+ 
+-from celery import Task
+ from django.db import connections
+ from django.utils import timezone
+ from django.utils.module_loading import import_string
+@@ -38,7 +37,6 @@
+     StartImportException,
+     UpsertException,
+ )
+-from geonode.upload.celery_app import importer_app
+ from geonode.upload.datastore import DataStoreManager
+ from geonode.upload.handlers.utils import (
+     create_alternate,
+@@ -49,6 +47,7 @@
+ )
+ from geonode.upload.orchestrator import orchestrator
+ from geonode.upload.publisher import DataPublisher
++from geonode.upload.taskferry import taskferry_upload_task, enqueue_upload_task
+ from geonode.upload.settings import (
+     IMPORTER_GLOBAL_RATE_LIMIT,
+     IMPORTER_PUBLISHING_RATE_LIMIT,
+@@ -67,7 +66,7 @@
+ logger = logging.getLogger("importer")
+ 
+ 
+-class ErrorBaseTaskClass(Task):
++class ErrorBaseTaskClass:
+     """
+     Basic Error task class. This class is used for tasks
+     that are not tracked through the ExecutionRequest object,
+@@ -84,7 +83,7 @@
+         evaluate_error(self, exc, task_id, args, kwargs, einfo)
+ 
+ 
+-class UpdateTaskClass(Task):
++class UpdateTaskClass:
+     max_retries = 3
+     track_started = True
+     # We need a flag to check if the current task is the import_resource
+@@ -194,7 +193,7 @@
+         )
+ 
+ 
+-class UpdateDynamicTaskClass(Task):
++class UpdateDynamicTaskClass:
+     max_retries = 3
+     track_started = True
+ 
+@@ -227,15 +226,7 @@
+         evaluate_error(self, exc, task_id, args, kwargs, einfo)
+ 
+ 
+-@importer_app.task(
+-    bind=True,
+-    base=ErrorBaseTaskClass,
+-    name="geonode.upload.import_orchestrator",
+-    queue="geonode.upload.import_orchestrator",
+-    max_retries=1,
+-    rate_limit=IMPORTER_GLOBAL_RATE_LIMIT,
+-    task_track_started=True,
+-)
++@taskferry_upload_task(name="geonode.upload.import_orchestrator", queue_name="geonode.upload.import_orchestrator", base=ErrorBaseTaskClass)
+ def import_orchestrator(
+     self,
+     files: dict,
+@@ -277,16 +268,7 @@
+         raise StartImportException(detail=error_handler(e, execution_id))
+ 
+ 
+-@importer_app.task(
+-    bind=True,
+-    base=UpdateTaskClass,
+-    name="geonode.upload.import_resource",
+-    queue="geonode.upload.import_resource",
+-    max_retries=1,
+-    rate_limit=IMPORTER_GLOBAL_RATE_LIMIT,
+-    ignore_result=False,
+-    task_track_started=True,
+-)
++@taskferry_upload_task(name="geonode.upload.import_resource", queue_name="geonode.upload.import_resource", base=UpdateTaskClass)
+ def import_resource(self, execution_id, /, handler_module_path, action, **kwargs):
+     """
+     Task to import the resources.
+@@ -352,16 +334,7 @@
+         raise InvalidInputFileException(detail=error_handler(e, execution_id))
+ 
+ 
+-@importer_app.task(
+-    bind=True,
+-    base=UpdateTaskClass,
+-    name="geonode.upload.publish_resource",
+-    queue="geonode.upload.publish_resource",
+-    max_retries=3,
+-    rate_limit=IMPORTER_PUBLISHING_RATE_LIMIT,
+-    ignore_result=False,
+-    task_track_started=True,
+-)
++@taskferry_upload_task(name="geonode.upload.publish_resource", queue_name="geonode.upload.publish_resource", base=UpdateTaskClass)
+ def publish_resource(
+     self,
+     execution_id: str,
+@@ -438,7 +411,7 @@
+         # for some reason celery will always put the kwargs into a key kwargs
+         # so we need to remove it
+ 
+-        import_orchestrator.apply_async(task_params, kwargs)
++        enqueue_upload_task("geonode.upload.import_orchestrator", task_params, kwargs)
+ 
+         return self.name, execution_id
+ 
+@@ -458,16 +431,7 @@
+         raise PublishResourceException(detail=error_handler(e, execution_id))
+ 
+ 
+-@importer_app.task(
+-    bind=True,
+-    base=UpdateTaskClass,
+-    name="geonode.upload.create_geonode_resource",
+-    queue="geonode.upload.create_geonode_resource",
+-    max_retries=1,
+-    rate_limit=IMPORTER_RESOURCE_CREATION_RATE_LIMIT,
+-    ignore_result=False,
+-    task_track_started=True,
+-)
++@taskferry_upload_task(name="geonode.upload.create_geonode_resource", queue_name="geonode.upload.create_geonode_resource", base=UpdateTaskClass)
+ def create_geonode_resource(
+     self,
+     execution_id: str,
+@@ -538,16 +502,9 @@
+             handler.fixup_dynamic_model_fields(_exec, _files, resource=resource)
+ 
+         # at the end recall the import_orchestrator for the next step
+-        import_orchestrator.apply_async(
+-            (
+-                _files,
+-                execution_id,
+-                handler_module_path,
+-                step_name,
+-                layer_name,
+-                alternate,
+-                action,
+-            )
++        enqueue_upload_task(
++            "geonode.upload.import_orchestrator",
++            (_files, execution_id, handler_module_path, step_name, layer_name, alternate, action),
+         )
+         return self.name, execution_id
+ 
+@@ -567,16 +524,7 @@
+         raise ResourceCreationException(detail=error_handler(e))
+ 
+ 
+-@importer_app.task(
+-    bind=True,
+-    base=UpdateTaskClass,
+-    name="geonode.upload.copy_geonode_resource",
+-    queue="geonode.upload.copy_geonode_resource",
+-    max_retries=1,
+-    rate_limit=IMPORTER_RESOURCE_CREATION_RATE_LIMIT,
+-    ignore_result=False,
+-    task_track_started=True,
+-)
++@taskferry_upload_task(name="geonode.upload.copy_geonode_resource", queue_name="geonode.upload.copy_geonode_resource", base=UpdateTaskClass)
+ def copy_geonode_resource(self, exec_id, actual_step, layer_name, alternate, handler_module_path, action, **kwargs):
+     """
+     Copy the geonode resource and create a new one. an assert is performed to be sure that the new resource
+@@ -680,7 +628,7 @@
+         resource.clear_dirty_state()
+         new_resource.clear_dirty_state()
+ 
+-        import_orchestrator.apply_async(task_params, kwargs)
++        enqueue_upload_task("geonode.upload.import_orchestrator", task_params, kwargs)
+ 
+     except Exception as e:
+ 
+@@ -705,15 +653,7 @@
+     return exec_id, new_alternate
+ 
+ 
+-@importer_app.task(
+-    base=UpdateDynamicTaskClass,
+-    name="geonode.upload.create_dynamic_structure",
+-    queue="geonode.upload.create_dynamic_structure",
+-    max_retries=1,
+-    acks_late=False,
+-    ignore_result=False,
+-    task_track_started=True,
+-)
++@taskferry_upload_task(name="geonode.upload.create_dynamic_structure", queue_name="geonode.upload.create_dynamic_structure", base=UpdateDynamicTaskClass)
+ def create_dynamic_structure(
+     execution_id: str,
+     fields: dict,
+@@ -798,13 +738,7 @@
+     return "dynamic_model", layer_name, execution_id
+ 
+ 
+-@importer_app.task(
+-    bind=True,
+-    base=UpdateTaskClass,
+-    name="geonode.upload.copy_dynamic_model",
+-    queue="geonode.upload.copy_dynamic_model",
+-    task_track_started=True,
+-)
++@taskferry_upload_task(name="geonode.upload.copy_dynamic_model", queue_name="geonode.upload.copy_dynamic_model", base=UpdateTaskClass)
+ def copy_dynamic_model(self, exec_id, actual_step, layer_name, alternate, handler_module_path, action, **kwargs):
+     """
+     Once the base resource is copied, is time to copy also the dynamic model
+@@ -873,7 +807,7 @@
+             action,
+         )
+ 
+-        import_orchestrator.apply_async(task_params, additional_kwargs)
++        enqueue_upload_task("geonode.upload.import_orchestrator", task_params, additional_kwargs)
+ 
+     except Exception as e:
+         call_rollback_function(
+@@ -892,13 +826,7 @@
+     return exec_id, kwargs
+ 
+ 
+-@importer_app.task(
+-    bind=True,
+-    base=UpdateTaskClass,
+-    name="geonode.upload.copy_geonode_data_table",
+-    queue="geonode.upload.copy_geonode_data_table",
+-    task_track_started=True,
+-)
++@taskferry_upload_task(name="geonode.upload.copy_geonode_data_table", queue_name="geonode.upload.copy_geonode_data_table", base=UpdateTaskClass)
+ def copy_geonode_data_table(self, exec_id, actual_step, layer_name, alternate, handlers_module_path, action, **kwargs):
+     """
+     Once the base resource is copied, is time to copy also the dynamic model
+@@ -939,7 +867,7 @@
+ 
+         kwargs = kwargs.get("kwargs") if "kwargs" in kwargs else kwargs
+ 
+-        import_orchestrator.apply_async(task_params, kwargs)
++        enqueue_upload_task("geonode.upload.import_orchestrator", task_params, kwargs)
+ 
+     except Exception as e:
+         call_rollback_function(
+@@ -958,13 +886,7 @@
+     return exec_id, kwargs
+ 
+ 
+-@importer_app.task(
+-    bind=True,
+-    base=ErrorBaseTaskClass,
+-    queue="geonode.upload.rollback",
+-    name="geonode.upload.rollback",
+-    task_track_started=True,
+-)
++@taskferry_upload_task(name="geonode.upload.rollback", queue_name="geonode.upload.rollback", base=ErrorBaseTaskClass)
+ def rollback(self, *args, **kwargs):
+     """
+     Task used to rollback the partially imported resource
+@@ -1000,7 +922,7 @@
+     return exec_id, kwargs
+ 
+ 
+-@importer_app.task(name="dynamic_model_error_callback")
++@taskferry_upload_task(name="dynamic_model_error_callback", queue_name="default", base=None)
+ def dynamic_model_error_callback(*args, **kwargs):
+     # revert eventually the import in ogr2ogr or the creation of the model in case of failing
+     alternate = args[0].args[-1]
+@@ -1011,16 +933,7 @@
+     return "error"
+ 
+ 
+-@importer_app.task(
+-    bind=True,
+-    base=UpdateTaskClass,
+-    name="geonode.upload.upsert_data",
+-    queue="geonode.upload.upsert_data",
+-    max_retries=3,
+-    rate_limit=IMPORTER_PUBLISHING_RATE_LIMIT,
+-    ignore_result=False,
+-    task_track_started=True,
+-)
++@taskferry_upload_task(name="geonode.upload.upsert_data", queue_name="geonode.upload.upsert_data", base=UpdateTaskClass)
+ def upsert_data(self, execution_id, /, handler_module_path, action, **kwargs):
+     """
+     Task to publish a single resource in geoserver.
+@@ -1089,7 +1002,7 @@
+         # We create the layer key through which the layer is stored in the tasks schema
+         kwargs["layer_key"] = create_layer_key(layer_name, str(execution_id))
+ 
+-        import_orchestrator.apply_async(task_params, kwargs)
++        enqueue_upload_task("geonode.upload.import_orchestrator", task_params, kwargs)
+ 
+     except Exception as e:
+         call_rollback_function(
+@@ -1107,16 +1020,7 @@
+         raise InvalidInputFileException(detail=error_handler(e, execution_id))
+ 
+ 
+-@importer_app.task(
+-    bind=True,
+-    base=UpdateTaskClass,
+-    name="geonode.upload.refresh_geonode_resource",
+-    queue="geonode.upload.refresh_geonode_resource",
+-    max_retries=1,
+-    rate_limit=IMPORTER_RESOURCE_CREATION_RATE_LIMIT,
+-    ignore_result=False,
+-    task_track_started=True,
+-)
++@taskferry_upload_task(name="geonode.upload.refresh_geonode_resource", queue_name="geonode.upload.refresh_geonode_resource", base=UpdateTaskClass)
+ def refresh_geonode_resource(
+     self,
+     execution_id: str,
+@@ -1161,16 +1065,9 @@
+         _datastore.refresh_geonode_resource(execution_id=execution_id)
+ 
+         # at the end recall the import_orchestrator for the next step
+-        import_orchestrator.apply_async(
+-            (
+-                _files,
+-                execution_id,
+-                handler_module_path,
+-                step_name,
+-                layer_name,
+-                alternate,
+-                action,
+-            )
++        enqueue_upload_task(
++            "geonode.upload.import_orchestrator",
++            (_files, execution_id, handler_module_path, step_name, layer_name, alternate, action),
+         )
+         return self.name, execution_id
+ 
+--- a/geonode/upload/handlers/common/document.py
++++ b/geonode/upload/handlers/common/document.py
+@@ -39,8 +39,8 @@
+ from geonode.resource.registry import document_manager
+ from geonode.security.registry import permissions_registry
+ from geonode.upload.api.exceptions import CopyResourceException
+-from geonode.upload.celery_app import importer_app
+-from geonode.upload.celery_tasks import UpdateTaskClass, import_orchestrator
++from geonode.upload.celery_tasks import UpdateTaskClass
++from geonode.upload.taskferry import taskferry_upload_task, enqueue_upload_task
+ from geonode.upload.handlers.base import BaseHandler
+ from geonode.upload.handlers.document.exceptions import InvalidDocumentException
+ from geonode.upload.models import ResourceHandlerInfo
+@@ -213,16 +213,9 @@
+ 
+         document_name = self.fixup_name(_exec.input_params.get("title"))
+ 
+-        import_orchestrator.apply_async(
+-            (
+-                files,
+-                execution_id,
+-                str(self),
+-                "geonode.upload.import_resource",
+-                document_name,
+-                document_name,
+-                _exec.action,
+-            )
++        enqueue_upload_task(
++            "geonode.upload.import_orchestrator",
++            (files, execution_id, str(self), "geonode.upload.import_resource", document_name, document_name, _exec.action),
+         )
+         return document_name, document_name, execution_id
+ 
+@@ -427,16 +420,7 @@
+             Document.objects.filter(uuid=uuid).delete()
+ 
+ 
+-@importer_app.task(
+-    bind=True,
+-    base=UpdateTaskClass,
+-    name="geonode.upload.copy_document_resource",
+-    queue="geonode.upload.copy_document_resource",
+-    max_retries=1,
+-    rate_limit=IMPORTER_RESOURCE_COPY_RATE_LIMIT,
+-    ignore_result=False,
+-    task_track_started=True,
+-)
++@taskferry_upload_task(name="geonode.upload.copy_document_resource", queue_name="geonode.upload.copy_document_resource", base=UpdateTaskClass)
+ def copy_document_resource(self, execution_id, /, handler_module_path, action, **kwargs):
+     """
+     Clone the document assigned to the execution request.
+@@ -468,17 +452,7 @@
+             output_params={"output": {"uuid": str(new_document.uuid)}},
+         )
+ 
+-        import_orchestrator.apply_async(
+-            (
+-                {},
+-                execution_id,
+-                handler_module_path,
+-                "geonode.upload.copy_document_resource",
+-                None,
+-                None,
+-                action,
+-            )
+-        )
++        enqueue_upload_task("geonode.upload.import_orchestrator", ({}, execution_id, handler_module_path, "geonode.upload.copy_document_resource", None, None, action))
+         return self.name, execution_id
+ 
+     except Exception as e:
+--- a/geonode/upload/handlers/common/raster.py
++++ b/geonode/upload/handlers/common/raster.py
+@@ -32,7 +32,8 @@
+ from geonode.resource.registry import resource_manager_registry
+ from geonode.resource.models import ExecutionRequest
+ from geonode.upload.api.exceptions import ImportException
+-from geonode.upload.celery_tasks import UpdateTaskClass, import_orchestrator
++from geonode.upload.celery_tasks import UpdateTaskClass
++from geonode.upload.taskferry import taskferry_upload_task, enqueue_upload_task
+ from geonode.upload.handlers.base import BaseHandler
+ from geonode.upload.handlers.geotiff.exceptions import InvalidGeoTiffException
+ from geonode.upload.handlers.utils import create_alternate, should_be_imported
+@@ -42,7 +43,6 @@
+ from geonode.security.registry import permissions_registry
+ from geonode.upload.utils import find_key_recursively, ImporterRequestAction as ira
+ from osgeo import gdal
+-from geonode.upload.celery_app import importer_app
+ from geonode.storage.manager import storage_manager
+ from geonode.assets.handlers import asset_handler_registry
+ from geonode.assets.models import Asset
+@@ -326,16 +326,9 @@
+                     else:
+                         alternate = create_alternate(layer_name, execution_id)
+ 
+-                import_orchestrator.apply_async(
+-                    (
+-                        files,
+-                        execution_id,
+-                        str(self),
+-                        "geonode.upload.import_resource",
+-                        layer_name,
+-                        alternate,
+-                        _input.get("action", exa.UPLOAD.value),
+-                    )
++                enqueue_upload_task(
++                    "geonode.upload.import_orchestrator",
++                    (files, execution_id, str(self), "geonode.upload.import_resource", layer_name, alternate, _input.get("action", exa.UPLOAD.value)),
+                 )
+                 return layer_name, alternate, execution_id
+ 
+@@ -586,15 +579,7 @@
+         """
+ 
+ 
+-@importer_app.task(
+-    base=UpdateTaskClass,
+-    name="geonode.upload.copy_raster_file",
+-    queue="geonode.upload.copy_raster_file",
+-    max_retries=1,
+-    acks_late=False,
+-    ignore_result=False,
+-    task_track_started=True,
+-)
++@taskferry_upload_task(name="geonode.upload.copy_raster_file", queue_name="geonode.upload.copy_raster_file", base=UpdateTaskClass)
+ def copy_raster_file(exec_id, actual_step, layer_name, alternate, handler_module_path, action, **kwargs):
+     """
+     Perform a copy of the original raster file"""
+@@ -644,6 +629,6 @@
+         action,
+     )
+ 
+-    import_orchestrator.apply_async(task_params, additional_kwargs)
++    enqueue_upload_task("geonode.upload.import_orchestrator", task_params, additional_kwargs)
+ 
+     return "copy_raster", layer_name, alternate, exec_id
+--- a/geonode/upload/handlers/common/remote.py
++++ b/geonode/upload/handlers/common/remote.py
+@@ -28,7 +28,7 @@
+ from geonode.upload.handlers.base import BaseHandler
+ from geonode.upload.models import ResourceHandlerInfo
+ from geonode.upload.orchestrator import orchestrator
+-from geonode.upload.celery_tasks import import_orchestrator
++from geonode.upload.taskferry import enqueue_upload_task
+ from geonode.upload.handlers.utils import create_alternate
+ from geonode.upload.utils import ImporterRequestAction as ira
+ from geonode.base.models import ResourceBase, Link
+@@ -263,16 +263,9 @@
+                 dataset_exists,
+             )
+ 
+-            import_orchestrator.apply_async(
+-                (
+-                    files,
+-                    execution_id,
+-                    str(self),
+-                    "geonode.upload.import_resource",
+-                    layer_name,
+-                    alternate,
+-                    exa.UPLOAD.value,
+-                )
++            enqueue_upload_task(
++                "geonode.upload.import_orchestrator",
++                (files, execution_id, str(self), "geonode.upload.import_resource", layer_name, alternate, exa.UPLOAD.value),
+             )
+             return layer_name, alternate, execution_id
+ 
+--- a/geonode/upload/handlers/common/test_remote.py
++++ b/geonode/upload/handlers/common/test_remote.py
+@@ -180,9 +180,8 @@
+         self.assertEqual(resource.subtype, new_resource.subtype)
+         self.assertEqual(resource.sourcetype, new_resource.sourcetype)
+ 
+-    @patch("geonode.upload.handlers.common.remote.import_orchestrator")
++    @patch("geonode.upload.handlers.common.remote.enqueue_upload_task")
+     def test_import_resource_should_work(self, patch_upload):
+-        patch_upload.apply_async.side_effect = MagicMock()
+         try:
+             exec_id = orchestrator.create_execution_request(
+                 user=get_user_model().objects.first(),
+@@ -193,7 +192,7 @@
+ 
+             # start the resource import
+             self.handler.import_resource(files=self.valid_files, execution_id=str(exec_id))
+-            patch_upload.apply_async.assert_called_once()
++            patch_upload.assert_called_once()
+         finally:
+             if exec_id:
+                 ExecutionRequest.objects.filter(exec_id=exec_id).delete()
+--- a/geonode/upload/handlers/common/tests_raster.py
++++ b/geonode/upload/handlers/common/tests_raster.py
+@@ -53,8 +53,8 @@
+         self.assertEqual(expected, actual)
+ 
+     @patch("geonode.upload.handlers.common.vector.BaseVectorFileHandler.get_ogr2ogr_driver")
+-    @patch("geonode.upload.handlers.common.vector.chord")
+-    def test_import_resource_should_not_be_imported(self, celery_chord, ogr2ogr_driver):
++    @patch("geonode.upload.handlers.common.raster.enqueue_upload_task")
++    def test_import_resource_should_not_be_imported(self, enqueue_upload_task, ogr2ogr_driver):
+         """
+         If the resource exists and should be skept, the celery task
+         is not going to be called and the layer is skipped
+@@ -72,12 +72,12 @@
+             # start the resource import
+             self.handler.import_resource(files=self.valid_files, execution_id=str(exec_id))
+ 
+-            celery_chord.assert_not_called()
++            enqueue_upload_task.assert_not_called()
+         finally:
+             if exec_id:
+                 ExecutionRequest.objects.filter(exec_id=exec_id).delete()
+ 
+-    @patch("geonode.upload.handlers.common.raster.import_orchestrator.apply_async")
++    @patch("geonode.upload.handlers.common.raster.enqueue_upload_task")
+     def test_import_resource_should_work(self, import_orchestrator):
+         try:
+             exec_id = orchestrator.create_execution_request(
+--- a/geonode/upload/handlers/common/tests_vector.py
++++ b/geonode/upload/handlers/common/tests_vector.py
+@@ -19,8 +19,6 @@
+ import os
+ import shutil
+ import uuid
+-from celery.canvas import Signature
+-from celery import group
+ from django.conf import settings
+ from django.test import TestCase
+ from django.urls import reverse
+@@ -287,7 +285,7 @@
+             layers = ogr.Open(self.valid_gpkg)
+ 
+             # starting the tests
+-            dynamic_model, celery_group = self.handler.create_dynamic_model_fields(
++            dynamic_model, task_specs = self.handler.create_dynamic_model_fields(
+                 layer=[x for x in layers][0],
+                 dynamic_model_schema=schema,
+                 overwrite=False,
+@@ -296,9 +294,9 @@
+             )
+ 
+             self.assertIsNotNone(dynamic_model)
+-            self.assertIsInstance(celery_group, group)
+-            self.assertEqual(1, len(celery_group.tasks))
+-            self.assertEqual("geonode.upload.create_dynamic_structure", celery_group.tasks[0].name)
++            self.assertIsInstance(task_specs, list)
++            self.assertEqual(1, len(task_specs))
++            self.assertEqual("geonode.upload.create_dynamic_structure", task_specs[0]["name"])
+         finally:
+             if schema:
+                 schema.delete()
+@@ -351,7 +349,7 @@
+             layers = ogr.Open(self.valid_gpkg)
+ 
+             # starting the tests
+-            dynamic_model, layer_name, celery_group = self.handler.setup_dynamic_model(
++            dynamic_model, layer_name, task_specs = self.handler.setup_dynamic_model(
+                 layer=[x for x in layers][0],
+                 execution_id=str(exec_id),
+                 should_be_overwritten=overwrite,
+@@ -363,18 +361,18 @@
+             # check if the uuid has been added to the model name
+             self.assertIsNotNone(layer_name)
+ 
+-            self.assertIsInstance(celery_group, group)
+-            self.assertEqual(1, len(celery_group.tasks))
+-            self.assertEqual("geonode.upload.create_dynamic_structure", celery_group.tasks[0].name)
++            self.assertIsInstance(task_specs, list)
++            self.assertEqual(1, len(task_specs))
++            self.assertEqual("geonode.upload.create_dynamic_structure", task_specs[0]["name"])
+         finally:
+             if exec_id:
+                 ExecutionRequest.objects.filter(exec_id=exec_id).delete()
+ 
+     @patch("geonode.upload.handlers.common.vector.BaseVectorFileHandler.get_ogr2ogr_driver")
+-    @patch("geonode.upload.handlers.common.vector.chord")
+-    def test_import_resource_should_not_be_imported(self, celery_chord, ogr2ogr_driver):
+-        """
+-        If the resource exists and should be skept, the celery task
++    @patch("geonode.upload.handlers.common.vector.enqueue_chord")
++    def test_import_resource_should_not_be_imported(self, taskferry_chord, ogr2ogr_driver):
++        """
++        If the resource exists and should be skept, the Taskferry child task
+         is not going to be called and the layer is skipped
+         """
+         mocked_obj = MagicMock()
+@@ -398,14 +396,14 @@
+                 r"not recognized as (?:being )?(?:in )?a supported file format",
+             )
+ 
+-            celery_chord.assert_not_called()
++            taskferry_chord.assert_not_called()
+         finally:
+             if exec_id:
+                 ExecutionRequest.objects.filter(exec_id=exec_id).delete()
+ 
+     @patch("geonode.upload.handlers.common.vector.BaseVectorFileHandler.get_ogr2ogr_driver")
+-    @patch("geonode.upload.handlers.common.vector.chord")
+-    def test_import_resource_should_work(self, celery_chord, ogr2ogr_driver):
++    @patch("geonode.upload.handlers.common.vector.enqueue_chord")
++    def test_import_resource_should_work(self, taskferry_chord, ogr2ogr_driver):
+         try:
+             ogr2ogr_driver.return_value = ogr.GetDriverByName("GPKG")
+             exec_id = orchestrator.create_execution_request(
+@@ -418,12 +416,12 @@
+             # start the resource import
+             self.handler.import_resource(files=self.valid_files, execution_id=str(exec_id))
+ 
+-            celery_chord.assert_called_once()
++            taskferry_chord.assert_called_once()
+         finally:
+             if exec_id:
+                 ExecutionRequest.objects.filter(exec_id=exec_id).delete()
+ 
+-    def test_get_ogr2ogr_task_group(self):
++    def test_get_ogr2ogr_task_spec(self):
+         _uuid = uuid.uuid4()
+ 
+         actual = self.handler.get_ogr2ogr_task_group(
+@@ -433,8 +431,8 @@
+             should_be_overwritten=True,
+             alternate="abc",
+         )
+-        self.assertIsInstance(actual, (Signature,))
+-        self.assertEqual("geonode.upload.import_with_ogr2ogr", actual.task)
++        self.assertIsInstance(actual, dict)
++        self.assertEqual("geonode.upload.import_with_ogr2ogr", actual["name"])
+ 
+     @patch("geonode.upload.handlers.common.vector.Popen")
+     def test_import_with_ogr2ogr_without_errors_should_call_the_right_command(self, _open):
+@@ -702,7 +700,7 @@
+                 with patch("geonode.upload.handlers.common.vector.permissions_registry") as mock_registry:
+                     mock_registry.get_perms.return_value = MagicMock()
+                     layers = ogr.Open(self.valid_gpkg)
+-                    dynamic_model, layer_name, celery_group = self.handler.setup_dynamic_model(
++                    dynamic_model, layer_name, task_specs = self.handler.setup_dynamic_model(
+                         layer=[x for x in layers][0],
+                         execution_id=str(exec_id),
+                         should_be_overwritten=True,
+@@ -771,7 +769,7 @@
+             schema, _ = ModelSchema.objects.get_or_create(name="stazioni_metropolitana", db_name="datastore")
+             layers = ogr.Open(self.valid_gpkg)
+             # Should not raise IntegrityError — get_or_create absorbs the collision
+-            dynamic_model, layer_name, celery_group = self.handler.setup_dynamic_model(
++            dynamic_model, layer_name, task_specs = self.handler.setup_dynamic_model(
+                 layer=[x for x in layers][0],
+                 execution_id=str(exec_id),
+                 should_be_overwritten=False,
+--- a/geonode/upload/handlers/common/vector.py
++++ b/geonode/upload/handlers/common/vector.py
+@@ -34,7 +34,6 @@
+ from subprocess import PIPE, Popen
+ from typing import List, Optional, Tuple, Union
+ import shlex
+-from celery import chord, group
+ from django.db import transaction
+ 
+ from django.conf import settings
+@@ -51,6 +50,8 @@
+     UpdateDynamicTaskClass,
+ )
+ from geonode.upload.handlers.base import BaseHandler
++from geonode.taskferry_workflows import task_spec, enqueue_chord
++from geonode.upload.taskferry import taskferry_upload_task
+ from geonode.upload.handlers.utils import (
+     GEOM_TYPE_MAPPING,
+     STANDARD_TYPE_MAPPING,
+@@ -61,7 +62,6 @@
+ from geonode.resource.models import ExecutionRequest
+ from osgeo import ogr, gdal
+ from geonode.upload.api.exceptions import ImportException, UpsertException
+-from geonode.upload.celery_app import importer_app
+ from geonode.assets.utils import get_default_asset
+ 
+ from geonode.resource.registry import dataset_manager
+@@ -465,7 +465,7 @@
+         _input = {**_exec.input_params, **{"total_layers": layer_count}}
+         orchestrator.update_execution_request_status(execution_id=str(execution_id), input_params=_input)
+         dynamic_model = None
+-        celery_group = None
++        task_specs = None
+         # list to collect all the alternates:
+         layer_names = []
+         alternates = []
+@@ -499,13 +499,13 @@
+                         _files["temp_vrt_file"] = vrt_filename
+ 
+                     # update the execution request object
+-                    # setup dynamic model and retrieve the group task needed for tun the async workflow
++                    # setup dynamic model and retrieve the portable task specs needed for the async workflow
+                     # create the async task for create the resource into geonode_data with ogr2ogr
+                     if settings.IMPORTER_ENABLE_DYN_MODELS:
+                         (
+                             dynamic_model,
+                             alternate,
+-                            celery_group,
++                            task_specs,
+                         ) = self.setup_dynamic_model(
+                             layer,
+                             execution_id,
+@@ -526,26 +526,23 @@
+                         alternate,
+                     )
+ 
+-                    if settings.IMPORTER_ENABLE_DYN_MODELS:
+-                        group_to_call = group(
+-                            celery_group.set(link_error=["dynamic_model_error_callback"]),
+-                            ogr_res.set(link_error=["dynamic_model_error_callback"]),
+-                        )
+-                    else:
+-                        group_to_call = group(
+-                            ogr_res.set(link_error=["dynamic_model_error_callback"]),
+-                        )
+-
+-                    # prepare the async chord workflow with the on_success and on_fail methods
+-                    workflow = chord(group_to_call)(  # noqa
+-                        import_next_step.s(
+-                            execution_id,
+-                            str(self),  # passing the handler module path
+-                            task_name,
+-                            layer_name,
+-                            alternate,
+-                            **kwargs,
+-                        )
++                    task_specs = list(task_specs or []) if settings.IMPORTER_ENABLE_DYN_MODELS else []
++                    task_specs.append(ogr_res)
++                    enqueue_chord(
++                        task_specs,
++                        {
++                            **task_spec(
++                                "geonode.upload.import_next_step",
++                                (execution_id, str(self), task_name, layer_name, alternate),
++                                kwargs,
++                            ),
++                            "prepend_results": True,
++                        },
++                        error_callback=task_spec(
++                            "dynamic_model_error_callback",
++                            (alternate,),
++                        ),
++                        execution_id=execution_id,
+                     )
+ 
+         except Exception as e:
+@@ -654,7 +651,7 @@
+         Returns:
+             - dynamic_model as model, so the actual dynamic instance
+             - alternate -> the alternate of the resource which contains (if needed) the uuid
+-            - celery_group -> the celery group of the field creation
++            - task_specs -> the portable task specs for field creation
+         """
+ 
+         layer_name = self.fixup_name(layer if isinstance(layer, str) else self._extract_layer(layer).GetName())
+@@ -740,14 +737,14 @@
+             raise ImportException("Error during the upload of the gpkg file. The dataset does not exists")
+ 
+         # define standard field mapping from ogr to django
+-        dynamic_model, celery_group = self.create_dynamic_model_fields(
++        dynamic_model, task_specs = self.create_dynamic_model_fields(
+             layer=layer,
+             dynamic_model_schema=dynamic_schema,
+             overwrite=should_be_overwritten,
+             execution_id=execution_id,
+             layer_name=layer_name,
+         )
+-        return dynamic_model, layer_name, celery_group
++        return dynamic_model, layer_name, task_specs
+ 
+     def create_dynamic_model_fields(
+         self,
+@@ -756,35 +753,32 @@
+         overwrite: bool = None,
+         execution_id: str = None,
+         layer_name: str = None,
+-        return_celery_group: bool = True,
++        return_task_specs: bool = True,
+     ):
+         # retrieving the field schema from ogr2ogr and converting the type to Django Types
+ 
+         layer_schema = self._define_dynamic_layer_schema(layer, execution_id=execution_id)
+ 
+-        if not return_celery_group:
++        if not return_task_specs:
+             return layer_schema
+ 
+         # ones we have the schema, here we create a list of chunked value
+         # so the async task will handle max of 30 field per task
+         list_chunked = [layer_schema[i : i + 30] for i in range(0, len(layer_schema), 30)]  # noqa
+ 
+-        # definition of the celery group needed to run the async workflow.
++        # definition of the task specs needed to run the async workflow.
+         # in this way each task of the group will handle only 30 field
+         layer_name = layer.GetName() if not isinstance(layer, str) else layer_name
+-        celery_group = group(
+-            create_dynamic_structure.s(
+-                execution_id,
+-                schema,
+-                dynamic_model_schema.id,
+-                overwrite,
+-                layer_name,
+-                layer_key=create_layer_key(layer_name, str(execution_id)),
++        task_specs = [
++            task_spec(
++                "geonode.upload.create_dynamic_structure",
++                (execution_id, schema, dynamic_model_schema.id, overwrite, layer_name),
++                {"layer_key": create_layer_key(layer_name, str(execution_id))},
+             )
+             for schema in list_chunked
+-        )
+-
+-        return dynamic_model_schema, celery_group
++        ]
++
++        return dynamic_model_schema, task_specs
+ 
+     def _define_dynamic_layer_schema(self, layer, **kwargs):
+         layer_schema = [
+@@ -1095,17 +1089,13 @@
+     ):
+         """
+         In case the OGR2OGR is different from the default one, is enough to ovverride this method
+-        and return the celery task object needed
++        and return the portable task spec needed
+         """
+         handler_module_path = str(self)
+-        return import_with_ogr2ogr.s(
+-            execution_id,
+-            files,
+-            layer.lower(),
+-            handler_module_path,
+-            should_be_overwritten,
+-            alternate,
+-            layer_key=create_layer_key(layer.lower(), str(execution_id)),
++        return task_spec(
++            "geonode.upload.import_with_ogr2ogr",
++            (execution_id, files, layer.lower(), handler_module_path, should_be_overwritten, alternate),
++            {"layer_key": create_layer_key(layer.lower(), str(execution_id))},
+         )
+ 
+     def _get_execution_request_object(self, execution_id: str):
+@@ -1305,7 +1295,7 @@
+ 
+         # Will generate the same schema as the target_resource_schema
+         new_file_schema_fields = self.create_dynamic_model_fields(
+-            layer, return_celery_group=False, execution_id=execution_id
++            layer, return_task_specs=False, execution_id=execution_id
+         )
+ 
+         return target_schema_fields, new_file_schema_fields
+@@ -1692,12 +1682,7 @@
+             self.__fixup_primary_key(dataset)
+ 
+ 
+-@importer_app.task(
+-    base=ErrorBaseTaskClass,
+-    name="geonode.upload.import_next_step",
+-    queue="geonode.upload.import_next_step",
+-    task_track_started=True,
+-)
++@taskferry_upload_task(name="geonode.upload.import_next_step", queue_name="geonode.upload.import_next_step", base=ErrorBaseTaskClass)
+ def import_next_step(
+     _,
+     execution_id: str,
+@@ -1710,7 +1695,7 @@
+     """
+     If the ingestion of the resource is successfuly, the next step for the layer is called
+     """
+-    from geonode.upload.celery_tasks import import_orchestrator
++    from geonode.upload.taskferry import enqueue_upload_task
+ 
+     try:
+         _exec = orchestrator.get_execution_object(execution_id)
+@@ -1728,7 +1713,7 @@
+             _exec.input_params.get("action", exa.UPLOAD.value),
+         )
+ 
+-        import_orchestrator.apply_async(task_params, kwargs)
++        enqueue_upload_task("geonode.upload.import_orchestrator", task_params, kwargs)
+     except Exception as e:
+         call_rollback_function(
+             execution_id,
+@@ -1744,15 +1729,7 @@
+         return "import_next_step", alternate, execution_id
+ 
+ 
+-@importer_app.task(
+-    base=UpdateDynamicTaskClass,
+-    name="geonode.upload.import_with_ogr2ogr",
+-    queue="geonode.upload.import_with_ogr2ogr",
+-    max_retries=1,
+-    acks_late=False,
+-    ignore_result=False,
+-    task_track_started=True,
+-)
++@taskferry_upload_task(name="geonode.upload.import_with_ogr2ogr", queue_name="geonode.upload.import_with_ogr2ogr", base=UpdateDynamicTaskClass)
+ def import_with_ogr2ogr(
+     execution_id: str,
+     files: dict,
+--- a/geonode/upload/handlers/csv/handler.py
++++ b/geonode/upload/handlers/csv/handler.py
+@@ -25,9 +25,9 @@
+ from geonode.upload.api.exceptions import UploadParallelismLimitException
+ from geonode.upload.utils import UploadLimitValidator
+ from geonode.upload.celery_tasks import create_dynamic_structure
++from geonode.taskferry_workflows import task_spec, enqueue_chord
+ from geonode.upload.handlers.csv.exceptions import InvalidCSVException
+ from osgeo import ogr
+-from celery import group
+ from geonode.base.models import ResourceBase
+ from dynamic_models.models import ModelSchema
+ from geonode.upload.handlers.common.vector import BaseVectorFileHandler
+@@ -165,7 +165,7 @@
+         overwrite: bool = None,
+         execution_id: str = None,
+         layer_name: str = None,
+-        return_celery_group: bool = True,
++        return_task_specs: bool = True,
+     ):
+         # retrieving the field schema from ogr2ogr and converting the type to Django Types
+         layer_schema = [
+@@ -203,21 +203,24 @@
+                 }
+             ]
+ 
+-        if not return_celery_group:
++        if not return_task_specs:
+             return layer_schema
+ 
+         # ones we have the schema, here we create a list of chunked value
+         # so the async task will handle max of 30 field per task
+         list_chunked = [layer_schema[i : i + 30] for i in range(0, len(layer_schema), 30)]  # noqa
+ 
+-        # definition of the celery group needed to run the async workflow.
++        # definition of the task specs needed to run the async workflow.
+         # in this way each task of the group will handle only 30 field
+-        celery_group = group(
+-            create_dynamic_structure.s(execution_id, schema, dynamic_model_schema.id, overwrite, layer_name)
++        task_specs = [
++            task_spec(
++                "geonode.upload.create_dynamic_structure",
++                (execution_id, schema, dynamic_model_schema.id, overwrite, layer_name),
++            )
+             for schema in list_chunked
+-        )
+-
+-        return dynamic_model_schema, celery_group
++        ]
++
++        return dynamic_model_schema, task_specs
+ 
+     def extract_resource_to_publish(self, files, action, layer_name, alternate, **kwargs):
+         if action == exa.COPY.value:
+--- a/geonode/upload/handlers/document/tests.py
++++ b/geonode/upload/handlers/document/tests.py
+@@ -235,14 +235,13 @@
+         self.assertEqual("pdf", self.handler.get_extension({"url": self.remote_url}))
+         self.assertEqual("jpg", self.handler.get_extension({"extension": ".JPG", "files": self.files}))
+ 
+-    @patch("geonode.upload.handlers.common.document.import_orchestrator")
++    @patch("geonode.upload.handlers.common.document.enqueue_upload_task")
+     def test_import_resource_should_continue_with_the_resource_creation(self, patch_orchestrator):
+-        patch_orchestrator.apply_async.side_effect = MagicMock()
+         exec_id = self._create_execution_request(title="img.gif", files=self.files)
+ 
+         self.handler.import_resource(files=self.files, execution_id=exec_id)
+ 
+-        patch_orchestrator.apply_async.assert_called_once()
++        patch_orchestrator.assert_called_once()
+         _exec = orchestrator.get_execution_object(exec_id)
+         self.assertEqual(1, _exec.input_params["total_layers"])
+ 
+@@ -456,7 +455,7 @@
+         self.assertEqual(self.remote_url, cloned.doc_url)
+         self.assertEqual(SOURCE_TYPE_REMOTE, cloned.sourcetype)
+ 
+-    @patch("geonode.upload.celery_tasks.import_orchestrator.apply_async")
++    @patch("geonode.upload.celery_tasks.enqueue_upload_task")
+     def test_replace_should_not_duplicate_the_resource_handler_info(self, _):
+         document = create_single_doc("document to replace once")
+         exec_id = self._create_execution_request(
+--- a/geonode/upload/handlers/empty_dataset/handler.py
++++ b/geonode/upload/handlers/empty_dataset/handler.py
+@@ -18,9 +18,9 @@
+ #########################################################################
+ import logging
+ 
+-from celery import chord, group
+ from geonode.upload.api.exceptions import ImportException
+ from geonode.upload.handlers.base import BaseHandler
++from geonode.taskferry_workflows import task_spec, enqueue_chord
+ from geonode.upload.handlers.empty_dataset.utils import (
+     add_attributes_to_xml,
+     apply_restrictions_to_xml,
+@@ -142,7 +142,7 @@
+             (
+                 dynamic_model,
+                 alternate,
+-                celery_group,
++                task_specs,
+             ) = self.setup_dynamic_model(
+                 input_params.get("title"),
+                 execution_id=execution_id,
+@@ -150,20 +150,18 @@
+                 username=exec_obj.user,
+             )
+ 
+-            group_to_call = group(
+-                celery_group.set(link_error=["dynamic_model_error_callback"]),
+-                # ogr_res.set(link_error=["dynamic_model_error_callback"]),
+-            )
+-            # prepare the async chord workflow with the on_success and on_fail methods
+-            workflow = chord(group_to_call)(  # noqa
+-                import_next_step.s(
+-                    execution_id,
+-                    str(self),  # passing the handler module path
+-                    task_name,
+-                    layer_name,
+-                    alternate,
+-                    **kwargs,
+-                )
++            enqueue_chord(
++                list(task_specs or []),
++                {
++                    **task_spec(
++                        "geonode.upload.import_next_step",
++                        (execution_id, str(self), task_name, layer_name, alternate),
++                        kwargs,
++                    ),
++                    "prepend_results": True,
++                },
++                error_callback=task_spec("dynamic_model_error_callback", (alternate,)),
++                execution_id=execution_id,
+             )
+             return [layer_name], [alternate], execution_id
+         except Exception as e:
+--- a/geonode/upload/handlers/remote/tests/test_3dtiles.py
++++ b/geonode/upload/handlers/remote/tests/test_3dtiles.py
+@@ -112,9 +112,8 @@
+         self.assertTrue("url" in actual)
+         self.assertTrue("type" in actual)
+ 
+-    @patch("geonode.upload.handlers.common.remote.import_orchestrator")
++    @patch("geonode.upload.handlers.common.remote.enqueue_upload_task")
+     def test_import_resource_should_work(self, patch_upload):
+-        patch_upload.apply_async.side_effect = MagicMock()
+         try:
+             exec_id = orchestrator.create_execution_request(
+                 user=get_user_model().objects.first(),
+@@ -125,7 +124,7 @@
+ 
+             # start the resource import
+             self.handler.import_resource(files=self.valid_files, execution_id=str(exec_id))
+-            patch_upload.apply_async.assert_called_once()
++            patch_upload.assert_called_once()
+         finally:
+             if exec_id:
+                 ExecutionRequest.objects.filter(exec_id=exec_id).delete()
+--- a/geonode/upload/handlers/remote/tests/test_wms.py
++++ b/geonode/upload/handlers/remote/tests/test_wms.py
+@@ -331,9 +331,8 @@
+         _exec_obj = orchestrator.get_execution_object(str(exec_id))
+         self.assertNotIn("auth_config_id", _exec_obj.input_params)
+ 
+-    @patch("geonode.upload.handlers.common.remote.import_orchestrator")
++    @patch("geonode.upload.handlers.common.remote.enqueue_upload_task")
+     def test_import_resource_should_work(self, patch_upload):
+-        patch_upload.apply_async.side_effect = MagicMock()
+         try:
+             exec_id = None
+             exec_id = orchestrator.create_execution_request(
+@@ -344,7 +343,7 @@
+             )
+ 
+             self.handler.import_resource(files=self.valid_payload_with_parse_false, execution_id=str(exec_id))
+-            patch_upload.apply_async.assert_called_once()
++            patch_upload.assert_called_once()
+         finally:
+             if exec_id:
+                 ExecutionRequest.objects.filter(exec_id=exec_id).delete()
+--- a/geonode/upload/handlers/tiles3d/handler.py
++++ b/geonode/upload/handlers/tiles3d/handler.py
+@@ -28,7 +28,7 @@
+ from geonode.upload.utils import UploadLimitValidator
+ from geonode.upload.handlers.tiles3d.utils import box_to_wgs84, sphere_to_wgs84
+ from geonode.upload.orchestrator import orchestrator
+-from geonode.upload.celery_tasks import import_orchestrator
++from geonode.upload.taskferry import enqueue_upload_task
+ from geonode.upload.handlers.common.vector import BaseVectorFileHandler
+ from geonode.upload.handlers.utils import create_alternate, should_be_imported
+ from geonode.upload.utils import ImporterRequestAction as ira
+@@ -231,16 +231,9 @@
+             else:
+                 alternate = create_alternate(layer_name, execution_id)
+ 
+-        import_orchestrator.apply_async(
+-            (
+-                files,
+-                execution_id,
+-                str(self),
+-                "geonode.upload.import_resource",
+-                layer_name,
+-                alternate,
+-                exa.UPLOAD.value,
+-            )
++        enqueue_upload_task(
++            "geonode.upload.import_orchestrator",
++            (files, execution_id, str(self), "geonode.upload.import_resource", layer_name, alternate, exa.UPLOAD.value),
+         )
+         return layer_name, alternate, execution_id
+ 
+--- a/geonode/upload/handlers/xlsx/handler.py
++++ b/geonode/upload/handlers/xlsx/handler.py
+@@ -21,7 +21,6 @@
+ import csv
+ from datetime import datetime
+ import math
+-from celery import group
+ from python_calamine import CalamineWorkbook
+ from osgeo import ogr
+ 
+@@ -31,6 +30,7 @@
+ from geonode.upload.handlers.common.vector import BaseVectorFileHandler
+ from geonode.upload.handlers.csv.handler import CSVFileHandler
+ from geonode.upload.celery_tasks import create_dynamic_structure
++from geonode.taskferry_workflows import task_spec, enqueue_chord
+ from geonode.upload.handlers.utils import GEOM_TYPE_MAPPING
+ from geonode.upload.api.exceptions import InvalidInputFileException
+ 
+@@ -172,7 +172,7 @@
+         overwrite: bool = None,
+         execution_id: str = None,
+         layer_name: str = None,
+-        return_celery_group: bool = True,
++        return_task_specs: bool = True,
+     ):
+         # retrieving the field schema from ogr2ogr and converting the type to Django Types
+         layer_schema = [{"name": x.name.lower(), "class_name": self._get_type(x), "null": True} for x in layer.schema]
+@@ -189,16 +189,19 @@
+             }
+         ]
+ 
+-        if not return_celery_group:
++        if not return_task_specs:
+             return layer_schema
+ 
+         list_chunked = [layer_schema[i : i + 30] for i in range(0, len(layer_schema), 30)]
+-        celery_group = group(
+-            create_dynamic_structure.s(execution_id, schema, dynamic_model_schema.id, overwrite, layer_name)
++        task_specs = [
++            task_spec(
++                "geonode.upload.create_dynamic_structure",
++                (execution_id, schema, dynamic_model_schema.id, overwrite, layer_name),
++            )
+             for schema in list_chunked
+-        )
+-
+-        return dynamic_model_schema, celery_group
++        ]
++
++        return dynamic_model_schema, task_specs
+ 
+     def pre_processing(self, files, execution_id, **kwargs):
+         from geonode.upload.orchestrator import orchestrator
+--- a/geonode/upload/orchestrator.py
++++ b/geonode/upload/orchestrator.py
+@@ -32,7 +32,7 @@
+ from geonode.storage.utils import organize_files_by_ext
+ from geonode.upload.api.exceptions import ImportException
+ from geonode.upload.api.serializer import ImporterSerializer, OverwriteImporterSerializer, UpsertImporterSerializer
+-from geonode.upload.celery_app import importer_app
++from geonode.upload.taskferry import enqueue_upload_task
+ from geonode.upload.handlers.base import BaseHandler
+ from geonode.upload.handlers.utils import create_layer_key
+ from geonode.upload.utils import error_handler
+@@ -188,7 +188,7 @@
+                 kwargs["layer_key"] = create_layer_key(layer_name, str(execution_id))
+ 
+             # continuing to the next step
+-            importer_app.tasks.get(next_step).apply_async(task_params, kwargs)
++            enqueue_upload_task(next_step, task_params, kwargs)
+             return execution_id
+ 
+         except StopIteration:
+--- /dev/null
++++ b/geonode/upload/taskferry.py
+@@ -0,0 +1,110 @@
++"""Taskferry execution helpers for the GeoNode upload pipeline."""
++
++from __future__ import annotations
++
++import inspect
++import sys
++from functools import wraps
++from types import SimpleNamespace
++from typing import Any, Callable
++
++from django.conf import settings
++
++from geonode.taskferry_support import enqueue_taskferry, taskferry_task_id
++
++
++def taskferry_upload_task(*, name: str, queue_name: str = "default", base=None):
++    """Wrap the existing importer lifecycle in a Django Task.
++
++    The compatibility object exposes only the Celery Task attributes the
++    importer actually consumed (name, request.id, bulk and lifecycle hooks).
++    It is not a Celery task and never publishes through a Celery API.
++    """
++
++    def decorate(function: Callable[..., Any]):
++        signature = inspect.signature(function)
++        parameters = list(signature.parameters.values())
++        is_bound = bool(parameters and parameters[0].name == "self")
++
++        @wraps(function)
++        def execute(context=None, *args, **kwargs):
++            task = base() if base else None
++            if task is not None:
++                task.name = name
++                task.request = SimpleNamespace(id=taskferry_task_id(context))
++                task.bulk = False
++                before_start = getattr(task, "before_start", None)
++                if before_start:
++                    before_start(task.request.id, args, kwargs)
++            try:
++                result = function(task, *args, **kwargs) if is_bound else function(*args, **kwargs)
++            except Exception as exc:
++                if task is not None:
++                    on_failure = getattr(task, "on_failure", None)
++                    if on_failure:
++                        try:
++                            on_failure(exc, task.request.id, args, kwargs, sys.exc_info())
++                        except Exception:
++                            # Keep the importer exception as the delivery failure.
++                            pass
++                raise
++            else:
++                if task is not None:
++                    on_success = getattr(task, "on_success", None)
++                    if on_success:
++                        on_success(result, task.request.id, args, kwargs)
++                return result
++
++        execute.__name__ = function.__name__
++        execute.__qualname__ = function.__qualname__
++        execute.__module__ = function.__module__
++        execute.__doc__ = function.__doc__
++        return __import__("geonode.taskferry_support", fromlist=["taskferry_task"]).taskferry_task(
++            queue_name=queue_name, max_attempts=1
++        )(execute)
++
++    return decorate
++
++
++def resolve_upload_task(name: str):
++    """Resolve a former importer task name to its Django Task object."""
++    from geonode.upload import celery_tasks
++    from geonode.upload.handlers.common import document, raster, vector
++
++    registry = {
++        "geonode.upload.import_orchestrator": celery_tasks.import_orchestrator,
++        "geonode.upload.import_resource": celery_tasks.import_resource,
++        "geonode.upload.publish_resource": celery_tasks.publish_resource,
++        "geonode.upload.create_geonode_resource": celery_tasks.create_geonode_resource,
++        "geonode.upload.copy_geonode_resource": celery_tasks.copy_geonode_resource,
++        "geonode.upload.create_dynamic_structure": celery_tasks.create_dynamic_structure,
++        "geonode.upload.copy_dynamic_model": celery_tasks.copy_dynamic_model,
++        "geonode.upload.copy_geonode_data_table": celery_tasks.copy_geonode_data_table,
++        "geonode.upload.rollback": celery_tasks.rollback,
++        "dynamic_model_error_callback": celery_tasks.dynamic_model_error_callback,
++        "geonode.upload.upsert_data": celery_tasks.upsert_data,
++        "geonode.upload.refresh_geonode_resource": celery_tasks.refresh_geonode_resource,
++        "geonode.upload.copy_document_resource": document.copy_document_resource,
++        "geonode.upload.copy_raster_file": raster.copy_raster_file,
++        "geonode.upload.import_next_step": vector.import_next_step,
++        "geonode.upload.import_with_ogr2ogr": vector.import_with_ogr2ogr,
++    }
++    try:
++        return registry[name]
++    except KeyError as exc:
++        raise LookupError(f"No Django Task is registered for importer operation {name!r}") from exc
++
++
++def enqueue_upload_task(name: str, args=(), kwargs=None, **options):
++    """Enqueue an importer operation through the configured Taskferry backend."""
++    if not getattr(settings, "GEONODE_TASKFERRY_ENABLED", False):
++        from django.core.exceptions import ImproperlyConfigured
++
++        raise ImproperlyConfigured("The upload pipeline requires Django Tasks + Taskferry")
++    return enqueue_taskferry(
++        resolve_upload_task(name),
++        *(args or ()),
++        expires=options.pop("expires", None),
++        countdown=options.pop("countdown", None),
++        **(kwargs or {}),
++    )
+--- a/geonode/upload/tests/unit/test_orchestrator.py
++++ b/geonode/upload/tests/unit/test_orchestrator.py
+@@ -118,8 +118,8 @@
+         self.assertDictEqual(input_files, exec_obj.input_params)
+         self.assertEqual(exec_obj.STATUS_READY, exec_obj.status)
+ 
+-    @patch("geonode.upload.orchestrator.importer_app.tasks.get")
+-    def test_perform_next_step(self, mock_celery):
++    @patch("geonode.upload.orchestrator.enqueue_upload_task")
++    def test_perform_next_step(self, mock_enqueue):
+         # setup test
+         handler = self.orchestrator.load_handler("geonode.upload.handlers.gpkg.handler.GPKGFileHandler")
+         _id = self.orchestrator.create_execution_request(
+@@ -138,12 +138,12 @@
+             step="start_import",
+             handler_module_path="geonode.upload.handlers.gpkg.handler.GPKGFileHandler",
+         )
+-        mock_celery.assert_called_once()
+-        mock_celery.assert_called_with("geonode.upload.import_resource")
++        mock_enqueue.assert_called_once()
++        self.assertEqual(mock_enqueue.call_args.args[0], "geonode.upload.import_resource")
+ 
+     @override_settings(MEDIA_ROOT="/tmp/")
+-    @patch("geonode.upload.orchestrator.importer_app.tasks.get")
+-    def test_perform_last_import_step(self, mock_celery):
++    @patch("geonode.upload.orchestrator.enqueue_upload_task")
++    def test_perform_last_import_step(self, mock_enqueue):
+         # setup test
+         handler = self.orchestrator.load_handler("geonode.upload.handlers.gpkg.handler.GPKGFileHandler")
+         _id = self.orchestrator.create_execution_request(
+@@ -163,11 +163,11 @@
+             step="geonode.upload.create_geonode_resource",
+             handler_module_path="geonode.upload.handlers.gpkg.handler.GPKGFileHandler",
+         )
+-        mock_celery.assert_not_called()
+-
+-    @patch("geonode.upload.orchestrator.importer_app.tasks.get")
+-    def test_perform_with_error_set_invalid_status(self, mock_celery):
+-        mock_celery.side_effect = Exception("test exception")
++        mock_enqueue.assert_not_called()
++
++    @patch("geonode.upload.orchestrator.enqueue_upload_task")
++    def test_perform_with_error_set_invalid_status(self, mock_enqueue):
++        mock_enqueue.side_effect = Exception("test exception")
+         # setup test
+         handler = self.orchestrator.load_handler("geonode.upload.handlers.gpkg.handler.GPKGFileHandler")
+         _id = self.orchestrator.create_execution_request(
+--- a/geonode/upload/tests/unit/test_task.py
++++ b/geonode/upload/tests/unit/test_task.py
+@@ -163,7 +163,7 @@
+         start_import.assert_called_once()
+         ExecutionRequest.objects.filter(exec_id=str(exec_id)).delete()
+ 
+-    @patch("geonode.upload.celery_tasks.import_orchestrator.apply_async")
++    @patch("geonode.upload.celery_tasks.enqueue_upload_task")
+     @patch("geonode.upload.celery_tasks.DataPublisher.extract_resource_to_publish")
+     @patch("geonode.upload.celery_tasks.DataPublisher.publish_resources")
+     def test_publish_resource_should_work(
+@@ -196,7 +196,7 @@
+             if self.exec_id:
+                 ExecutionRequest.objects.filter(exec_id=str(self.exec_id)).delete()
+ 
+-    @patch("geonode.upload.celery_tasks.import_orchestrator.apply_async")
++    @patch("geonode.upload.celery_tasks.enqueue_upload_task")
+     @patch("geonode.upload.celery_tasks.DataPublisher.extract_resource_to_publish")
+     @patch("geonode.upload.celery_tasks.DataPublisher.publish_resources")
+     def test_publish_resource_if_overwrite_should_call_the_publishing(
+@@ -243,7 +243,7 @@
+             if exec_id:
+                 ExecutionRequest.objects.filter(exec_id=str(exec_id)).delete()
+ 
+-    @patch("geonode.upload.celery_tasks.import_orchestrator.apply_async")
++    @patch("geonode.upload.celery_tasks.enqueue_upload_task")
+     @patch("geonode.upload.celery_tasks.DataPublisher.extract_resource_to_publish")
+     @patch("geonode.upload.celery_tasks.DataPublisher.publish_resources")
+     @patch("geonode.upload.celery_tasks.DataPublisher.get_resource")
+@@ -295,7 +295,7 @@
+             if exec_id:
+                 ExecutionRequest.objects.filter(exec_id=str(exec_id)).delete()
+ 
+-    @patch("geonode.upload.celery_tasks.import_orchestrator.apply_async")
++    @patch("geonode.upload.celery_tasks.enqueue_upload_task")
+     def test_create_geonode_resource(self, import_orchestrator):
+         try:
+             alternate = "geonode:alternate_foo_dataset"
+@@ -351,7 +351,7 @@
+             )
+         call_rollback_function.assert_called_once()
+ 
+-    @patch("geonode.upload.celery_tasks.import_orchestrator.apply_async")
++    @patch("geonode.upload.celery_tasks.enqueue_upload_task")
+     @override_settings(IMPORTER_ENABLE_DYN_MODELS=False)
+     def test_copy_geonode_resource(self, async_call):
+         alternate = "geonode:cloning"
+@@ -681,7 +681,7 @@
+             ModelSchema.objects.filter(name=f"schema_{name}").delete()
+             FieldSchema.objects.filter(name="field1").delete()
+ 
+-    @patch("geonode.upload.celery_tasks.import_orchestrator.apply_async")
++    @patch("geonode.upload.celery_tasks.enqueue_upload_task")
+     @patch.dict(os.environ, {"IMPORTER_ENABLE_DYN_MODELS": "True"})
+     @override_settings(IMPORTER_ENABLE_DYN_MODELS=True)
+     def test_copy_dynamic_model_should_work(self, async_call):
+@@ -730,7 +730,7 @@
+             ModelSchema.objects.filter(name="schema_").delete()
+             FieldSchema.objects.filter(name="field_").delete()
+ 
+-    @patch("geonode.upload.celery_tasks.import_orchestrator.apply_async")
++    @patch("geonode.upload.celery_tasks.enqueue_upload_task")
+     def test_copy_geonode_data_table_should_work(self, async_call):
+         ModelSchema.objects.create(name=f"schema_copy_{str(self.exec_id)}", db_name="datastore")
+ 
+--- a/geonode/upload/utils.py
++++ b/geonode/upload/utils.py
+@@ -171,7 +171,7 @@
+     error=None,
+     **kwargs,
+ ):
+-    from geonode.upload.celery_tasks import import_orchestrator
++    from geonode.upload.taskferry import enqueue_upload_task
+ 
+     task_params = (
+         {},
+@@ -184,7 +184,7 @@
+     )
+     kwargs["previous_action"] = prev_action
+     kwargs["error"] = error_handler(error, exec_id=execution_id)
+-    import_orchestrator.apply_async(task_params, kwargs)
++    enqueue_upload_task("geonode.upload.import_orchestrator", task_params, kwargs)
+ 
+ 
+ def call_on_failure(task, exc, execution_id, handler_module_path, action, kwargs, layer_name=None):
+@@ -192,6 +192,8 @@
+     Helper method for calling the on_failure
+     in case of the SYNC mode
+     """
++    if getattr(settings, "GEONODE_TASKFERRY_ENABLED", False):
++        return
+     if getattr(settings, "CELERY_TASK_ALWAYS_EAGER", False):
+         # Ensure kwargs has the inner dict
+         kwargs_inner = kwargs.get("kwargs") or {}
+--- a/geonode/urls.py
++++ b/geonode/urls.py
+@@ -18,6 +18,7 @@
+ #########################################################################
+ 
+ import django
++import os
+ from django.urls import path
+ from django.conf.urls import include
+ from django.urls import re_path
+@@ -210,3 +211,13 @@
+     from geonode.taskferry_webhook import task_webhook
+ 
+     urlpatterns += [path("_taskferry/execute", task_webhook, name="taskferry_execute")]
++
++    if (
++        os.environ.get("GEONODE_TASKFERRY_SCHEDULER_AUDIENCE")
++        and os.environ.get("GEONODE_TASKFERRY_SCHEDULER_SERVICE_ACCOUNT")
++    ):
++        from geonode.taskferry_webhook import schedule_harvesting
++
++        urlpatterns += [
++            path("_taskferry/schedule/harvesting", schedule_harvesting, name="taskferry_schedule_harvesting")
++        ]

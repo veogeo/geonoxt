@@ -1,0 +1,10 @@
+--- a/geonode/settings.py
++++ b/geonode/settings.py
+@@ -420,6 +420,7 @@
+     "django.contrib.messages",
+     "django.contrib.humanize",
+     "django.contrib.gis",
++    "django.contrib.postgres",
+     "sequences.apps.SequencesConfig",
+     # Utility
+     "dj_pagination",

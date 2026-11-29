@@ -1,0 +1,20 @@
+{
+  "backends": {
+    "geonode-vm": {
+      "factory": "celery",
+      "options": {
+        "app": "geonode.celery_app:app"
+      }
+    }
+  },
+  "routes": [
+    {
+      "kind": "task",
+      "queue": "management_commands_http",
+      "backend": "geonode-vm"
+    }
+  ],
+  "defaults": {
+    "task": "geonode-vm"
+  }
+}
