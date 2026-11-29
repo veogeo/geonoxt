@@ -1,5 +1,45 @@
 # GeoNode Taskferry overlay changelog
 
+## 2026-11-29 — Cloud Run migration job receives the Taskferry profile
+
+The Cloud Run web service had Taskferry enabled, but its separate bootstrap
+job did not receive `GEONODE_TASKFERRY_ENABLED` or `TASKFERRY_CONFIG`. GeoNode
+adds the `taskferry` app to `INSTALLED_APPS` conditionally, so the job's normal
+`invoke migrations` omitted `taskferry.0001_initial`. Upload then failed with
+`relation "taskferry_rate_limit_bucket" does not exist` when the adapter
+created a rate-limit bucket.
+
+Applied `taskferry.0001_initial`, `resource.0012_taskferryworkflow`, and
+`resource.0013_taskferryworkflow_failure` to the active Cloud SQL database. The
+deployment overlay now updates the existing bootstrap job with the same image
+and Taskferry settings as the web service, keeping future deployments and
+migrations aligned. The job name defaults to
+`<GEONODE_RUN_SERVICE>-bootstrap` and can be overridden with
+`GEONODE_BOOTSTRAP_JOB`. No GeoNode upstream files, rows, or stored uploads were
+changed by these additive migrations.
+
+Cloud validation after applying the migrations succeeded end to end: the unique
+GeoJSON upload returned HTTP 201, GeoNode published the resource, and GeoServer
+WFS `GetFeature` returned HTTP 200 with the expected single point and marker
+property. Cloud Tasks drained after processing. The synthetic resource was then
+deleted through GeoNode (HTTP 204); the catalogue returned zero matches and WFS
+reported that the test feature type no longer exists. Cloud Run serves this
+GeoServer at the service root (`/ows`); `/geoserver/ows` is not the Cloud Run
+route and produced a 404 during the first probe.
+
+The Taskferry execution record was no longer queryable at the end of the run;
+the access log shows a `DELETE` for its `ExecutionRequest` ID. Therefore the
+end-to-end success was confirmed from the published GeoNode resource, the WFS
+feature response, the drained queue, and the completed cleanup rather than from
+a retained execution-history row.
+
+The same validation window exposed an independent capacity warning: Cloud Run
+reported the GeoServer instance at its 8 GiB memory limit twice, and pgconfig
+logged a JDBC connection acquisition failure. GeoServer subsequently recovered
+and served the WFS checks, but this resource-pressure signal remains to be
+investigated before increasing load. No scaling or resource limits were changed
+as part of this Taskferry migration fix.
+
 ## 2026-11-29 — Activación local de Taskferry en VM
 
 Se habilitó Taskferry en el Compose local con la imagen

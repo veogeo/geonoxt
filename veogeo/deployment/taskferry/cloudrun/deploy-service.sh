@@ -5,6 +5,7 @@ set -euo pipefail
 : "${GCP_PROJECT_ID:?Set the Google Cloud project ID}"
 : "${GCP_REGION:?Set the Cloud Run and Cloud Tasks region}"
 : "${GEONODE_RUN_SERVICE:?Set the existing GeoNode Cloud Run service name}"
+: "${GEONODE_BOOTSTRAP_JOB:=${GEONODE_RUN_SERVICE}-bootstrap}"
 : "${GEONODE_RUNTIME_SERVICE_ACCOUNT:?Set the existing GeoNode runtime service account email}"
 : "${GEONODE_TASKFERRY_QUEUE:?Set the Cloud Tasks queue name}"
 : "${GEONODE_TASKFERRY_IMAGE:?Set the immutable GeoNode Taskferry image URI}"
@@ -46,9 +47,19 @@ print(json.dumps({
 PY
 )"
 
+TASKFERRY_ENV_VARS="^~^GEONODE_TASKFERRY_ENABLED=true~GEONODE_TASKFERRY_CLOUD_QUEUE=${GEONODE_TASKFERRY_QUEUE}~GEONODE_TASKFERRY_AUDIENCE=${SERVICE_URL}~GEONODE_TASKFERRY_SERVICE_ACCOUNT=${GEONODE_RUNTIME_SERVICE_ACCOUNT}~TASKFERRY_CONFIG=${TASKFERRY_CONFIG}"
+
 gcloud --configuration="$GCLOUD_CONFIGURATION" run services update "$GEONODE_RUN_SERVICE" \
   --project="$GCP_PROJECT_ID" \
   --region="$GCP_REGION" \
   --image="$GEONODE_TASKFERRY_IMAGE" \
   --timeout=600s \
-  --update-env-vars="^~^GEONODE_TASKFERRY_ENABLED=true~GEONODE_TASKFERRY_CLOUD_QUEUE=${GEONODE_TASKFERRY_QUEUE}~GEONODE_TASKFERRY_AUDIENCE=${SERVICE_URL}~GEONODE_TASKFERRY_SERVICE_ACCOUNT=${GEONODE_RUNTIME_SERVICE_ACCOUNT}~TASKFERRY_CONFIG=${TASKFERRY_CONFIG}"
+  --update-env-vars="$TASKFERRY_ENV_VARS"
+
+# The migration job must load the same settings as the web service; otherwise
+# the conditional Taskferry app is absent when `invoke migrations` runs.
+gcloud --configuration="$GCLOUD_CONFIGURATION" run jobs update "$GEONODE_BOOTSTRAP_JOB" \
+  --project="$GCP_PROJECT_ID" \
+  --region="$GCP_REGION" \
+  --image="$GEONODE_TASKFERRY_IMAGE" \
+  --update-env-vars="$TASKFERRY_ENV_VARS"

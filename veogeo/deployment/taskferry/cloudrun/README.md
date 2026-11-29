@@ -13,6 +13,7 @@ export GCLOUD_CONFIGURATION=geonoxt-dev-deploy
 export GCP_PROJECT_ID=geonoxt-dev-1
 export GCP_REGION=us-central1
 export GEONODE_RUN_SERVICE=geonoxt-dev-geonode
+export GEONODE_BOOTSTRAP_JOB=geonoxt-dev-geonode-bootstrap
 export GEONODE_RUNTIME_SERVICE_ACCOUNT=geonoxt-dev-geonode@geonoxt-dev-1.iam.gserviceaccount.com
 export GEONODE_TASKFERRY_QUEUE=management-commands-http
 export TF_DATA_DIR="$PWD/veogeo/target/taskferry-cloudrun/tfdata"
@@ -52,3 +53,10 @@ volumes, secrets, or Artifact Registry images. The Cloud Run update adds only
 Taskferry variables and preserves the current service environment and secret
 references. Cloud Scheduler is not created here; its harvesting schedule is
 separate so enabling it cannot unexpectedly start existing harvesters.
+
+`deploy-service.sh` also updates the existing GeoNode bootstrap job with the
+same immutable image and Taskferry settings. This is required because the
+`taskferry` Django app is added to `INSTALLED_APPS` only when Taskferry is
+enabled. Without that setting on the migration job, `invoke migrations` skips
+`taskferry.0001_initial`; the web service then fails when rate-limited uploads
+look up `taskferry_rate_limit_bucket`.
