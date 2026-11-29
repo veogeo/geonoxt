@@ -1,14 +1,14 @@
-# Map these values to the GeoNode Cloud Run service.
-# Replace all YOUR_* values, create the queue, and grant its service account
-# permission to invoke this Cloud Run service.
+# The cloudrun OpenTofu overlay provisions the queue and narrowly scoped IAM.
+# deploy-service.sh updates the existing GeoNode service without replacing any
+# of its existing secret references or environment variables.
 GEONODE_TASKFERRY_ENABLED: "true"
-GEONODE_TASKFERRY_CLOUD_QUEUE: "management_commands_http"
-GEONODE_TASKFERRY_AUDIENCE: "https://YOUR_GEONODE_SERVICE"
-GEONODE_TASKFERRY_SERVICE_ACCOUNT: "YOUR_TASKS_SERVICE_ACCOUNT"
+GEONODE_TASKFERRY_CLOUD_QUEUE: "management-commands-http"
+GEONODE_TASKFERRY_AUDIENCE: "https://GEONODE_CLOUD_RUN_URL"
+GEONODE_TASKFERRY_SERVICE_ACCOUNT: "GEONODE_RUNTIME_SERVICE_ACCOUNT"
 TASKFERRY_CONFIG: >-
-  {"backends":{"geonode-cloud":{"factory":"cloudtasks","options":{"project":"YOUR_GCP_PROJECT_ID","location":"us-central1","queue":"management_commands_http","url":"https://YOUR_GEONODE_SERVICE/_taskferry/execute","service_account_email":"YOUR_TASKS_SERVICE_ACCOUNT","audience":"https://YOUR_GEONODE_SERVICE"}}},"routes":[{"kind":"task","queue":"management_commands_http","backend":"geonode-cloud"}],"defaults":{"task":"geonode-cloud"}}
+  {"backends":{"geonode-cloud":{"factory":"cloudtasks","options":{"project":"GCP_PROJECT_ID","location":"GCP_REGION","queue":"management-commands-http","url":"https://GEONODE_CLOUD_RUN_URL/_taskferry/execute","service_account_email":"GEONODE_RUNTIME_SERVICE_ACCOUNT","audience":"https://GEONODE_CLOUD_RUN_URL"}}},"routes":[{"kind":"task","queue":"management-commands-http","backend":"geonode-cloud"}],"defaults":{"task":"geonode-cloud"}}
 
 # Cloud Scheduler identity for the periodic harvesting scan.
-GEONODE_TASKFERRY_SCHEDULER_AUDIENCE: "https://YOUR_GEONODE_SERVICE"
-GEONODE_TASKFERRY_SCHEDULER_SERVICE_ACCOUNT: "YOUR_SCHEDULER_SERVICE_ACCOUNT"
+GEONODE_TASKFERRY_SCHEDULER_AUDIENCE: "https://GEONODE_CLOUD_RUN_URL"
+GEONODE_TASKFERRY_SCHEDULER_SERVICE_ACCOUNT: "SCHEDULER_SERVICE_ACCOUNT"
 GEONODE_TASKFERRY_SCHEDULER_JOB_NAME: "geonode-harvesting"

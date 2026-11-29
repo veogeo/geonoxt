@@ -44,3 +44,27 @@ Keep GeoNode-specific changes in this directory: `src/` for new or replaced
 modules and `patches/geonode-cloud-overlay.patch` for integrations that must
 modify upstream extension points. The patch is generated against `HEAD`; review
 its changes whenever the upstream base is updated.
+
+## GroupProfile and Django auth.Group
+
+`GroupProfile` is GeoNode's group entity. Its one-to-one `group` relation points
+to Django's `auth.Group`, which Django uses for membership and permissions.
+The `GroupProfile` primary key is the group ID for APIs and task payloads.
+The related `auth.Group` ID is internal and must be resolved through the
+foreign-key relation.
+
+The Tastypie `/api/groups/` route returns `auth.Group` IDs. Tastypie
+`/api/group_profile/`, Dynamic REST `/api/v2/groups/`, and API v4 use
+`GroupProfile` IDs. To migrate an ID from `/api/groups/`, look up
+`GroupProfile.objects.get(group_id=legacy_id)`. Do not infer the relationship
+from matching names or pass the legacy ID directly to v4.
+
+The overlay makes `GroupProfile.save()` update its existing Django group
+through the stored relation in one transaction. It makes deletion operate on
+that related group, preserving Django's cascade and GeoNode's protection for
+the `anonymous` group. Membership changes still go through `GroupMember` so
+GeoNode permission updates and cache invalidation run.
+
+Asynchronous tasks that identify a GeoNode group carry the `GroupProfile` ID.
+They use `profile.group` only when calling Django authorization APIs. Dispatch
+follow-up work with `transaction.on_commit()` after database changes commit.

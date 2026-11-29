@@ -1,5 +1,69 @@
 # GeoNode Taskferry overlay changelog
 
+## 2026-11-29 — Activación local de Taskferry en VM
+
+Se habilitó Taskferry en el Compose local con la imagen
+`geonode/geonode:taskferry-20261129-policy-check`. El backend de VM quedó
+configurado como Celery + Redis por Taskferry, con Django Tasks como API y la
+ruta `kind=task` hacia `management_commands_http`. Se activó el perfil Compose
+`taskferry`, que mantiene en ejecución el scheduler de harvesting.
+
+Se aplicaron en la base ya existente las migraciones de
+`management_commands_http` (0002 y 0003), `resource` (0012 y 0013) y
+`taskferry` (0001). Django y Celery quedaron saludables; `settings.TASKS` carga
+`taskferry_django.TaskferryBackend`, los dos workers Celery responden `pong` y
+ambos registran `taskferry:dispatch`. El proceso `run_taskferry_harvesting_scheduler`
+permanece activo.
+
+El chequeo de Django terminó sin errores y conserva la advertencia esperada
+`taskferry.W001`: el perfil de GeoNode solo enruta tareas (`kind=task`), no
+trabajos `inline` o `job`. No deben enviarse esos tipos hasta agregar sus rutas.
+Por GeoServer Cloud, todos los servicios quedaron saludables; WebUI y las
+solicitudes WMS/WFS GetCapabilities respondieron HTTP 200 a través del gateway
+por `/geoserver/`.
+
+Para recuperar REST/WMS/WFS tras un proceso Docker que no pudo detener un PID
+zombie, Compose reemplazó únicamente esos contenedores y se volvió a iniciar la
+WebUI. No se borraron volúmenes, datos ni imágenes; la base PostGIS volvió a
+quedar saludable con el volumen existente. Tras las correcciones del overlay,
+los 18 tests de `geonode.upload.tests.unit.test_task` y un test de upload remoto
+API pasaron en bases PostGIS temporales. Los tests usaron Redis DB 11–15, separado
+del broker activo; la cola de producción quedó vacía. Esto valida los casos
+focalizados de upload/importación, pero no equivale a una carga real desde la
+WebUI. Cloud Run/Cloud Tasks no se desplegó ni se validó en esta activación.
+
+
+## 2026-11-29 — Compatibilidad del upload con Django Tasks y Taskferry
+
+La prueba de importación inválida mostraba que una traducción perezosa de Django
+(`Promise`) llegaba al serializador JSON de Taskferry y ocultaba la excepción de
+validación original. El overlay normaliza recursivamente solo traducciones
+perezosas y contenedores; objetos que Taskferry no admita siguen produciendo un
+error de serialización explícito.
+
+La prueba de `copy_dynamic_model` llamó el ID de ejecución como `exec_id=`. El
+hook de ciclo de vida del importador leía exclusivamente `args[0]` y lanzaba
+`IndexError`; ahora acepta el primer argumento posicional o `exec_id` /
+`execution_id` en keywords.
+
+El flujo raster halló otro choque: el payload del importador puede tener una clave
+de negocio `expires`, que colisionaba con la opción de caducidad de Taskferry.
+`enqueue_upload_task` ahora entrega los datos del importador en un mapa separado
+de las opciones del backend y el helper los normaliza antes de serializar. La
+prueba raster también simulaba una tarea de GeoServer que ya no se invoca; se
+actualizó el mock y se ejecutan los pasos encadenados inline, equivalente al
+antiguo test eager de Celery y sin mandar tareas al broker.
+
+Todo quedó en `geonode-taskferry-runtime-compat.patch` y
+`geonode-taskferry-upload-test-compat.patch`, aplicados por
+`materialize_overlay.py`. No se editaron archivos upstream. La materialización
+completa aplicó todos los patches. Pasaron los 18 tests del módulo
+`geonode.upload.tests.unit.test_task` y el caso
+`geonode.upload.api.tests.TestImporterViewSet.test_remote_dataset_add_allowed_for_admin`.
+La ejecución usó dos bases PostGIS temporales y Redis DB separado; no hubo tareas
+en la cola operativa de Redis DB 0. `taskferry.W001` para `inline` y `job` sigue
+siendo la advertencia conocida: GeoNode enruta únicamente `kind=task`.
+
 ## 2026-11-28 — leases de workflow y reintentos de hijos
 
 La revisión de `TaskferryWorkflow` encontró dos huecos concretos. Primero, si un
@@ -446,3 +510,71 @@ Esta comprobación no desplegó ni recreó servicios. No ejecutó la suite compl
 la prueba de upload remoto contra GeoServer Cloud ni una entrega real de Cloud
 Tasks. La imagen es local y no se publicó. El timeout duro sigue siendo exclusivo
 del backend Celery; Cloud Tasks no puede terminar un handler que ya comenzó.
+
+## 2026-11-29 — Cola Cloud Tasks con nombre válido de Google
+
+La primera provisión de Cloud Tasks rechazó el nombre `management_commands_http`:
+Google solo admite letras, números y guiones en el ID físico de la cola. El
+overlay conserva las colas originales en VM y mapea todas las colas lógicas de
+GeoNode a `management-commands-http`. Esto incluye los productores que fijan la
+cola directamente: management commands, permisos y Resource Service. Se añadió
+una prueba de regresión para el mapeo compartido.
+
+La infraestructura Cloud Tasks queda descrita en `cloudrun/` con OpenTofu. La
+cola se limita a un despacho simultáneo y uno por segundo; los recursos y
+permisos son independientes del servicio GeoServer y no cambian sus imágenes.
+La cola no tiene costo por permanecer vacía. El estado OpenTofu local se guarda
+bajo `veogeo/target/`, excluido del árbol versionado.
+
+## 2026-11-29 — Cola Cloud Tasks con nombre válido de Google
+
+La primera provisión de Cloud Tasks rechazó el nombre `management_commands_http`:
+Google solo admite letras, números y guiones en el ID físico de la cola. El
+overlay conserva las colas originales en VM y mapea todas las colas lógicas de
+GeoNode a `management-commands-http`. Esto incluye los productores que fijan la
+cola directamente: management commands, permisos y Resource Service. Se añadió
+una prueba de regresión para el mapeo compartido.
+
+La infraestructura Cloud Tasks queda descrita en `cloudrun/` con OpenTofu. La
+cola se limita a un despacho simultáneo y uno por segundo; los recursos y
+permisos son independientes del servicio GeoServer y no cambian sus imágenes.
+La cola no tiene costo por permanecer vacía. El estado OpenTofu local se guarda
+bajo `veogeo/target/`, excluido del árbol versionado.
+
+## 2026-11-29 — Primer despliegue de Taskferry en Cloud Run
+
+Se publicó una imagen AMD64 versionada desde el source generado por los overlays:
+`us-central1-docker.pkg.dev/geonoxt-dev-1/geonoxt-dev-images/geonoxt:cloudrun-taskferry-20261129-c7cde4d`.
+La imagen incluye Django 6.1.3, NumPy 2.5.5 y los paquetes publicados
+`taskferry 0.2.3`, `taskferry-django 0.5.0`, `taskferry-celery 0.4.0` y
+`taskferry-cloudtasks 0.4.0`. La compilación de Cloud Build no pudo leer su
+bucket de staging (403); para evitar ampliar permisos del proyecto se compiló
+localmente para `linux/amd64` y se subió a Artifact Registry con una configuración
+Docker temporal.
+
+OpenTofu creó la cola física `management-commands-http` y permisos acotados para
+el service account de GeoNode y el service agent de Cloud Tasks. La cola queda
+limitada a una tarea simultánea y una entrega por segundo. El primer intento de
+revisión expiró mientras Cloud SQL seguía detenido; se confirmó que OpenTofu ya
+declara `activation_policy = ALWAYS`, se alineó el estado manual con esa
+configuración y la segunda revisión arrancó correctamente. La instancia existente
+`db-f1-micro` de 10 GB está activa; Cloud SQL genera costo mientras permanezca
+encendida aunque Cloud Run escale a cero.
+
+La revisión GeoNode `geonoxt-dev-geonode-00008-dzf` quedó lista y recibe el 100%
+del tráfico. El script de despliegue actualizó solo la imagen, el timeout y las
+variables Taskferry mediante `--update-env-vars`, preservando el resto de la
+configuración y secretos existentes. GeoServer Cloud no se actualizó. El script
+usa `~` como separador de variables para no confundirlo con `@` en la dirección
+del service account.
+
+**Comprobaciones remotas:** `/catalogue/` respondió HTTP 200; la cola está en
+`RUNNING` con los límites esperados; un `POST` sin OIDC a `/_taskferry/execute`
+respondió 403, como exige el control de autenticación. Después se insertó una
+única tarea Cloud Tasks con token OIDC y el sobre v2 de Django Tasks. Ejecutó
+`geonode.tasks.tasks.send_email` con una lista vacía de destinatarios (no se
+entregó correo); Cloud Run registró HTTP 204 y Cloud Tasks eliminó la tarea
+completada. Esto verifica la autenticación OIDC, el receptor y el dispatcher,
+pero no el productor `TaskferryBackend` invocado desde una operación normal de
+GeoNode. Cloud Scheduler no se creó; el disparo periódico de harvesting sigue
+desactivado. La suite completa de GeoNode no se ejecutó en este paso.

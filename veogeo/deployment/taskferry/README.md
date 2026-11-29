@@ -66,10 +66,18 @@ versión anterior.
 
 ## Cloud Run: Cloud Tasks
 
-Usa las variables de [`cloud-run-env.example.yaml`](cloud-run-env.example.yaml).
-Todas las Django Tasks se envían a la cola Cloud Tasks indicada por
-`GEONODE_TASKFERRY_CLOUD_QUEUE` (por omisión `management_commands_http`). Así no
-hace falta crear una cola de Cloud Tasks por cada cola Celery histórica.
+Usa el overlay OpenTofu de [`cloudrun/`](cloudrun/) para aprovisionar una cola
+Cloud Tasks y sus permisos mínimos. Google solo permite letras, números y
+guiones en los IDs físicos de cola, así que el overlay mapea las colas lógicas de
+GeoNode (`harvesting`, `cleanup`, `management_commands_http`, etc.) a
+`management-commands-http`. En VM los nombres Celery originales no cambian.
+
+El límite de despacho queda en una tarea simultánea y una por segundo para
+mantener bajo el consumo de la instancia Cloud Run de una sola réplica. La cola
+no genera costo cuando está ociosa. El script
+[`cloudrun/deploy-service.sh`](cloudrun/deploy-service.sh) actualiza la imagen y
+añade solo las variables Taskferry a la revisión GeoNode existente; conserva las
+variables y referencias a secretos que ya tenía el servicio.
 
 Cloud Tasks entrega `POST /_taskferry/execute`; GeoNode verifica el token OIDC,
 audiencia y service account antes de delegar a `handle_request`. Cloud Scheduler
@@ -78,10 +86,11 @@ con OIDC. El ejemplo [`cloud-scheduler.example.yaml`](cloud-scheduler.example.ya
 configura un disparo cada minuto, el período mínimo de Cloud Scheduler. GeoNode
 comprueba si cada harvester ya está listo.
 
-Crea una cola Cloud Tasks en la región configurada y autoriza al service account
-de entrega a invocar el servicio GeoNode. El service account del scheduler debe
-tener invocación aparte. La base GeoNode sigue siendo el registro durable del
-trabajo; Cloud Tasks solo controla la entrega y reintentos.
+La base GeoNode sigue siendo el registro durable del trabajo; Cloud Tasks solo
+controla la entrega y reintentos. Las migraciones de Taskferry se ejecutan con
+las migraciones normales de GeoNode al iniciar la nueva revisión. El timeout HTTP
+se alinea con el despacho predeterminado de Cloud Tasks (10 minutos); no cancela
+una operación externa que continúe tras el timeout.
 
 ## Límites que siguen abiertos
 
@@ -113,12 +122,14 @@ trabajo; Cloud Tasks solo controla la entrega y reintentos.
    detalle está en `INVENTORY.md` y `CHANGELOG.md`.
 
    **Validación incremental del 2026-11-29:** con los paquetes publicados más
-   recientes se construyó una imagen local; pasaron las 5 pruebas de políticas,
-   la migración de Taskferry en SQLite temporal y el chequeo de ritmo entre
-   reservas. Flake8 y el análisis de sintaxis de los módulos afectados también
-   pasaron. No se desplegó la imagen ni se recreó el stack. Siguen pendientes la
-   prueba remota de upload contra GeoServer Cloud, la suite completa y una
-   entrega real mediante Cloud Tasks.
+   recientes pasaron las 5 pruebas de políticas, la migración de Taskferry en
+   SQLite temporal y el chequeo de ritmo entre reservas. Flake8 y el análisis de
+   sintaxis también pasaron. La revisión Cloud Run `geonoxt-dev-geonode-00008-dzf`
+   quedó lista; `/catalogue/` respondió 200 y una entrega real de Cloud Tasks con
+   OIDC ejecutó el dispatcher y recibió 204. La tarea de humo usó correo sin
+   destinatarios. Aún falta comprobar el productor `TaskferryBackend` mediante
+   una operación normal de GeoNode, una carga real desde la WebUI y la suite
+   completa.
 
 Después de agregar leases, fencing y la decisión de reintentos según su dueño,
 volvieron a pasar las **8 pruebas** del

@@ -1,9 +1,9 @@
 # Inventario de tareas GeoNode con Django Tasks + Taskferry
 
 **Corte:** 2026-11-29.
-**Rama de trabajo:** `codex/taskferry-geonode`.
+**Rama de trabajo actual:** `codex/taskferry-upload-compat`, basada en `cn-vg` (commit `c7cde4d21`).
 **Fuente revisada:** GeoNode materializado desde `veogeo/patches` en
-`veogeo/target/taskferry-image/source` (la misma fuente de la imagen local validada).
+`veogeo/target/reimplementation/source`, montado por el Compose GeoNode + GeoServer Cloud.
 
 ## Estado general
 
@@ -201,13 +201,10 @@ serialización JSON como listas y el valor predeterminado de expiración. Estos 
 cambios de pruebas dentro del overlay; producción sigue encolando por Django
 Tasks + Taskferry.
 
-La auditoría encontró además una prueba de upload remoto que todavía parcheaba
-`enqueue_upload_task.s`, atributo que ya no existe porque el encolador es una
-función sobre Django Tasks. Se corrigió con
-`geonode-taskferry-upload-test-compat.patch`, aplicado después de los parches de
-upload y de pruebas. Esa prueba específica no está entre las 84 pruebas que ya
-pasaron y todavía no se ha ejecutado; la reconstrucción final sí confirmó que el
-parche se aplica y que el source generado contiene el mock nuevo.
+La prueba de upload remoto que todavía parcheaba `enqueue_upload_task.s` quedó
+actualizada en `geonode-taskferry-upload-test-compat.patch`. El mismo parche
+actualiza el mock raster obsoleto y conserva el flujo eager de prueba mediante
+ejecución inline, sin broker. Se ejecutó el caso remoto API y pasó.
 
 **Validación local final, 2026-11-28:** se construyó la imagen
 `geonode/geonode:taskferry-20261128-overlay-tests-fixed` desde el source
@@ -222,22 +219,23 @@ Pasaron **84 pruebas** de estos módulos:
 - `geonode.harvesting.tests.test_tasks`
 - `geonode.upload.tests.unit.test_orchestrator`
 
-La ejecución usó PostGIS y Redis desechables; esos contenedores se eliminaron al
-terminar. El primer intento incluyó `geonode.upload.tests.unit.test_task`, pero
-algunos de esos tests contactan `localhost:8080` (el GeoServer clásico que
-configura el test), así que se detuvo y no se contabiliza. Esa integración debe
-probarse contra **GeoNode + GeoServer Cloud**, no se considera aprobada ni como
-fallo de la migración. Tampoco se ejerció el servicio real de Cloud Tasks ni se
-corrió toda la suite de GeoNode.
+La validación anterior usó PostGIS y Redis temporales. El 2026-11-29 se completó
+el módulo `geonode.upload.tests.unit.test_task`: **18 pruebas pasaron** con las
+correcciones de serialización, lifecycle kwargs, payload `expires` y test raster
+inline. También pasó el test de upload remoto API. Se usaron las bases temporales
+`test_taskferry_20261129_geonode` y `test_taskferry_20261129_geonode_data`, y
+Redis DB aislados; el broker operativo DB 0 conservó la cola vacía. Esto no es la
+suite completa de GeoNode ni una carga real desde la WebUI. Tampoco se probó una
+entrega real del servicio Cloud Tasks.
 
 El chequeo de Django emitió `taskferry.W001` únicamente para los tipos genéricos
 `inline` y `job`. Esta integración de GeoNode despacha solo Django Tasks (`kind=task`),
 y tiene backend por defecto para ese tipo; no se encontraron llamadas de GeoNode
 que envíen trabajos `inline` o `job`.
 
-Pendiente antes de certificar ambos despliegues: pruebas de upload/importación y
-GeoServer contra el stack **GeoServer Cloud**, y una ejecución de integración del
-perfil Cloud Tasks. Los límites de `time_limit`, `rate_limit`, entrega al menos
+Pendiente antes de certificar ambos despliegues: una carga/importación manual
+completa desde la WebUI sobre GeoNode + GeoServer Cloud y una entrega de integración
+con Cloud Tasks real. Los límites de `time_limit`, `rate_limit`, entrega al menos
 una vez y reconciliación de hijos `running` siguen descritos arriba.
 
 **Validación incremental, 2026-11-29:** se construyó una imagen local con
@@ -247,3 +245,10 @@ Taskferry en SQLite temporal y el chequeo de intervalo entre reservas. Flake8 y
 el análisis de sintaxis de los módulos Python materializados afectados pasaron.
 La prueba de upload remoto contra GeoServer Cloud, la suite completa, una entrega
 real de Cloud Tasks y el despliegue siguen pendientes.
+
+
+**Verificación de upload, 2026-11-29:** después de actualizar solo los patches del
+overlay, `materialize_overlay.py` aplicó la serie completa. Pasaron los 18 tests
+de `geonode.upload.tests.unit.test_task` y el test remoto
+`TestImporterViewSet.test_remote_dataset_add_allowed_for_admin`. Se aislaron las
+colas de prueba en Redis DB 11–15; no se ejecutó nada en el broker operativo DB 0.

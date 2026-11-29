@@ -83,6 +83,8 @@ def main() -> None:
         "geonode-taskferry-upload-test-compat.patch",
         "geonode-taskferry-workflow-leases.patch",
         "geonode-taskferry-policies.patch",
+        "geonode-taskferry-runtime-compat.patch",
+        "geonode-taskferry-cloudtasks-queue-id.patch",
     )
     patches = []
     for patch_name in patch_names:
@@ -90,9 +92,8 @@ def main() -> None:
         if not patch_bytes.strip():
             print(f"Skipped empty {patch_name}")
             continue
-        if patch_name == "geonode-cloud-overlay.patch":
-            for marker, replacement in MARKERS.items():
-                patch_bytes = patch_bytes.replace(marker, replacement)
+        for marker, replacement in MARKERS.items():
+            patch_bytes = patch_bytes.replace(marker, replacement)
         patches.append((patch_name, patch_bytes))
 
     output.parent.mkdir(parents=True, exist_ok=True)

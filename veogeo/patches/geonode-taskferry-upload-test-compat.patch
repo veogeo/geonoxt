@@ -1,7 +1,8 @@
 diff --git a/geonode/upload/api/tests.py b/geonode/upload/api/tests.py
 --- a/geonode/upload/api/tests.py
 +++ b/geonode/upload/api/tests.py
-@@ -327,8 +327,8 @@
+@@ -326,10 +326,10 @@
+     @override_settings(REGISTERED_USERS_CAN_ADD_REMOTE_RESOURCES=False)
      @patch("geonode.upload.handlers.remote.cog.RemoteCOGResourceHandler.is_valid_url")
      @patch("geonode.upload.handlers.remote.cog.RemoteCOGResourceHandler.can_handle")
 -    @patch("geonode.upload.api.views.enqueue_upload_task.s")
@@ -12,3 +13,41 @@ diff --git a/geonode/upload/api/tests.py b/geonode/upload/api/tests.py
 +        mock_enqueue,
          mock_can_handle,
          mock_is_valid_url,
+     ):
+diff --git a/geonode/upload/tests/unit/test_task.py b/geonode/upload/tests/unit/test_task.py
+--- a/geonode/upload/tests/unit/test_task.py
++++ b/geonode/upload/tests/unit/test_task.py
+@@ -57,6 +57,15 @@
+ )
+<VEOGEO_BLANK_CONTEXT>
+ # Create your tests here.
++
++
++def _run_taskferry_inline(task_object, *args, **options):
++    """Run a Taskferry task inline for tests that formerly used Celery eager."""
++    payload_kwargs = options.pop("_taskferry_payload_kwargs", {})
++    options.pop("expires", None)
++    options.pop("countdown", None)
++    options.pop("timeout_seconds", None)
++    return task_object.func(None, *args, **{**payload_kwargs, **options})
+<VEOGEO_BLANK_CONTEXT>
+<VEOGEO_BLANK_CONTEXT>
+ class TestCeleryTasks(ImporterBaseTestSupport):
+@@ -442,9 +451,15 @@
+     @override_settings(CELERY_TASK_ALWAYS_EAGER=True)
+     @patch("geonode.upload.handlers.common.raster.create_alternate")
+     @patch("geonode.upload.publisher.Catalog")
+-    @patch("geonode.geoserver.manager.geoserver_create_style")
++    @patch("geonode.geoserver.manager.run_geoserver_create_style")
++    @patch(
++        "geonode.upload.taskferry.enqueue_taskferry",
++        side_effect=_run_taskferry_inline,
++    )
+     @patch("geonode.layers.manager.DatasetResourceManager.set_thumbnail")
+-    def test_raster_copy_workflow(self, mock_set_thumbnail, mock_create_style, MockCatalog, mock_create_alternate):
++    def test_raster_copy_workflow(
++        self, mock_enqueue_taskferry, mock_set_thumbnail, mock_create_style, MockCatalog, mock_create_alternate
++    ):
+         try:
+             user = get_user_model().objects.first()
+             dataset = create_single_dataset(name="test_raster")

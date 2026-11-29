@@ -1,0 +1,103 @@
+--- a/geonode/taskferry_support.py
++++ b/geonode/taskferry_support.py
+@@ -2,6 +2,7 @@
+<VEOGEO_BLANK_CONTEXT>
+ from __future__ import annotations
+<VEOGEO_BLANK_CONTEXT>
++from collections.abc import Mapping
+ import logging
+ import re
+ import threading
+@@ -16,6 +17,7 @@
+ from django.db import connections
+ from django.tasks import task as django_task
+ from django.utils import timezone
++from django.utils.functional import Promise
+ from taskferry import Backoff, RateLimitPolicy, RetryPolicy, TaskSpec, TimeoutPolicy
+<VEOGEO_BLANK_CONTEXT>
+ logger = logging.getLogger(__name__)
+@@ -255,12 +257,24 @@
+     return getattr(result, "id", None) or getattr(context, "id", None)
+<VEOGEO_BLANK_CONTEXT>
+<VEOGEO_BLANK_CONTEXT>
++def _normalize_taskferry_payload(value):
++    """Convert Django lazy strings and containers to JSON-safe values."""
++    if isinstance(value, Promise):
++        return str(value)
++    if isinstance(value, Mapping):
++        return {key: _normalize_taskferry_payload(item) for key, item in value.items()}
++    if isinstance(value, (list, tuple)):
++        return [_normalize_taskferry_payload(item) for item in value]
++    return value
++
++
+ def enqueue_taskferry(
+     task_object,
+     *args,
+     expires: int | None = 30,
+     countdown: int | float | None = None,
+     timeout_seconds: float | None = None,
++    _taskferry_payload_kwargs: Mapping | None = None,
+     **kwargs,
+ ):
+     """Enqueue only through the configured Django Tasks + Taskferry backend."""
+@@ -268,6 +282,8 @@
+         raise ImproperlyConfigured(
+             "Background work requires GEONODE_TASKFERRY_ENABLED and a configured Taskferry backend."
+         )
++    if _taskferry_payload_kwargs:
++        kwargs = {**_taskferry_payload_kwargs, **kwargs}
+     if expires is not None:
+         kwargs["_taskferry_expires_at"] = (timezone.now() + timedelta(seconds=expires)).isoformat()
+     selected_task = task_object
+@@ -283,4 +299,6 @@
+             selected_task = replace(task_object, timeout_policy=TimeoutPolicy(seconds=timeout_seconds))
+     if countdown is not None:
+         selected_task = selected_task.using(run_after=timedelta(seconds=countdown))
+-    return selected_task.enqueue(*args, **kwargs)
++    normalized_args = _normalize_taskferry_payload(args)
++    normalized_kwargs = _normalize_taskferry_payload(kwargs)
++    return selected_task.enqueue(*normalized_args, **normalized_kwargs)
+--- a/geonode/upload/celery_tasks.py
++++ b/geonode/upload/celery_tasks.py
+@@ -90,10 +90,21 @@
+     # since it handles all the layers at the same time
+     bulk: bool = False
+<VEOGEO_BLANK_CONTEXT>
++    @staticmethod
++    def _get_execution_id(args, kwargs):
++        """Support Django Tasks calls that pass execution IDs by keyword."""
++        if args:
++            return args[0]
++        for key in ("exec_id", "execution_id"):
++            execution_id = kwargs.get(key)
++            if execution_id is not None:
++                return execution_id
++        raise ValueError("Upload task lifecycle hook received no execution ID")
++
+     def _get_task_context(self, args, kwargs):
+         """Extract common task context values."""
+         task_name = self.name
+-        execution_id = args[0]
++        execution_id = self._get_execution_id(args, kwargs)
+         layer_key = find_key_recursively(kwargs, "layer_key")
+         return task_name, execution_id, layer_key
+<VEOGEO_BLANK_CONTEXT>
+@@ -121,7 +132,7 @@
+         Called before the task runs.
+         Marks the task as RUNNING for all alternates (or placeholder if none).
+         """
+-        execution_id = args[0]
++        execution_id = self._get_execution_id(args, kwargs)
+         task_name = self.name
+<VEOGEO_BLANK_CONTEXT>
+         _exec = orchestrator.get_execution_object(execution_id)
+--- a/geonode/upload/taskferry.py
++++ b/geonode/upload/taskferry.py
+@@ -109,5 +109,5 @@
+         *(args or ()),
+         expires=options.pop("expires", None),
+         countdown=options.pop("countdown", None),
+-        **(kwargs or {}),
++        _taskferry_payload_kwargs=kwargs or {},
+     )
