@@ -8638,3 +8638,49 @@ index 000000000..678f8079e
 +fi
 +exit "$NOXT_CLOUD_TEST_STATUS"
 +' noxt-cloud-tests "$@" 2>&1 | tee "$NOXT_CLOUD_TEST_LOG"
+--- a/geonode/groups/models.py
++++ b/geonode/groups/models.py
+@@ -22,7 +22,7 @@
+ from shutil import copyfile
+ from taggit.managers import TaggableManager
+ 
+-from django.db import models
++from django.db import models, transaction
+ from django.db.models import Q
+ from django.urls import reverse
+ from django.conf import settings
+@@ -97,16 +97,26 @@
+     last_modified = models.DateTimeField(auto_now=True, null=True, blank=True)
+ 
+     def save(self, *args, **kwargs):
+-        group, created = Group.objects.get_or_create(name=self.slug)
+-        self.group = group
+-        super().save(*args, **kwargs)
++        # Resolve an existing authorization group by the stored relation. The
++        # slug synchronizes its name but does not identify the linked row.
++        with transaction.atomic():
++            if self.group_id:
++                auth_group = Group.objects.select_for_update().get(pk=self.group_id)
++                if auth_group.name != self.slug:
++                    auth_group.name = self.slug
++                    auth_group.save(update_fields=["name"])
++                    if kwargs.get("update_fields") is not None:
++                        kwargs["update_fields"] = set(kwargs["update_fields"]) | {"slug"}
++            else:
++                auth_group, _created = Group.objects.get_or_create(name=self.slug)
++            self.group = auth_group
++            super().save(*args, **kwargs)
+ 
+     def delete(self, *args, **kwargs):
+-        try:
+-            Group.objects.filter(name=str(self.slug)).delete()
+-        except Exception as e:
+-            logger.exception(e)
+-        super().delete(*args, **kwargs)
++        # Let Django's collector run GeoNode's existing protection signal and
++        # the one-to-one cascade inside the same transaction.
++        with transaction.atomic():
++            return self.group.delete(*args, **kwargs)
+ 
+     @classmethod
+     def groups_for_user(cls, user):
