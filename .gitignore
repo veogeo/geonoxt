@@ -95,6 +95,8 @@ scripts/spcgeonode/_volume_*
 
 # Docker Hub hooks
 !hooks/*
-
-.env
-
+# Local environment files may contain credentials.
+.env*
+!.env.sample
+!.env.geoserver-cloud.example
+!.env_test_cloud.example
