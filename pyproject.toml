@@ -93,7 +93,7 @@ dependencies = [
     "geonode-pinax-notifications==6.0.0.4",
 
     # GeoNode org maintained apps.
-    "django_geonode_mapstore_client @ https://github.com/GeoNode/geonode-mapstore-client/archive/refs/heads/master.zip",
+    "django_geonode_mapstore_client @ https://github.com/veogeo/geonoxt-mapstore-client/releases/download/mapstore-client-manual-5.1.0.dev0-39b53bfc291f/django_geonode_mapstore_client-5.1.0.dev0-py3-none-any.whl",
     "django-avatar==8.0.1",
     "geonode-oauth-toolkit==2.2.3.1",
     "geonode-announcements==2.0.2.2",
