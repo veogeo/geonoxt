@@ -1,0 +1,408 @@
+# GeoNoXT deployment changelog
+
+## 2026-12-03 — Visor de datasets y acceso anónimo
+
+MapStore `b50a79f11` (Actions `47067360516`) separa la comprobación de
+permisos del inicio del editor de estilos. También recupera el catálogo si
+vuelve a un callback OIDC obsoleto. Se desplegó el wheel oficial, verificado
+por SHA-256, en `geonoxt-dev-geonode-mapstoreb50a79f` con el 100 % del tráfico.
+
+`NOXT_MAPSTORE_OIDC_REQUIRE_LOGIN` controla si el catálogo inicia el login
+interactivo. En Cloud Run de desarrollo la variable queda ausente. Un navegador
+sin sesión mostró los cuatro recursos públicos y abrió el dataset
+`prueba_ex_1` desde el catálogo sin el error de recursión. Las escrituras
+GeoServer siguen exigiendo un Bearer válido en el cliente.
+
+## 2026-12-03 — SLDService y MapStore en Cloud Run de desarrollo
+
+GeoServer Cloud `1d23162e4` (Actions `47054757145`) aplicó el parche Maven
+de `veogeo/` y publicó la imagen REST. Se importó el manifiesto AMD64 por
+digest y se cambió solo el contenedor `restconfig`. La revisión
+`geonoxt-dev-geoserver-rest1d23162` recibe el 100 % del tráfico. La revisión
+candidata devolvió `capabilities` con la cuenta REST de GeoNode. WFS devolvió
+un elemento de `prueba_ex_1` antes y después de activar la revisión.
+
+MapStore `6c50c6768` (Actions `47027596428`) quedó fijado por SHA-256 en el
+overlay de dependencias de GeoNode. El build normal recopila sus archivos
+estáticos dentro de la imagen para WhiteNoise. La revisión
+`geonoxt-dev-geonode-mapstore6c50c67` recibe el 100 % del tráfico.
+El catálogo público identifica ese commit y el fragmento JavaScript
+`2000.30b34cffda0f6873.chunk.js` responde 200 y coincide con el wheel.
+Queda pendiente verificar el guardado desde el editor con una sesión de GeoNode.
+
+## 2026-12-02 — Editor de estilos por GSXT en Cloud Run
+
+El run de MapStore `46973296762` publicó el wheel de `040da7d2951d`
+(SHA-256 `7a36cc59aeefb52a765369a5a90424d66592d7402121a861c3bb3ff4f755203a`).
+Se actualizaron los dos pines de GeoNode. El wheel ya incluye la corrección de
+selección del catálogo. Para validar el ajuste de `/ows`, se recompilaron los
+estáticos desde ese mismo commit con el parche del repo de MapStore. WhiteNoise
+sirve el bundle `gsxt-9aaf994db0db` desde la imagen GeoNode. Se comparó el
+JavaScript servido con el archivo de la compilación.
+
+En `geonoxt-dev-geonode-00026-xkh`, Firefox inició las lecturas del editor.
+Versión, manifiesto, fuentes y capa devolvieron 200. El estilo devolvió 404 por
+un enlace reescrito con `//rest`. La corrección de `gsxt_rest.py` consume la
+barra junto al prefijo original y reescribe cada enlace una sola vez. Con
+`geonoxt-dev-geonode-00027-vtr`, la capa, los metadatos del estilo y su
+archivo SLD devolvieron 200. Abrir el editor obtuvo 201 al crear la vista
+previa temporal. La actualización de esa vista devolvió 503 porque PostgreSQL
+había agotado las conexiones disponibles.
+
+SLDService devolvió 404 porque el `restconfig` activo de GeoServer Cloud no
+incluía la extensión. Se publicó una imagen REST de desarrollo con los dos JAR
+del overlay de GeoServer Cloud en `/opt/additional_libs/`. La revisión de
+comprobación `geonoxt-dev-geoserver-00031-qos` no recibió tráfico general.
+Cloud Run heredó la plantilla de una revisión fallida con un máximo de una
+conexión pgconfig por contenedor. Se recuperaron la configuración CORS y el
+límite de dos conexiones de `geonoxt-dev-geoserver-00019-lfm`. La única
+diferencia entre las especificaciones de la revisión activa anterior y
+`geonoxt-dev-geoserver-sld-activebase` es la imagen de `restconfig`
+(`sha256:8eb32e7ef32bfe42397f993b1db2533f3b87f4be564895abe86004bb0e37c090`).
+La candidata completó el arranque y la lectura WFS antes de pasar al 100 %
+del tráfico. SLDService respondió 403 sin autenticación y 200 con el
+documento `capabilities` al usar la cuenta REST que ya usa GeoNode.
+
+Cloud SQL registró 34 conexiones con `max_connections=35` y agotó las
+conexiones de usuario al consultar y actualizar el estilo. Se subió el
+límite a 45 tras comprobar el uso reciente de memoria. La instancia
+`db-f1-micro` reinició y volvió a `RUNNABLE`. La lectura WFS de
+`prueba_ex_1` devolvió un elemento antes y después del despliegue. El
+fragmento `2000.14b10d493c11acf4.chunk.js` que devolvió 500 a las 8:25 p. m.
+volvió a responder 200 como JavaScript y coincide con el archivo compilado.
+Queda por confirmar la llamada autenticada de SLDService y el guardado
+definitivo. `ASYNC_SIGNALS=False` se revisará cuando el resto quede resuelto.
+
+## 2026-12-02 — Despliegue del overlay de estilos de MapStore
+
+El build manual de MapStore Actions `46959500694` terminó correctamente para el
+commit `3ff5407c5b4c02fdb6be51fa01434fda856ce4dc`: aplicó el overlay, pasó lint
+y pruebas, compiló el cliente y publicó el wheel con SHA-256
+`30338169d0ca47556b3cd2758bf9e3ed5ff1b3ed420aba78c58593c3ea679e66`. Se
+actualizaron las referencias activas al wheel en `pyproject.toml` y en el parche
+de dependencias Django 6. La imagen `cloudrun-mapstore-3ff5407-20261202` quedó
+publicada y desplegada en Cloud Run como revisión
+`geonoxt-dev-geonode-00025-vhk`; recibe el 100% del tráfico y `/catalogue/`
+respondió HTTP 200. El despliegue mantuvo la configuración existente de
+Cloud Tasks y estáticos. No se modificó el camino WFS.
+
+Pendiente de confirmación manual en la interfaz: que “Edit selected style” quede
+habilitado y que crear, guardar y editar estilos funcione. `ASYNC_SIGNALS=False`
+se conserva y queda apuntado para revisar al cerrar el resto de incidencias.
+
+
+## 2026-11-29 — Pin del release actual de MapStore
+
+El overlay de GeoNoXT instalaba el wheel `8a124bb…`, aunque ya existe el
+release construido `mapstore-client-5.1.0.dev0-b06ec9cc5d64`. Se alinearon las
+referencias del overlay de GeoNode y de la imagen Cloud Run al wheel publicado
+por GeoNoXT, fijado por su SHA-256 de GitHub. Así el bundle servido por la
+WebUI y el código que gestiona las llamadas autenticadas provienen del mismo
+release aprobado; no se modifica el checkout upstream ni el repositorio del
+cliente.
+
+El materializador también dejó de aplicar una hunk `.gitignore` redundante: el
+HEAD de GeoNode ya ignora `.env*` y conserva las excepciones aprobadas. La
+regla existente cubre el mismo archivo local de Compose y el hunk anterior
+fallaba contra esa versión actual del checkout.
+
+La imagen GeoNode debe reconstruirse y recrear solo los servicios `django`,
+`celery` y `taskferry-scheduler` en Compose; para Cloud Run se requiere una
+nueva imagen y revisión cuando se solicite ese despliegue.
+
+## 2026-11-30 — Reparación de GeoServer Cloud y publicación de MapStore en Cloud Run
+
+Las peticiones WMS/WFS que abrían la capa `geonode_data` fallaban porque el
+datastore `geonode:geonode_data` persistido en GeoServer tenía una credencial
+distinta a la conexión vigente `GEODATABASE_URL`. Se actualizó únicamente el
+campo `passwd` del datastore mediante la API REST de GeoServer; una lectura
+WFS `GetFeature` posterior devolvió HTTP 200 y un `FeatureCollection`. El rol
+PostgreSQL no se modificó. Para evitar repetir la divergencia, se creó una
+nueva versión del secreto dedicado `geonode_geodata-db-password` con la misma
+credencial ya comprobada en esa conexión. No se registró el valor en archivos,
+salida de comandos ni este changelog.
+
+La revisión GeoNode ya incluía el release MapStore
+`mapstore-client-5.1.0.dev0-b06ec9cc5d64`, pero el volumen de estáticos en
+Cloud Storage todavía apuntaba a `8a124bb…`; por eso el navegador continuaba
+cargando el bundle anterior. Se respaldaron los objetos que cambiaban bajo
+`_codex_backups/mapstore/20261129/`, se publicaron los 938 archivos del nuevo
+bundle en la raíz correcta `static/mapstore/dist/` y se actualizó
+`static/mapstore/version.txt` al final. Se conservaron los objetos estáticos
+anteriores; solo se retiró la carpeta anidada temporal creada durante la copia.
+La comprobación posterior dio HTTP 200 para `/catalogue/` y el bundle JS, con
+la versión `b06ec9c` y el mismo SHA-256 que el archivo incluido en la imagen.
+
+### Medición de Cloud Run y siguiente paso arquitectónico
+
+El servicio GeoServer Cloud sigue en una revisión con nueve contenedores
+(`acl`, `gateway`, `gwc`, `restconfig`, `wcs`, `webui`, `wfs`, `wms`, `wps`),
+sin cambios de escalado. En las 194 ventanas de memoria alineadas de las
+últimas 24 horas, el consumo conjunto promedió 7.36 GiB, llegó a p95 7.98 GiB
+y alcanzó 8.00 GiB, el límite total configurado. La métrica de arranque del
+servicio tuvo 54 observaciones en siete días: mediana 141 s, p95 161 s y máximo
+224 s. La serie oficial de utilización de memoria de esa revisión confirma el
+hallazgo: p95 99.84%, máximo 99.97%. El desglose por contenedor coloca a WebUI
+y WMS entre los mayores consumidores, seguidos por GWC y REST Config; esos
+p95 independientes no son ventanas simultáneas y no se deben sumar entre sí.
+Esto confirma que la revisión actual deja muy poco margen de memoria y que el
+arranque de la unidad completa es lento.
+
+La primera separación a evaluar es el plano de datos WMS/WFS/WCS/WPS detrás
+del gateway, con un servicio Cloud Run por procesador y escalado independiente.
+Antes de desplegar esa topología hay que configurar destinos de gateway y
+descubrimiento estables entre servicios, además de mantener compartidos
+pgconfig, ACL y Pub/Sub. Conviene dejar GWC junto al gateway hasta definir una
+caché persistente compartida; webui y restconfig pueden separarse después como
+plano de administración. Esta sesión no creó servicios, no cambió límites ni
+escalado, y no ejecutó pruebas de carga.
+
+## 2026-11-30 — Refresco del montaje estático de Cloud Run
+
+La captura de Firefox mostraba chunks JavaScript de MapStore respondiendo como
+HTML/404, lo que provocaba errores de MIME y `NS_ERROR_CORRUPTED_CONTENT`.
+Los objetos existían en el bucket, tenían el MIME JavaScript correcto y sus
+hashes coincidían con el bundle `b06ec9c`; la revisión GeoNode en ejecución
+conservaba una vista de directorio GCSFuse anterior a la publicación de esos
+objetos. Se creó una revisión con la misma imagen y configuración para volver
+a montar el bucket. No cambiaron CPU, memoria ni escalado. El chunk que
+fallaba y otros tres chunks muestreados respondieron HTTP 200 con el contenido
+exacto. El navegador debe recargar la página sin caché para olvidar las
+respuestas fallidas anteriores.
+
+La miniatura de `municipios_cdmx` existía en el bucket bajo `uploaded/thumbs/`,
+pero la imagen Cloud Run no tenía el alias Nginx que Compose usa para
+`/uploaded/`. Se agregó al overlay de GeoNoXT el selector
+`NOXT_MEDIA_SERVING_MODE`: `nginx` mantiene el alias de VM/Compose y `django`
+expone desde el mismo `MEDIA_ROOT` las rutas `/uploaded/...` cuando Nginx no
+está delante de la aplicación. Compose deja `nginx` como valor predeterminado;
+Cloud Run se configuró con `django`. No se copiaron, movieron ni cambiaron los
+objetos del bucket.
+
+Se publicó una capa de imagen basada en el digest exacto de la GeoNode/MapStore
+activa y que reemplaza solamente `urls_gsxt_overlay.py` y
+`settings_gsxt_overlay.py` del overlay. La revisión candidata
+`geonoxt-dev-geonode-00013-nus` respondió HTTP 200 para la miniatura, `/catalogue/`
+y un chunk JavaScript que había fallado. La miniatura tuvo 38,290 bytes y
+coincidió byte por byte con el objeto del bucket. Tras esas verificaciones se
+promovió la revisión al 100% del tráfico. Mantiene 1 CPU, 2 GiB, `minScale=0`,
+`maxScale=1` y el montaje GCSFuse existente.
+
+Queda pendiente `/gsxt/pdf/info.json`: el proxy GeoNoXT lo reenvía correctamente,
+pero GeoServer Cloud responde que no existe `/pdf/info.json`. GeoServer
+documenta esa ruta como la capacidad estándar de su Printing Module; por tanto,
+la integración requiere que GeoServer Cloud incluya y publique ese módulo en
+su WebUI/gateway y genere su configuración. MapStore no necesita cambio si se
+mantiene la función de impresión; solo habría que desactivarla en MapStore si
+se decide no soportarla.
+
+Durante la publicación, el shell interpretó incorrectamente los dos puntos de
+la primera etiqueta y subió una imagen `latest` a un nombre de repositorio
+equivocado. Se eliminó ese artefacto antes de desplegarlo. El servicio activo
+no recibió esa imagen; la etiqueta correcta se publicó y es la que usa la
+revisión promovida.
+
+## 2026-11-30 — Verificación de MapStore y Compose VM
+
+Las rutas de los 12 chunks JavaScript visibles en las capturas volvieron a responder
+HTTP 200 con `text/javascript` en la revisión activa de Cloud Run. `/catalogue/`
+también respondió 200 y `static/mapstore/version.txt` identifica el release
+`mapstore-client-5.1.0.dev0-b06ec9cc5d64`. GeoNode sigue con
+`NOXT_MEDIA_SERVING_MODE=django`, `minScale=0` y `maxScale=1`; no fue necesario
+cambiar ni reconstruir MapStore.
+
+En el Compose local, `NOXT_MEDIA_SERVING_MODE` está ausente y por tanto usa el
+valor predeterminado `nginx`. Un `HEAD` interno a un archivo existente bajo
+`/uploaded/` respondió 200. El 502 actual de la página no lo causa esa ruta:
+GeoNode no tiene uWSGI escuchando porque ACL, gateway y los demás servicios de
+GeoServer Cloud están detenidos. El entrypoint de GeoNode espera ACL y sincroniza
+las reglas antes de iniciar uWSGI; el Compose integrado ya declara esa
+dependencia de salud. La recuperación requiere arrancar el conjunto integrado
+con las nuevas imágenes de GeoServer Cloud, no quitar la espera ni tocar los
+volúmenes o las bases.
+
+La candidata Cloud Run `f568` sigue sin tráfico porque WebUI no arranca al
+intentar cargar `InstrumentedAppender`. La corrección del bean se publicó en
+GeoServer Cloud `cn-vg` como `7bacd5a`; el build manual de esa revisión sigue
+pendiente.
+
+## 2026-11-30 — Build #39, corrección real de Printing y medidas
+
+GeoServer Cloud build #39 pasó la suite completa en amd64 y arm64 y publicó
+sus manifiestos multi-arquitectura desde el commit 206e494. Se copiaron a
+Artifact Registry únicamente los ocho servicios que consume Cloud Run, con
+tags ligados al commit; no se modificó la imagen ACL 3.0.5 existente.
+
+La revisión candidata geonoxt-dev-geoserver-cnvg206e494 importó las nuevas
+imágenes, pero falló el startup probe de WebUI por
+loggingMetricsConfigurator / InstrumentedAppender. La revisión estable
+geonoxt-dev-geoserver-00012-vlx conserva el 100% del tráfico. La inspección
+de la imagen publicada localizó el bean en
+print-lib-2.5.2.jar!/mapfish-spring-application-context.xml; el guard anterior
+había editado gs-printing, que no contiene el bean cargado. Por eso el build
+pasó aunque la candidata repitió el fallo.
+
+La corrección se hizo exclusivamente en el overlay de GeoServer Cloud:
+patch-printing-metrics.py ahora modifica y valida el JAR print-lib real. La
+prueba puntual con un JAR de fixture pasó. El cambio se publicó en cn-vg como
+dcbef624f. Falta un nuevo build manual y después repetir la revisión candidata
+y la validación de Compose.
+
+Cloud Run sigue con el release MapStore
+mapstore-client-5.1.0.dev0-b06ec9cc5d64. Los 12 chunks señalados respondieron
+200 con MIME JavaScript; el chunk válido del plugin save está bajo
+dist/js/plugins/. El 404 de dist/js/save-plugin sin plugins/ fue producido por
+la sonda directa a esa ruta incorrecta y no por la carga normal de la página.
+La miniatura vigente bajo /uploaded respondió 200; no hay 404 recientes de
+/uploaded en la revisión GeoNode activa.
+
+En los registros de GeoServer de las últimas 24 horas de la revisión estable
+aparecen 6 PUT REST de estilos con 200, 5 PUT de capas con 200 y 15 POST WFS
+con 200. El p95 de las escrituras de estilo fue ~505 ms; los POST WFS,
+~4.45 s. Una actualización de capa tuvo 144 s y las demás fueron rápidas.
+El log no guarda cuerpos XML, así que no permite distinguir una transacción
+WFS de una consulta POST ni demostrar qué encabezado de autorización usó el
+navegador.
+
+La revisión estable contiene nueve contenedores, 7.5 vCPU y 8 GiB agregados,
+con minScale=0 y maxScale=1. En 302 muestras de un minuto, la métrica
+agregada oficial de memoria tuvo p50=98%, p95=100% y máximo=100%. Los valores
+brutos desglosados por contenedor no se suman de forma coherente con los
+límites individuales; no se usan para dimensionar el split. No se cambió el
+escalado ni se desplegó una separación de servicios.
+
+El Compose local sigue sin poder validarse: los contenedores GeoServer Cloud
+están detenidos y el entrypoint de GeoNode espera a ACL antes de iniciar
+uWSGI. Se arrancarán los servicios integrados con la nueva imagen cuando el
+build manual esté disponible. El workflow manual aún requiere acceso a Firefox;
+el Mac volvió a bloquearse y el navegador interno no tiene sesión de GitHub.
+
+
+## 2026-11-30 — Estado real del Compose al continuar la validación
+
+La consulta de solo lectura a Docker confirma que el servicio Django integrado está
+unhealthy y que el entrypoint falla repetidamente porque no resuelve el host
+`acl` (`Could not resolve host: acl`). El contenedor GeoServer Cloud `acl` y el
+resto de sus servicios están detenidos desde hace unas ocho horas; Nginx y las
+bases de datos siguen arriba y saludables. Esto explica el 502 de `/catalogue/`:
+la aplicación no termina el arranque mientras no esté disponible la ACL. No se
+reinició ni recreó ningún servicio en esta comprobación.
+
+La raíz `/uploaded/` responde 403 al solicitar el directorio sin una ruta de
+archivo. Esa respuesta no prueba que una miniatura esté denegada: la lista del
+directorio no debe exponerse. Queda por solicitar un archivo real de la base local
+cuando GeoNode vuelva a estar saludable. En Django 6.1.3, la vista estática
+inspeccionada no impone una condición de `DEBUG`; el Compose deja
+`NOXT_MEDIA_SERVING_MODE` sin definir y el valor seguro predeterminado sigue siendo
+`nginx`. Cloud Run usa `django` explícitamente.
+
+El siguiente paso técnico depende del nuevo build manual de GeoServer Cloud para
+`dcbef624f17b6e7d6c09864f698503dc4670475a`: probar la corrección de Printing en
+una revisión candidata sin tráfico, y después levantar solo los servicios
+integrados necesarios con esa imagen para completar OGC, REST, `/pdf/info.json`,
+OIDC, CORS y el archivo `/uploaded/` real. La revisión estable de Cloud Run no se
+ha cambiado y conserva `minScale=0` / `maxScale=1`.
+
+## 2026-11-30 — Verificación de /uploaded en VM y Cloud Run
+
+Se probó una miniatura real del volumen local en los dos modos configurables.
+Con `NOXT_MEDIA_SERVING_MODE` sin definir, Django conserva el valor
+predeterminado `nginx` y la petición por el alias de Nginx respondió 200 con
+`image/jpeg`. En un proceso de prueba configurado como `django`, la ruta de
+GeoNoXT leyó ese mismo archivo desde `MEDIA_ROOT` y respondió también 200 con
+`image/jpeg`. No se escribió ni movió ningún archivo de medios.
+
+Se añadió `test_uploaded_media_serving.py` al overlay. Sus dos casos cubren que
+el modo Nginx deje la entrega a Nginx y que el modo Django registre y sirva
+`/uploaded/` desde `MEDIA_ROOT`, incluso con `DEBUG=False`. Corrieron en el
+contenedor Django 6.1.3: 2 pruebas pasaron sin acceso a la base. La primera
+versión del test atravesaba el middleware global de GeoNode y consultaba la base;
+se ajustó para resolver e invocar directamente la vista del overlay, por lo que
+la prueba quedó rápida y aislada.
+## 2026-11-30 — Entrega de thumbnails con permisos
+
+La primera ruta Cloud Run para `/uploaded/` leía directamente desde `MEDIA_ROOT`
+sin comprobar permisos. Eso podía exponer la miniatura de un recurso privado y
+las pruebas previas solo comprobaban lectura del archivo, no autorización. Se
+cambió el overlay para que Cloud Run y Compose usen la misma vista de GeoNoXT:
+localiza el `ResourceBase` por `thumbnail_path`, comprueba
+`view_resourcebase`, responde 404 si no hay permiso y evita cachés compartidas.
+Nginx de Compose ya no publica el directorio con `alias`; conserva la URL y la
+reenvía a GeoNode para aplicar la misma comprobación. Los assets de datasets y
+documentos siguen entregándose por los endpoints con permisos de GeoNode.
+
+La comprobación de lectura ahora distingue una miniatura registrada y
+autorizada, una privada/no autorizada y un archivo sin relación con un recurso.
+Falta ejecutar las pruebas en el contenedor activo y validar la configuración
+real de Nginx; el Docker socket no estuvo accesible desde esta sesión.
+
+
+
+## 2026-12-02 — Cloud Run entrega estáticos desde la imagen
+
+El usuario ya había definido que WhiteNoise debía servir los estáticos. La
+configuración Cloud Run anterior apuntaba `STATIC_ROOT` al volumen GCSFuse y el
+bootstrap podía ejecutar `invoke statics`. La persistencia de
+`mapstore/version.txt` hizo que una revisión con una wheel nueva continuara
+sirviendo el bundle anterior. La regla corregida es recopilar los estáticos en
+el build local de la imagen bajo `/usr/src/geonode/staticfiles/`, servirlos con
+WhiteNoise y dejar GCSFuse solo para medios subidos y Assets. El modo
+`NOXT_STATIC_COLLECT_MODE=image` evita que la tarea `statics` escriba durante el
+arranque o bootstrap; Compose no define ese modo y conserva su enrutamiento
+local existente. No copiar el bundle al bucket como solución temporal.
+
+El Actions run [`46811377613`](https://github.com/veogeo/geonoxt-mapstore-client/actions/runs/46811377613)
+publicó la wheel MapStore del commit `ef0faf20374deca0ee13dd1a7aa820136d64d2b6`
+(SHA-256 `eb1cb55e9bdd566feb9ae2d411ea33c5a52023bb4f011cfb521e74377bec3421`).
+La revisión Cloud Run `geonoxt-dev-geonode-00020-88q` usaba una imagen con esa
+wheel, pero su HTML seguía enlazando el `client_version` anterior desde el
+volumen. Por lo tanto, las capturas posteriores de WFS-T, Bearer y StyleEditor
+siguen siendo fallas observadas, pero no verifican ese bundle nuevo. El 2 de
+diciembre se construyó localmente la imagen
+`cloudrun-static-whitenoise-20261202` desde este checkout. Una prueba Compose
+aislada de WhiteNoise devolvió HTTP 200 con el `version.txt` del commit
+`ef0faf20374d`; la misma etiqueta se publicó en Artifact Registry con digest
+`sha256:99caa8c62573eced2826a74f1841f545ca6715c7836048d5d8bcd9e1d84c50cc` y se
+desplegó en la revisión `geonoxt-dev-geonode-00021-6kt`, que sirve el 100% del
+tráfico. El endpoint `/static/mapstore/version.txt` y `/catalogue/` responden
+HTTP 200 en el dominio que usa Firefox; el HTML apunta a `ef0faf20374d` y los
+bundles cargan con HTTP 200. `STATIC_ROOT` está en la imagen, mientras GCSFuse
+sigue montado solo en `/mnt/volumes/statics` para medios/Assets. Falta validar
+WFS-T con Bearer en una edición autenticada y guardar/reabrir estilos; no se ha
+hecho una transacción de escritura en la sesión de verificación.
+
+## 2026-12-02 — Wheel MapStore actualizado desde overlay
+
+El run manual de Actions [`46935458067`](https://github.com/veogeo/geonoxt-mapstore-client/actions/runs/46935458067)
+aplicó el overlay y completó lint, pruebas, compilación del cliente, empaquetado
+y publicación. Publicó el commit `2770b8e40d69969b964e295f652402dba00f052d`
+como [release `mapstore-client-manual-5.1.0.dev0-2770b8e40d69`](https://github.com/veogeo/geonoxt-mapstore-client/releases/tag/mapstore-client-manual-5.1.0.dev0-2770b8e40d69);
+el wheel tiene SHA-256
+`5aaf6925d12070c9a2d50e1567303947eaf2ea6327dc587c12810325cc1a0daa`.
+Se actualizó la dependencia en `pyproject.toml` y en el overlay Django 6 del
+Dockerfile. El fix de aplicación del overlay tolera diferencias de espacios y
+finales de línea de `apps.py`; no modifica el submódulo MapStore. Esta publicación
+no confirma todavía el funcionamiento en vivo: después de construir y desplegar
+GeoNode, hay que comprobar en Firefox la cabecera Bearer, una edición WFS-T y
+guardar/reabrir un estilo.
+
+## 2026-12-02 — El build 2770b8 no incluye la corrección del arranque
+
+La revisión Cloud Run `geonoxt-dev-geonode-00022-2th` sirve el bundle
+`2770b8e40d69969b964e295f652402dba00f052d`, pero Firefox se queda en el spinner
+por `TypeError: u.call is not a function` dentro de `gn-catalogue.js`. El run
+manual [`46935458067`](https://github.com/veogeo/geonoxt-mapstore-client/actions/runs/46935458067)
+publicó exactamente ese commit; GitHub confirmó que terminó lint, pruebas,
+compilación y publicación, pero ese resultado no contiene la corrección posterior.
+La causa localizada en el overlay es asumir que `headers.get` siempre se puede
+llamar. Se protegió con una comprobación de tipo y se agregó un caso de regresión
+en `veogeo/src/client/js/noxt/oidc/GeoServerAuth.js` y
+`veogeo/src/client/js/noxt/oidc/__tests__/GeoServerAuth-test.js`. El cambio está
+publicado en `cn-vg` como commit `85dbbf4e7`; todavía requiere ejecutar el workflow
+manual para producir un wheel nuevo.
+
+No actualizar el pin de `pyproject.toml` ni construir/desplegar GeoNode contra
+el wheel `2770b8`: es el bundle que reproduce el error y no permite validar WFS-T
+ni StyleEditor. Solo después de publicar y verificar el wheel del commit
+`85dbbf4e7` se debe actualizar el pin de GeoNode, construir la imagen y repetir
+la comprobación autenticada de Bearer, edición WFS-T y guardar/reabrir estilos.

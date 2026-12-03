@@ -1,0 +1,35 @@
+"""Permission-aware delivery for GeoNode thumbnails stored under MEDIA_ROOT."""
+
+from django.conf import settings
+from django.http import Http404
+from django.shortcuts import get_object_or_404
+from django.views.decorators.http import require_safe
+from django.views.static import serve
+
+from geonode.base.models import ResourceBase
+from geonode.security.registry import permissions_registry
+
+
+@require_safe
+def uploaded_media(request, path):
+    """Serve only a resource thumbnail visible to the requesting user.
+
+    The public ``/uploaded/`` URL is retained, but raw filesystem access would
+    bypass GeoNode permissions for private resources. Only files registered as
+    a ResourceBase thumbnail are eligible for this route; dataset/document
+    assets continue through GeoNode's permission-checked asset download views.
+    """
+    resource = get_object_or_404(ResourceBase, thumbnail_path=path)
+    if not permissions_registry.user_has_perm(
+        request.user,
+        resource,
+        "view_resourcebase",
+    ):
+        # Avoid confirming the existence of a private resource by its URL.
+        raise Http404
+
+    response = serve(request, path, document_root=settings.MEDIA_ROOT)
+    # These files can belong to private resources; shared browser/proxy caches
+    # must not retain them after permissions change or a user signs out.
+    response["Cache-Control"] = "private, no-store"
+    return response

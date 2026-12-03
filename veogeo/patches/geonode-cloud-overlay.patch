@@ -163,16 +163,6 @@ index 000000000..5d774cb8b
 +NOXT_GEOSERVER_CLOUD_TEST_AUTHORIZED_TOKEN_FILE=/tmp/noxt_cloud_bearer.token
 +NOXT_GEOSERVER_CLOUD_TEST_UNAUTHORIZED_TOKEN_FILE=/tmp/noxt_cloud_bearer_unauthorized.token
 +NOXT_MANUAL_TEST_PASSWORD=<local-manual-login-password>
-diff --git a/.gitignore b/.gitignore
-index 2080d1819..192e63bce 100644
---- a/.gitignore
-+++ b/.gitignore
-@@ -97,4 +97,5 @@ scripts/spcgeonode/_volume_*
- !hooks/*
- 
- .env
-+/.env.geoserver-cloud
- 
 diff --git a/Makefile b/Makefile
 index 91809027d..1ee471c1b 100644
 --- a/Makefile
@@ -8512,18 +8502,9 @@ index 34c605411..718640e7f 100755
  
      def __getitem__(self, alias):
 diff --git a/pyproject.toml b/pyproject.toml
-index 11da64f55..566bbbcf4 100644
+index 8ab5bcc3984..dd02bba00a0 100644
 --- a/pyproject.toml
 +++ b/pyproject.toml
-@@ -93,7 +93,7 @@ dependencies = [
-     "geonode-pinax-notifications==6.0.0.4",
- 
-     # GeoNode org maintained apps.
--    "django_geonode_mapstore_client @ https://github.com/GeoNode/geonode-mapstore-client/archive/refs/heads/master.zip",
-+    "django_geonode_mapstore_client @ https://github.com/veogeo/geonoxt-mapstore-client/releases/download/mapstore-client-5.1.0.dev0-8a124bb6225f/django_geonode_mapstore_client-5.1.0.dev0-py3-none-any.whl#sha256=d44470d31559e1063319da3639ba14916289d24a3371193815e9817e5954d871",
-     "django-avatar==8.0.1",
-     "geonode-oauth-toolkit==2.2.3.1",
-     "geonode-announcements==2.0.2.2",
 @@ -167,7 +167,7 @@ include-package-data = true
  [tool.setuptools.packages.find]
  where = ["."]
@@ -8568,6 +8549,14 @@ index 101f97b7c..e3e33fc94 100755
  
      ctx.run(f'echo "{content}" >> {envs["override_fn"]}', pty=True)
      ctx.run(f"source {override_env}", pty=True)
+@@ -137,4 +137,7 @@
+ @task
+ def statics(ctx):
+     print("**************************statics*******************************")
++    if os.environ.get("NOXT_STATIC_COLLECT_MODE", "runtime").strip().lower() == "image":
++        print("Static files are packaged in the image; skipping runtime collectstatic.")
++        return
+     try:
 diff --git a/test-cloud.sh b/test-cloud.sh
 new file mode 100755
 index 000000000..678f8079e

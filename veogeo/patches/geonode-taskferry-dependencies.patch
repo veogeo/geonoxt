@@ -81,7 +81,7 @@ diff --git a/pyproject.toml b/pyproject.toml
 -    "geonode-pinax-notifications==6.0.0.4",
  
      # GeoNode org maintained apps.
--    "django_geonode_mapstore_client @ https://github.com/veogeo/geonoxt-mapstore-client/releases/download/mapstore-client-5.1.0.dev0-8a124bb6225f/django_geonode_mapstore_client-5.1.0.dev0-py3-none-any.whl#sha256=d44470d31559e1063319da3639ba14916289d24a3371193815e9817e5954d871",
+-    "django_geonode_mapstore_client @ https://github.com/veogeo/geonoxt-mapstore-client/releases/download/mapstore-client-manual-5.1.0.dev0-39b53bfc291f/django_geonode_mapstore_client-5.1.0.dev0-py3-none-any.whl",
      "django-avatar==8.0.1",
      "geonode-oauth-toolkit==2.2.3.1",
      "geonode-announcements==2.0.2.2",

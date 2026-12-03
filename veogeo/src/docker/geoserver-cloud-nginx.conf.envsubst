@@ -79,15 +79,17 @@ location /static/ {
 }
 
 location /uploaded/ {
-  alias $MEDIA_ROOT;
-
-  location ~* \.(?:html|js|jpg|jpeg|gif|png|css|tgz|gz|rar|bz2|doc|pdf|ppt|tar|wav|bmp|ttf|rtf|swf|ico|flv|txt|woff|woff2|svg|xml)$ {
-      gzip_static always;
-      expires 30d;
-      access_log off;
-      add_header Pragma "public";
-      add_header Cache-Control "max-age=31536000, public";
-  }
+  # Keep the historic URL while asking GeoNode to check resource permissions.
+  # Serving MEDIA_ROOT through alias would expose private resource thumbnails.
+  set $upstream $GEONODE_LB_HOST_IP:$GEONODE_LB_PORT;
+  proxy_pass http://$upstream;
+  proxy_set_header Host $http_host;
+  proxy_set_header X-Real-IP $remote_addr;
+  proxy_set_header X-Forwarded-Host $http_host;
+  proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+  proxy_set_header X-Forwarded-Proto $scheme;
+  proxy_redirect off;
+  proxy_request_buffering off;
 }
 
 location / {

@@ -108,4 +108,13 @@ if [[ "${1:-}" == "up" || "${1:-}" == "create" ]]; then
   "$NOXT_GEOSERVER_CLOUD_REPO_PATH/veogeo/build-sldservice-libs.sh" "$NOXT_GEOSERVER_SLD_SERVICE_LIBS"
 fi
 
-exec docker compose --env-file "$ENV_FILE" --project-directory "$ROOT" -f "$STACK" "$@"
+COMPOSE_ARGS=(--env-file "$ENV_FILE" --project-directory "$ROOT" -f "$STACK")
+if [[ -n "${NOXT_GEONODE_VM_IMAGE_OVERRIDE_PATH:-}" ]]; then
+  if [[ ! -f "$NOXT_GEONODE_VM_IMAGE_OVERRIDE_PATH" ]]; then
+    echo "Missing VM image override: $NOXT_GEONODE_VM_IMAGE_OVERRIDE_PATH" >&2
+    exit 2
+  fi
+  COMPOSE_ARGS+=(-f "$NOXT_GEONODE_VM_IMAGE_OVERRIDE_PATH")
+fi
+
+exec docker compose "${COMPOSE_ARGS[@]}" "$@"

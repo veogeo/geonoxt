@@ -29,15 +29,32 @@ tofu -chdir=veogeo/deployment/taskferry/cloudrun plan -out=../../../target/taskf
 tofu -chdir=veogeo/deployment/taskferry/cloudrun apply ../../../target/taskferry-cloudrun/cloudrun.tfplan
 ```
 
-Build and push a versioned AMD64 image locally, then deploy it after
-OpenTofu succeeds. The deployment can use the unique tag produced by the script
-or the digest printed by Artifact Registry. Registry credentials use a temporary Docker config and do not
-change the user's global Docker or gcloud configuration:
+Cloud Run static files are collected during the local Docker build into
+`/usr/src/geonode/staticfiles/` and served by WhiteNoise. The Cloud Run service
+sets `STATIC_ROOT` to that image path and `NOXT_STATIC_COLLECT_MODE=image`, so
+`invoke statics` is a no-op at runtime. GCSFuse remains mounted only for uploaded
+media and resource Assets. Compose keeps its existing local static-volume/Nginx
+routing because it does not set the image-only collection mode.
+
+The Cloud SQL instance `geonoxt-dev-postgres` in project `geonoxt-dev-1` uses
+PostgreSQL `max_connections=45` (verified 2026-12-02 after exhausting the previous 35). This changes the connection
+limit only; it does not resize the instance. The Cloud Run OpenTofu module does
+not manage this database flag.
+
+
+Build one versioned AMD64 image locally. Run it through the Compose smoke check
+before publishing. The publish script pushes that same local image, using a
+temporary Docker config so it does not change the user's global Docker or gcloud
+configuration. Deploy only after OpenTofu succeeds and the local Compose check
+passes:
 
 ```sh
 export GEONODE_TASKFERRY_IMAGE_TAG=cloudrun-taskferry-YYYYMMDD
-veogeo/deployment/taskferry/cloudrun/build-image.sh
 export GEONODE_TASKFERRY_IMAGE="us-central1-docker.pkg.dev/geonoxt-dev-1/geonoxt-dev-images/geonoxt:$GEONODE_TASKFERRY_IMAGE_TAG"
+veogeo/deployment/taskferry/cloudrun/build-image.sh
+# Set NOXT_GEONODE_CLOUD_IMAGE to GEONODE_TASKFERRY_IMAGE and verify the
+# django, celery and taskferry-scheduler services in Compose here.
+veogeo/deployment/taskferry/cloudrun/push-image.sh
 veogeo/deployment/taskferry/cloudrun/deploy-service.sh
 ```
 

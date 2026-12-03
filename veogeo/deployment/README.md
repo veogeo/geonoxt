@@ -16,6 +16,23 @@ Django and Celery. The former `veogeo/target/geonode-cloud/source` directory is
 kept as a rollback copy; deployment never removes database or uploaded-data
 volumes.
 
+Media delivery is selectable without changing upstream code. Compose/VM defaults
+to `NOXT_MEDIA_SERVING_MODE=nginx`; Nginx proxies `/uploaded/` to GeoNode so the
+same permission check runs as in Cloud Run. Set
+`NOXT_MEDIA_SERVING_MODE=django` when no Nginx proxy is in front of the
+application, as in Cloud Run. Both use the same `/uploaded/` URL and read from
+`MEDIA_ROOT`, so GCS FUSE persists Cloud Run writes while the shared Compose
+volume continues to work on VM. The route serves only files registered as
+resource thumbnails and checks `view_resourcebase`; dataset and document files
+continue through GeoNode's permission-checked asset download endpoints.
+
+Cloud Run uses a separate static-file path: the image build runs `collectstatic`
+into `/usr/src/geonode/staticfiles/`, and WhiteNoise serves `/static/` from that
+image directory. Do not mount `STATIC_ROOT` in GCSFuse or run `invoke statics`
+to publish files into the bucket. The Cloud Run GCSFuse mount is only for
+`MEDIA_ROOT` and `ASSETS_ROOT`; Compose's existing local Nginx/static-volume
+routing remains unchanged.
+
 From the GeoNode repository root, start the stack with:
 
 ```sh

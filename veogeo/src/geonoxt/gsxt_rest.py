@@ -214,24 +214,27 @@ def _gateway_base(dataset):
 
 def _rewrite_response_urls(content, dataset):
     gateway = _gateway_base(dataset).encode()
+    rest_gateway = gateway + b"rest/"
     server = settings.OGC_SERVER["default"]
-    sources = [
-        (server.get("PUBLIC_LOCATION"), gateway),
-        (server.get("LOCATION"), gateway),
-        (server.get("REST_LOCATION"), gateway + b"rest"),
-    ]
-    for source, replacement in sources:
-        if source:
-            source_bytes = source.rstrip("/").encode()
-            if source_bytes:
-                content = content.replace(source_bytes, replacement)
-    # GeoServer may advertise root-relative links instead of absolute URLs.
+    prefixes = {}
+    rest_location = server.get("REST_LOCATION")
+    if rest_location:
+        prefixes[(rest_location.rstrip("/") + "/").encode()] = rest_gateway
     for source in (server.get("PUBLIC_LOCATION"), server.get("LOCATION")):
-        if source:
-            path = urlsplit(source).path.rstrip("/").encode()
-            if path:
-                content = content.replace(path + b"/rest/", gateway + b"rest/")
-    return content
+        if not source:
+            continue
+        prefixes.setdefault((source.rstrip("/") + "/").encode(), gateway)
+        # GeoServer may advertise root-relative links instead of absolute URLs.
+        path = urlsplit(source).path.rstrip("/")
+        if path:
+            prefixes[(path + "/rest/").encode()] = rest_gateway
+    if not prefixes:
+        return content
+    # Consume the original separator with the prefix. Match the most specific
+    # prefix first and replace in one pass so rewritten URLs stay untouched.
+    by_length = sorted(prefixes, key=len, reverse=True)
+    pattern = b"|".join(re.escape(prefix) for prefix in by_length)
+    return re.sub(pattern, lambda match: prefixes[match.group()], content)
 
 
 def _style_resource_extra_headers(method, path):
