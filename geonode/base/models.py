@@ -86,7 +86,8 @@ from geonode.people import Roles
 from geonode.people.enumerations import ROLE_VALUES
 
 from urllib.parse import urlsplit, urljoin
-from geonode.storage.manager import storage_manager
+from veogeo_geonode_storage_overlay.location import from_location
+from veogeo_geonode_storages import StorageRef, storage_access
 
 logger = logging.getLogger(__name__)
 
@@ -593,8 +594,8 @@ class ResourceBaseManager(PolymorphicManager):
                     with open(f, "rb") as ff:
                         folder = os.path.basename(os.path.dirname(f))
                         filename = os.path.basename(f)
-                        file_uploaded_path = storage_manager.save(f"{folder}/{filename}", ff)
-                        out.append(storage_manager.path(file_uploaded_path))
+                        stored_ref = storage_access.save(StorageRef("media", f"{folder}/{filename}"), ff)
+                        out.append(stored_ref.as_uri())
 
             # making an update instead of save in order to avoid others
             # signal like post_save and commiunication with geoserver
@@ -1613,7 +1614,8 @@ class ResourceBase(PolymorphicModel, PermissionLevelMixin, ItemBase):
                     image = None
 
             if image:
-                url = storage_manager.url(upload_path)
+                storage_ref = StorageRef("media", upload_path)
+                url = storage_access.url(storage_ref)
                 try:
                     im = Image.open(BytesIO(image))
                     im = thumbnail_algorithm(im, **kwargs)
@@ -1621,7 +1623,9 @@ class ResourceBase(PolymorphicModel, PermissionLevelMixin, ItemBase):
                     with tempfile.NamedTemporaryFile(suffix=".jpg") as optimized_tmp:
                         im.save(optimized_tmp, format="JPEG", quality="high")
                         optimized_tmp.seek(0)
-                        storage_manager.save(upload_path, File(optimized_tmp))
+                        stored_ref = storage_access.save(storage_ref, File(optimized_tmp))
+                        upload_path = stored_ref.name
+                        url = storage_access.url(stored_ref)
                 except Exception as e:
                     logger.exception(e)
 
@@ -1648,8 +1652,13 @@ class ResourceBase(PolymorphicModel, PermissionLevelMixin, ItemBase):
                     ),
                 )
                 # Cleaning up the old stuff
-                if self.thumbnail_path and storage_manager.exists(self.thumbnail_path):
-                    storage_manager.delete(self.thumbnail_path)
+                old_ref = (
+                    from_location(self.thumbnail_path)
+                    if self.thumbnail_path and os.path.isabs(self.thumbnail_path)
+                    else StorageRef("media", self.thumbnail_path) if self.thumbnail_path else None
+                )
+                if old_ref and storage_access.exists(old_ref):
+                    storage_access.delete(old_ref)
                 # Store the new url and path
                 self.thumbnail_url = url
                 self.thumbnail_path = upload_path

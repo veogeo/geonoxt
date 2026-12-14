@@ -26,7 +26,7 @@ import logging
 from geonode.assets.handlers import asset_handler_registry
 from geonode.assets.utils import get_default_asset
 from geonode.base.enumerations import EventType
-from geonode.storage.manager import storage_manager
+from veogeo_geonode_storages import CapabilityNotSupported, StorageRef, storage_access
 
 # Django functionality
 from django.http import HttpResponse
@@ -47,15 +47,20 @@ def delete_orphaned_document_files():
     Deletes orphaned files of deleted documents.
     """
     deleted = []
-    _, files = storage_manager.listdir(os.path.join("documents", "document"))
+    prefix = "documents/document"
+    try:
+        _, files = storage_access.listdir(StorageRef("media", prefix))
+    except CapabilityNotSupported:
+        logger.info("Skipping orphan document cleanup because this storage does not support listing")
+        return deleted
 
     for filename in files:
         if Document.objects.filter(doc_file__contains=filename).count() == 0:
             logger.debug(f"Deleting orphaned document {filename}")
             try:
-                storage_manager.delete(os.path.join(os.path.join("documents", "document"), filename))
+                storage_access.delete(StorageRef("media", f"{prefix}/{filename}"))
                 deleted.append(filename)
-            except NotImplementedError as e:
+            except CapabilityNotSupported as e:
                 logger.error(f"Failed to delete orphaned document '{filename}': {e}")
 
     return deleted

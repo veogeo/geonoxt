@@ -21,6 +21,7 @@
 import os
 import re
 import ast
+import json
 import sys
 import logging
 import subprocess
@@ -349,6 +350,47 @@ elif COMPRESS_STATIC_FILES:
 else:
     STATICFILES_STORAGE = "whitenoise.storage.StaticFilesStorage"
 
+# Django's storage registry is the source of truth for uploaded objects.
+# Deployments may provide a complete STORAGES mapping as JSON so the same
+# application image can use a persistent filesystem or a Django cloud backend.
+_DEFAULT_STORAGES = {
+    "default": {
+        "BACKEND": "django.core.files.storage.FileSystemStorage",
+        "OPTIONS": {"location": MEDIA_ROOT},
+    },
+    "media": {
+        "BACKEND": "django.core.files.storage.FileSystemStorage",
+        "OPTIONS": {"location": MEDIA_ROOT},
+    },
+    "datasets": {
+        "BACKEND": "django.core.files.storage.FileSystemStorage",
+        "OPTIONS": {"location": ASSETS_ROOT},
+    },
+    "legacy_assets": {
+        "BACKEND": "django.core.files.storage.FileSystemStorage",
+        "OPTIONS": {"location": ASSETS_ROOT},
+    },
+    "staticfiles": {"BACKEND": STATICFILES_STORAGE},
+}
+_STORAGE_CONFIG = os.environ.get("VEOGEO_DJANGO_STORAGES", "").strip()
+try:
+    STORAGES = json.loads(_STORAGE_CONFIG) if _STORAGE_CONFIG else _DEFAULT_STORAGES
+except json.JSONDecodeError as exc:
+    raise ImproperlyConfigured("VEOGEO_DJANGO_STORAGES must contain valid JSON") from exc
+if not isinstance(STORAGES, dict) or not {"default", "staticfiles", "datasets", "media"}.issubset(STORAGES):
+    raise ImproperlyConfigured(
+        "VEOGEO_DJANGO_STORAGES must define default, staticfiles, datasets, and media aliases"
+    )
+
+VEOGEO_DATASETS_STORAGE_ALIAS = os.getenv("VEOGEO_DATASETS_STORAGE_ALIAS", "datasets")
+VEOGEO_LEGACY_ASSETS_STORAGE_ALIAS = os.getenv("VEOGEO_LEGACY_ASSETS_STORAGE_ALIAS", "legacy_assets")
+VEOGEO_STORAGES_VSI = json.loads(os.environ.get("VEOGEO_STORAGES_VSI", "{}"))
+VEOGEO_STORAGES_GEOSERVER = json.loads(os.environ.get("VEOGEO_STORAGES_GEOSERVER", "{}"))
+VEOGEO_STORAGES_TEMP_ROOT = os.getenv("VEOGEO_STORAGES_TEMP_ROOT", "/tmp/veogeo-storages")
+VEOGEO_STORAGES_MAX_MATERIALIZE_BYTES = int(
+    os.environ.get("VEOGEO_STORAGES_MAX_MATERIALIZE_BYTES", str(20 * 1024 * 1024 * 1024))
+)
+
 GEONODE_CORE_APPS = (
     # GeoNode internal apps
     "geonode.api",
@@ -408,6 +450,7 @@ INSTALLED_APPS = (
     "dal",
     "dal_select2",
     "django.contrib.auth",
+    "django.contrib.postgres",
     "django.contrib.contenttypes",
     "django.contrib.sessions",
     "django.contrib.sites",
@@ -2273,7 +2316,7 @@ DEFAULT_DATASET_DOWNLOAD_HANDLER = "geonode.layers.download_handler.DatasetDownl
 
 DATASET_DOWNLOAD_HANDLERS = ast.literal_eval(os.getenv("DATASET_DOWNLOAD_HANDLERS", "[]"))
 
-DEFAULT_ASSET_HANDLER = "geonode.assets.local.LocalAssetHandler"
+DEFAULT_ASSET_HANDLER = "veogeo_geonode_storage_overlay.assets.LocalAssetHandler"
 ASSET_HANDLERS = [
     DEFAULT_ASSET_HANDLER,
 ]

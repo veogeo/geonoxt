@@ -51,6 +51,7 @@ from geonode.upload.celery_tasks import (
     UpdateDynamicTaskClass,
 )
 from geonode.upload.handlers.base import BaseHandler
+from veogeo_geonode_storage_overlay.task_files import persist_file_values
 from geonode.upload.handlers.utils import (
     GEOM_TYPE_MAPPING,
     STANDARD_TYPE_MAPPING,
@@ -1098,6 +1099,7 @@ class BaseVectorFileHandler(BaseHandler):
         and return the celery task object needed
         """
         handler_module_path = str(self)
+        files = persist_file_values(execution_id, files)
         return import_with_ogr2ogr.s(
             execution_id,
             files,

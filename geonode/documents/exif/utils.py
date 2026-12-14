@@ -21,6 +21,7 @@ import logging
 
 from slugify import slugify
 from datetime import datetime
+from veogeo_geonode_storages import StorageRef, storage_access
 
 logger = logging.getLogger(__name__)
 
@@ -69,6 +70,11 @@ def exif_extract_metadata_doc(doc):
         return None
 
     file_path = doc.files[0]
+    if isinstance(file_path, str) and file_path.startswith("storage://"):
+        from types import SimpleNamespace
+
+        with storage_access.local_path(StorageRef.from_value(file_path), purpose="document-exif") as local_path:
+            return exif_extract_metadata_doc(SimpleNamespace(files=[local_path], is_image=doc.is_image))
 
     if doc.is_image:
         from PIL import Image, ExifTags

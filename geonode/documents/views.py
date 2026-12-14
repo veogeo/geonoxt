@@ -164,11 +164,7 @@ class DocumentUploadView(CreateView):
 
         file = doc_form.pop("doc_file", None)
         if file:
-            tempdir = mkdtemp()
-            dirname = os.path.basename(tempdir)
-            name = Path(file.name)
-            filepath = storage_manager.save(f"{dirname}/{name.stem}{name.suffix.lower()}", file)
-            storage_path = storage_manager.path(filepath)
+            file.seek(0)
             self.object = document_manager.create(
                 None,
                 resource_type=Document,
@@ -181,15 +177,10 @@ class DocumentUploadView(CreateView):
                     link_type="uploaded",  # should be in geonode.base.enumerations.LINK_TYPES
                     data_title=doc_form.pop("title", file.name),
                     data_type=doc_form.pop("extension", None),
-                    files=[storage_path],
+                    files=[file],
                 ),
             )
 
-            # Removing the temp file
-            # TODO: creating a file and then cloning it as an Asset may be slow: we may want to
-            #       create the file directly in the asset dir or to move it
-            logger.info(f"Removing document temp dir {tempdir}")
-            shutil.rmtree(tempdir, ignore_errors=True)
 
         else:
             check_add_remote_resource_perm(self.request.user)

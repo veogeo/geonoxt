@@ -2340,6 +2340,34 @@
 +    enqueue_upload_task("geonode.upload.import_orchestrator", task_params, additional_kwargs)
  
      return "copy_raster", layer_name, alternate, exec_id
+@@ -177,14 +177,22 @@
+         publisher = DataPublisher(str(self))
+-        update_url = (
+-            f"{publisher.cat.service_url}/workspaces/{resource.workspace}/"
+-            f"coveragestores/{resource.alternate.split(':')[-1]}.xml"
+-        )
+-        payload = f"<coverageStore><url>{asset.location[0]}</url></coverageStore>"
++        from xml.sax.saxutils import escape
++        from veogeo_geonode_storage_overlay.location import from_location
++        from veogeo_geonode_storages import storage_access
++
++        source_ref = from_location(asset.location[0])
++        source_uri = storage_access.geoserver_uri(source_ref)
++        payload = f"<coverageStore><url>{escape(source_uri)}</url></coverageStore>"
++        store_collection = f"{publisher.cat.service_url}/workspaces/{resource.workspace}/coveragestores"
++        store_name = resource.alternate.split(":")[-1]
++        if source_uri.startswith("gs://"):
++            # imports is transient staging; the coverage must use the persistent asset object.
++            store_name = f"{store_name}_cog"
++        update_url = f"{store_collection}/{store_name}.xml"
+ 
+         response = publisher.cat.http_request(
+             url=update_url, data=payload, method="PUT", headers={"Content-Type": "application/xml"}
+         )
+         response.raise_for_status()
+         # update geoserver catalog
+         response = publisher.cat.http_request(url=f"{publisher.cat.service_url}/reload", method="POST")
+         response.raise_for_status()
 --- a/geonode/upload/handlers/common/remote.py
 +++ b/geonode/upload/handlers/common/remote.py
 @@ -28,7 +28,7 @@

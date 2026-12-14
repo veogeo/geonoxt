@@ -31,7 +31,8 @@ from django.contrib.auth import get_user_model
 
 from geonode.base.auth import get_or_create_token
 from geonode.thumbs.exceptions import ThumbnailError
-from geonode.storage.manager import storage_manager
+from veogeo_geonode_storage_overlay.location import from_location
+from veogeo_geonode_storages import CapabilityNotSupported, StorageRef, storage_access
 
 logger = logging.getLogger(__name__)
 
@@ -439,13 +440,16 @@ def thumb_path(filename):
 
 def thumb_exists(filename):
     """Determine if a thumbnail file exists in storage"""
-    return storage_manager.exists(thumb_path(filename))
+    path = thumb_path(filename)
+    ref = from_location(path) if os.path.isabs(path) else StorageRef("media", path)
+    return storage_access.exists(ref)
 
 
 def thumb_size(filepath):
     """Determine if a thumbnail file size in storage"""
-    if storage_manager.exists(filepath):
-        return storage_manager.size(filepath)
+    ref = from_location(filepath) if os.path.isabs(filepath) else StorageRef("media", filepath)
+    if storage_access.exists(ref):
+        return storage_access.size(ref)
     elif os.path.exists(filepath):
         return os.path.getsize(filepath)
     return 0
@@ -453,17 +457,26 @@ def thumb_size(filepath):
 
 def get_thumbs():
     """Fetches a list of all stored thumbnails"""
-    if not storage_manager.exists(settings.THUMBNAIL_LOCATION):
-        return []
-    subdirs, thumbs = storage_manager.listdir(settings.THUMBNAIL_LOCATION)
-    return thumbs
+    try:
+        _subdirs, thumbs = storage_access.listdir(StorageRef("media", settings.THUMBNAIL_LOCATION))
+        return thumbs
+    except CapabilityNotSupported:
+        from geonode.base.models import ResourceBase
+
+        return [
+            os.path.basename(path)
+            for path in ResourceBase.objects.exclude(thumbnail_path__isnull=True)
+            .exclude(thumbnail_path="")
+            .values_list("thumbnail_path", flat=True)
+        ]
 
 
 def remove_thumb(filename):
     """Delete a thumbnail from storage"""
     path = thumb_path(filename)
-    if storage_manager.exists(path):
-        storage_manager.delete(path)
+    ref = from_location(path) if os.path.isabs(path) else StorageRef("media", path)
+    if storage_access.exists(ref):
+        storage_access.delete(ref)
 
 
 def remove_thumbs(name):

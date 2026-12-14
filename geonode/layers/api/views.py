@@ -43,7 +43,7 @@ from rest_framework.exceptions import NotFound, PermissionDenied
 from django.shortcuts import get_object_or_404
 from django.http import JsonResponse
 
-from geonode.storage.manager import StorageManager
+from veogeo_geonode_storage_overlay.request_files import RequestFileStage
 
 from .serializers import (
     DatasetSerializer,
@@ -135,7 +135,7 @@ class DatasetViewSet(ApiPresetsInitializer, MultiLangViewMixin, DynamicModelView
         --form 'metadata_file=@/home/user/metadata.xml'
         """
         out = {}
-        storage_manager = None
+        file_stage = None
         if not self.queryset.filter(id=pk).exists():
             raise NotFound(detail=f"Dataset with ID {pk} is not available")
         serializer = self.serializer_class(data=request.data)
@@ -145,10 +145,8 @@ class DatasetViewSet(ApiPresetsInitializer, MultiLangViewMixin, DynamicModelView
             data = serializer.data.copy()
             if not data["metadata_file"]:
                 raise InvalidMetadataException(detail="A valid metadata file must be specified")
-            storage_manager = StorageManager(remote_files=data)
-            storage_manager.clone_remote_files()
-            file = storage_manager.get_retrieved_paths()
-            metadata_file = file["metadata_file"]
+            file_stage = RequestFileStage({"metadata_file": data["metadata_file"]})
+            metadata_file = file_stage.create()["metadata_file"]
             dataset = self.queryset.get(id=pk)
             try:
                 dataset_uuid, vals, regions, keywords, _ = parse_metadata(open(metadata_file).read())
@@ -169,8 +167,8 @@ class DatasetViewSet(ApiPresetsInitializer, MultiLangViewMixin, DynamicModelView
         except Exception as e:
             raise e
         finally:
-            if storage_manager:
-                storage_manager.delete_retrieved_paths()
+            if file_stage:
+                file_stage.close()
 
     @action(detail=True, methods=["get"])
     def maplayers(self, request, pk=None, *args, **kwargs):

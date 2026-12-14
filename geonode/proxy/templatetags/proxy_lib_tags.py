@@ -25,7 +25,8 @@ from django import template
 from django.conf import settings
 from django.urls import reverse
 from django.utils.translation import gettext_lazy as _
-from geonode.storage.manager import storage_manager
+from veogeo_geonode_storage_overlay.location import from_location
+from veogeo_geonode_storages import storage_access
 
 from urllib.parse import urlsplit, urljoin
 
@@ -58,7 +59,7 @@ def original_link_available(context, resourceid, url):
             files = asset_obj.location if asset_obj else []
             for file in files:
                 dataset_files.append(file)
-                if not storage_manager.exists(file):
+                if not storage_access.exists(from_location(file)):
                     return False
         except Exception:
             traceback.print_exc()

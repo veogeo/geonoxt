@@ -40,6 +40,7 @@ from geonode.br.models import RestoredBackup
 from geonode.br.tasks import restore_notification
 from geonode.utils import DisableDjangoSignals, copy_tree, extract_archive, chmod_tree
 from geonode.base.models import Configuration
+from veogeo_geonode_storage_overlay.archive import restore_asset_objects
 
 from django.conf import settings
 from django.contrib.auth import get_user_model
@@ -398,6 +399,8 @@ class Command(BaseCommand):
                         self.restore_folder(config, media_root, media_folder)
                         logger.info("*** Restore assets root...")
                         self.restore_folder(config, assets_root, assets_folder)
+                        logger.info("*** Restore Django Storage dataset objects...")
+                        restore_asset_objects(target_folder)
 
                         # TODO improve this part, by saving the original asset_root path in a variable, then replace with the new one
 

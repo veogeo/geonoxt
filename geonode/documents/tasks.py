@@ -31,6 +31,8 @@ from geonode.assets.utils import get_default_asset
 
 from ..base.models import ResourceBase
 from .models import Document
+from veogeo_geonode_storage_overlay.location import from_location
+from veogeo_geonode_storages import storage_access
 
 logger = get_task_logger(__name__)
 
@@ -113,6 +115,33 @@ def create_document_thumbnail(self, object_id):
     asset = get_default_asset(document)
     if not asset and not document.doc_url:
         raise Exception("Document has neither an associated Asset nor a link, cannot generate thumbnail")
+
+    if asset:
+        ref = from_location(asset.location[0])
+        try:
+            if document.is_image:
+                with storage_access.open(ref, "rb") as source:
+                    image = Image.open(source)
+                    with io.BytesIO() as output:
+                        image.save(output, format="PNG")
+                        thumbnail_content = output.getvalue()
+            elif doc_renderer.supports(ref.name):
+                with storage_access.local_path(ref, purpose="document-thumbnail") as local_name:
+                    thumbnail_content = doc_renderer.render(local_name)
+                    preferred_centering = doc_renderer.preferred_crop_centering(local_name)
+                    if preferred_centering is not None:
+                        centering = preferred_centering
+        except Exception:
+            logger.exception("Could not generate thumbnail from stored document %s", document.pk)
+
+        if not thumbnail_content:
+            logger.warning("Thumbnail for document #%s empty.", object_id)
+            ResourceBase.objects.filter(id=document.id).update(thumbnail_url=None)
+        else:
+            filename = f"document-{document.uuid}-thumb.jpg"
+            document.save_thumbnail(filename, thumbnail_content, centering=centering)
+            logger.debug("Thumbnail for document #%s created.", object_id)
+        return
 
     if asset:
         handler = asset_handler_registry.get_handler(asset)

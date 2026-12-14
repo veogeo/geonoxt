@@ -39,7 +39,7 @@ from django.utils.module_loading import import_string
 from django.core.exceptions import ObjectDoesNotExist
 
 from geonode.security.permissions import PermSpec, PermSpecCompact
-from geonode.storage.manager import storage_manager
+from veogeo_geonode_storages import CapabilityNotSupported, StorageRef, storage_access
 
 # Geonode functionality
 from geonode.base.models import Region
@@ -222,15 +222,19 @@ def get_valid_name(dataset_name):
 def delete_orphaned_datasets():
     """Delete orphaned layer files."""
     deleted = []
-    _, files = storage_manager.listdir("layers")
+    try:
+        _, files = storage_access.listdir(StorageRef("datasets", "layers"))
+    except CapabilityNotSupported:
+        logger.info("Skipping orphan dataset cleanup because this storage does not support listing")
+        return deleted
 
     for filename in files:
         if Dataset.objects.filter(file__icontains=filename).count() == 0:
             logger.debug(f"Deleting orphaned dataset file {filename}")
             try:
-                storage_manager.delete(os.path.join("layers", filename))
+                storage_access.delete(StorageRef("datasets", f"layers/{filename}"))
                 deleted.append(filename)
-            except NotImplementedError as e:
+            except CapabilityNotSupported as e:
                 logger.error(f"Failed to delete orphaned dataset file '{filename}': {e}")
 
     return deleted

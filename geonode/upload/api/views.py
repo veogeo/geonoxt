@@ -17,6 +17,7 @@
 #
 #########################################################################
 import logging
+import uuid
 from urllib.parse import urljoin, urlsplit
 from django.conf import settings
 from django.http import Http404, HttpResponse
@@ -36,7 +37,6 @@ from rest_framework.exceptions import ValidationError, APIException
 from rest_framework import status
 from geonode.base.api.views import ResourceBaseViewSet
 from geonode.base.models import ResourceBase
-from geonode.storage.manager import StorageManager
 from geonode.upload.api.permissions import UploadPermissionsFilter
 from geonode.upload.models import UploadParallelismLimit, UploadSizeLimit
 from geonode.upload.utils import ImporterRequestAction as ira
@@ -49,8 +49,8 @@ from rest_framework.parsers import FileUploadParser, MultiPartParser, JSONParser
 from rest_framework.permissions import IsAuthenticatedOrReadOnly
 from rest_framework.response import Response
 from geonode.proxy.utils import proxy_urls_registry
-from geonode.storage.manager import FileSystemStorageManager
 from geonode.security.utils import check_add_remote_resource_perm
+from veogeo_geonode_storage_overlay.request_files import RequestFileStage
 
 from geonode.upload.api.serializer import (
     UploadParallelismLimitSerializer,
@@ -148,7 +148,8 @@ class ImporterViewSet(DynamicModelViewSet):
                 code="invalid_action",
             )
         execution_id = None
-        storage_manager = None
+        file_stage = None
+        durable_file_refs = []
         serializer = self.get_serializer_class()
         data = serializer(data=request.data)
         # serializer data validation
@@ -162,17 +163,17 @@ class ImporterViewSet(DynamicModelViewSet):
             check_add_remote_resource_perm(request.user)
 
         try:
-            # clone the memory files into local file system
+            # Keep filename-based validation and ZIP inspection inside a private
+            # request-scoped staging directory. Durable bytes are stored before
+            # the asynchronous import task is queued.
             if "url" not in _data and not _data.get("is_empty", False):
-                storage_manager = StorageManager(
-                    remote_files={k: v for k, v in _data.items() if k.endswith("_file")},
-                    concrete_storage_manager=FileSystemStorageManager(),
-                )
-                storage_manager.clone_remote_files(create_tempdir=True, unzip=False)
-                # validate the upload
-                self.validate_upload(request, storage_manager)
-                # merging the new local path with the input payload
-                _data = _data | storage_manager.get_retrieved_paths()
+                uploaded_files = {
+                    key: value[0] if isinstance(value, list) else value
+                    for key, value in request.FILES.items()
+                }
+                self.validate_upload(request, uploaded_files)
+                file_stage = RequestFileStage(uploaded_files)
+                _data = _data | file_stage.create()
             # checking the correct handler for the uploaded files
             handler = orchestrator.get_handler(_data)
             # not file but handler means that is a remote resource
@@ -184,9 +185,14 @@ class ImporterViewSet(DynamicModelViewSet):
                     # we should register the hosts for the proxy
                     proxy_urls_registry.register_host(urlsplit(extracted_params["url"]).hostname)
 
+                from veogeo_geonode_storage_overlay.task_files import persist_local_input_files
+
+                _files, durable_file_refs = persist_local_input_files(
+                    _files, f"upload-{uuid.uuid4().hex}"
+                )
                 input_params = {
                     **{"files": _files, "handler_module_path": str(handler)},
-                    **{"temporary_files": _files},
+                    **{"temporary_files": {"_veogeo_generated": durable_file_refs}},
                     **extracted_params,
                 }
 
@@ -204,14 +210,19 @@ class ImporterViewSet(DynamicModelViewSet):
 
                 # the first step of the action is not always the start_import, a clone starts with the copy
                 sig = import_orchestrator.s(
-                    _data, str(execution_id), handler=str(handler), action=action, step=first_step
+                    _files, str(execution_id), handler=str(handler), action=action, step=first_step
                 )
                 sig.apply_async()
+                if file_stage:
+                    file_stage.close()
+                    file_stage = None
                 return Response(data={"execution_id": execution_id}, status=201)
         except Exception as e:
             # in case of any exception, is better to delete the
             # cloned files to keep the storage under control
-            self._cleanup_cloned_files(storage_manager)
+            if file_stage:
+                file_stage.close()
+            self._cleanup_storage_refs(durable_file_refs)
             if execution_id:
                 orchestrator.set_as_failed(execution_id=str(execution_id), reason=e)
             logger.exception(e)
@@ -219,21 +230,25 @@ class ImporterViewSet(DynamicModelViewSet):
                 raise
             raise ImportException(detail=_("An internal error occurred while processing the upload."))
 
-        self._cleanup_cloned_files(storage_manager)
+        if file_stage:
+            file_stage.close()
+        self._cleanup_storage_refs(durable_file_refs)
         raise ImportException(detail="No handlers found for this dataset type/action")
 
-    def _cleanup_cloned_files(self, storage_manager):
-        """Remove the locally cloned upload files"""
-        if storage_manager:
-            try:
-                storage_manager.delete_retrieved_paths(force=True)
-            except Exception as _exc:
-                logger.warning(_exc)
+    @staticmethod
+    def _cleanup_storage_refs(refs):
+        from veogeo_geonode_storages import StorageRef, storage_access
 
-    def validate_upload(self, request, storage_manager):
+        for value in refs:
+            try:
+                storage_access.delete(StorageRef.from_value(value))
+            except Exception:
+                logger.exception("Could not remove a staged importer object %s", value)
+
+    def validate_upload(self, request, files):
         upload_validator = UploadLimitValidator(request.user)
         upload_validator.validate_parallelism_limit_per_user()
-        upload_validator.validate_files_sum_of_sizes(storage_manager.data_retriever)
+        upload_validator.validate_files_sum_of_sizes(files)
 
 
 class ResourceImporter(DynamicModelViewSet):

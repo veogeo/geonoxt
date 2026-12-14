@@ -17,7 +17,6 @@
 #
 #########################################################################
 import io
-import os
 import re
 import gzip
 import logging
@@ -29,7 +28,7 @@ from urllib.parse import urlparse, urlsplit, urljoin
 
 from django.conf import settings
 from django.template import loader
-from django.http import HttpResponse, StreamingHttpResponse
+from django.http import HttpResponse
 from django.db.models import signals
 from django.views.generic import View
 from django.http.request import validate_host
@@ -39,7 +38,6 @@ from django.views.decorators.csrf import requires_csrf_token
 from geonode.layers.models import Dataset
 from geonode.base.models import ResourceBase
 from geonode.services.models import Service
-from geonode.storage.manager import storage_manager
 from geonode.utils import (
     resolve_object,
     check_ogc_backend,
@@ -58,7 +56,7 @@ from geonode.base import register_event
 from geonode.base.auth import get_auth_user, get_token_from_auth_header
 from geonode.geoserver.helpers import ogc_server_settings
 from geonode.assets.utils import get_default_asset
-from zipstream import ZipStream
+from geonode.assets.handlers import asset_handler_registry
 from .utils import proxy_urls_registry
 
 logger = logging.getLogger(__name__)
@@ -314,26 +312,9 @@ def download(request, resourceid, sender=Dataset):
     )
 
     if isinstance(instance, ResourceBase):
-        dataset_files = []
         try:
             asset_obj = get_default_asset(instance)
-            # Copy all Dataset related files into a temporary folder
-            files = asset_obj.location if asset_obj else []
-            for file_path in files:
-                if storage_manager.exists(file_path):
-                    dataset_files.append(file_path)
-                else:
-                    return HttpResponse(
-                        loader.render_to_string(
-                            "401.html",
-                            context={"error_title": _("No files found."), "error_message": _no_files_found},
-                            request=request,
-                        ),
-                        status=404,
-                    )
-
-            # Check we can access the original files
-            if not dataset_files:
+            if not asset_obj or not asset_obj.location:
                 return HttpResponse(
                     loader.render_to_string(
                         "401.html",
@@ -343,20 +324,11 @@ def download(request, resourceid, sender=Dataset):
                     status=404,
                 )
 
-            # ZIP everything and return
-            target_file_name = "".join([instance.name, ".zip"])
+            target_file_name = f"{instance.name}.zip"
             register_event(request, "download", instance)
-            folder = os.path.dirname(dataset_files[0])
-
-            zs = ZipStream.from_path(folder, arcname="/")
-            return StreamingHttpResponse(
-                zs,
-                content_type="application/zip",
-                headers={
-                    "Content-Disposition": f"attachment; filename={target_file_name}",
-                    "Content-Length": len(zs),
-                    "Last-Modified": zs.last_modified,
-                },
+            handler = asset_handler_registry.get_handler(asset_obj)
+            return handler.get_download_handler(asset_obj).create_response(
+                asset_obj, attachment=True, basename=target_file_name
             )
         except NotImplementedError:
             traceback.print_exc()

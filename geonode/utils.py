@@ -68,7 +68,8 @@ from django.utils.translation import gettext_lazy as _
 from geonode import geoserver, GeoNodeException  # noqa
 from geonode.compat import ensure_string
 from geonode.layers.enumerations import GXP_PTYPES
-from geonode.storage.manager import storage_manager
+from veogeo_geonode_storage_overlay.location import from_location
+from veogeo_geonode_storages import StorageRef, storage_access
 from geonode.services.serviceprocessors import get_available_service_types
 from geonode.base.auth import (
     extend_token,
@@ -1696,13 +1697,16 @@ def is_monochromatic_image(image_url, image_data=None, image_path=None):
 
     def get_thumb_handler(url, image_path=None):
         # prefer the stored path, parsing the url is unreliable with an absolute MEDIA_URL
-        if image_path and storage_manager.exists(image_path):
-            return storage_manager.open(image_path)
+        if image_path:
+            ref = from_location(image_path) if os.path.isabs(image_path) else StorageRef("media", image_path)
+            if storage_access.exists(ref):
+                return storage_access.open(ref, "rb")
         if is_local_media(url):
             _index = url.find(settings.MEDIA_URL)
             _thumb_path = urlparse(url[_index + len(settings.MEDIA_URL) :]).path
-            if storage_manager.exists(_thumb_path):
-                return storage_manager.open(_thumb_path)
+            ref = from_location(_thumb_path) if os.path.isabs(_thumb_path) else StorageRef("media", _thumb_path)
+            if storage_access.exists(ref):
+                return storage_access.open(ref, "rb")
         return None
 
     def verify_image(stream):

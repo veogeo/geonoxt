@@ -63,6 +63,7 @@ from geonode.upload.utils import (
     ImporterRequestAction as ira,
 )
 from geonode.upload.handlers.base import BaseHandler
+from veogeo_geonode_storage_overlay.task_files import execution_file_context
 
 logger = logging.getLogger("importer")
 
@@ -85,6 +86,20 @@ class ErrorBaseTaskClass(Task):
 
 
 class UpdateTaskClass(Task):
+    def __call__(self, *args, **kwargs):
+        file_tasks = {
+            "geonode.upload.import_resource",
+            "geonode.upload.publish_resource",
+            "geonode.upload.create_geonode_resource",
+            "geonode.upload.upsert_data",
+            "geonode.upload.refresh_geonode_resource",
+            "geonode.upload.import_with_ogr2ogr",
+        }
+        if not args or self.name not in file_tasks:
+            return super().__call__(*args, **kwargs)
+        with execution_file_context(args[0], args, kwargs) as (_context, task_args, task_kwargs):
+            return super().__call__(*task_args, **task_kwargs)
+
     max_retries = 3
     track_started = True
     # We need a flag to check if the current task is the import_resource
@@ -195,6 +210,20 @@ class UpdateTaskClass(Task):
 
 
 class UpdateDynamicTaskClass(Task):
+    def __call__(self, *args, **kwargs):
+        file_tasks = {
+            "geonode.upload.import_resource",
+            "geonode.upload.publish_resource",
+            "geonode.upload.create_geonode_resource",
+            "geonode.upload.upsert_data",
+            "geonode.upload.refresh_geonode_resource",
+            "geonode.upload.import_with_ogr2ogr",
+        }
+        if not args or self.name not in file_tasks:
+            return super().__call__(*args, **kwargs)
+        with execution_file_context(args[0], args, kwargs) as (_context, task_args, task_kwargs):
+            return super().__call__(*task_args, **task_kwargs)
+
     max_retries = 3
     track_started = True
 

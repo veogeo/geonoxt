@@ -22,15 +22,15 @@ import dataclasses
 import io
 import logging
 import typing
-from pathlib import Path
 
 import requests
+from django.conf import settings
 from django.core.files import uploadedfile
 
 from geonode.base import enumerations
 from geonode.base.models import ResourceBase
 from geonode.resource.registry import resource_manager_registry
-from geonode.storage.manager import storage_manager
+from veogeo_geonode_storages import StorageRef, storage_access
 
 from .. import (
     config,
@@ -263,41 +263,37 @@ class BaseHarvesterWorker(abc.ABC):
         return result
 
 
-def download_resource_file(url: str, target_name: str) -> Path:
-    """Download a resource file and store it using GeoNode's `storage_manager`.
-
-    Downloads use the django `UploadedFile` helper classes. Depending on the size of the
-    remote resource, we may download it into an in-memory buffer or store it on a
-    temporary location on disk. After having downloaded the file, we use `storage_manager`
-    to save it in the appropriate location.
-
-    """
-
+def download_resource_file(url: str, target_name: str) -> StorageRef:
+    """Download a resource into the configured dataset storage and return its reference."""
     response = requests.get(url, stream=True)
-    response.raise_for_status()
-    file_size = response.headers.get("Content-Length")
-    content_type = response.headers.get("Content-Type")
-    charset = response.apparent_encoding
-    size_threshold = config.get_setting("HARVESTED_RESOURCE_FILE_MAX_MEMORY_SIZE")
-    if file_size is not None and int(file_size) < size_threshold:
-        logger.debug("Downloading to an in-memory buffer...")
-        buf = io.BytesIO()
-        file_ = uploadedfile.InMemoryUploadedFile(buf, None, target_name, content_type, file_size, charset)
-    else:
-        logger.debug("Downloading to a temporary file...")
-        file_ = uploadedfile.TemporaryUploadedFile(target_name, content_type, file_size, charset)
-        # NOTE: there is no need to explicitly delete the file represented by
-        # `file_`, it is being deleted implicitly
-    with file_.open("wb+") as fd:
-        for chunk in response.iter_content(chunk_size=None, decode_unicode=False):
-            fd.write(chunk)
-        fd.seek(0)
-        if storage_manager.exists(target_name):
-            logger.debug(f"file {target_name!r} already exists, replacing...")
-            storage_manager.delete(target_name)
-        file_name = storage_manager.save(target_name, fd)
-        result = Path(storage_manager.path(file_name))
-    return result
+    file_ = None
+    try:
+        response.raise_for_status()
+        file_size = response.headers.get("Content-Length")
+        content_type = response.headers.get("Content-Type")
+        charset = response.apparent_encoding
+        size_threshold = config.get_setting("HARVESTED_RESOURCE_FILE_MAX_MEMORY_SIZE")
+        if file_size is not None and int(file_size) < size_threshold:
+            buf = io.BytesIO()
+            file_ = uploadedfile.InMemoryUploadedFile(buf, None, target_name, content_type, file_size, charset)
+        else:
+            file_ = uploadedfile.TemporaryUploadedFile(target_name, content_type, file_size, charset)
+
+        with file_.open("wb+") as destination:
+            for chunk in response.iter_content(chunk_size=1024 * 1024, decode_unicode=False):
+                if chunk:
+                    destination.write(chunk)
+            destination.seek(0)
+            alias = getattr(settings, "VEOGEO_DATASETS_STORAGE_ALIAS", "datasets")
+            key = target_name.replace("\\", "/").lstrip("/")
+            ref = StorageRef(alias, key)
+            if storage_access.exists(ref):
+                return storage_access.replace(ref, destination)
+            return storage_access.save(ref, destination)
+    finally:
+        response.close()
+        if file_ is not None:
+            file_.close()
 
 
 def _consolidate_resource_keywords(

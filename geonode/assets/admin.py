@@ -4,7 +4,7 @@ from django.db import models
 from django.forms import widgets
 from django.contrib import admin
 
-from geonode.assets.local import LocalAssetHandler
+from veogeo_geonode_storage_overlay.assets import LocalAssetHandler
 from geonode.assets.models import LocalAsset
 from geonode.base.models import Link
 

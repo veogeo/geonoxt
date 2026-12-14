@@ -34,6 +34,7 @@ from geonode.resource.models import ExecutionRequest
 from geonode.upload.api.exceptions import ImportException
 from geonode.upload.celery_tasks import UpdateTaskClass, import_orchestrator
 from geonode.upload.handlers.base import BaseHandler
+from veogeo_geonode_storage_overlay.task_files import reference_for_local_path
 from geonode.upload.handlers.geotiff.exceptions import InvalidGeoTiffException
 from geonode.upload.handlers.utils import create_alternate, should_be_imported
 from geonode.upload.models import ResourceHandlerInfo
@@ -47,6 +48,9 @@ from geonode.storage.manager import storage_manager
 from geonode.assets.handlers import asset_handler_registry
 from geonode.assets.models import Asset
 from geonode.assets.utils import create_link
+from veogeo_geonode_storage_overlay.location import from_location
+from veogeo_geonode_storages import storage_access
+from xml.sax.saxutils import escape
 
 logger = logging.getLogger("importer")
 
@@ -179,12 +183,33 @@ class BaseRasterFileHandler(BaseHandler):
             f"{publisher.cat.service_url}/workspaces/{resource.workspace}/"
             f"coveragestores/{resource.alternate.split(':')[-1]}.xml"
         )
-        payload = f"<coverageStore><url>{asset.location[0]}</url></coverageStore>"
+        source_ref = from_location(asset.location[0])
+        source_uri = escape(storage_access.geoserver_uri(source_ref))
+        payload = f"<coverageStore><url>{source_uri}</url></coverageStore>"
 
         response = publisher.cat.http_request(
             url=update_url, data=payload, method="PUT", headers={"Content-Type": "application/xml"}
         )
         response.raise_for_status()
+        # The COG store is initially registered against the import staging
+        # object. That object is removed when the execution request finishes;
+        # point the published COG store at the durable LocalAsset copy before
+        # importer cleanup runs.
+        cog_store_url = (
+            f"{publisher.cat.service_url}/workspaces/{resource.workspace}/"
+            f"coveragestores/{resource.alternate.split(':')[-1]}_cog"
+        )
+        cog_store = publisher.cat.http_request(url=f"{cog_store_url}.json", method="GET")
+        if cog_store.status_code == 200:
+            response = publisher.cat.http_request(
+                url=f"{cog_store_url}.xml",
+                data=payload,
+                method="PUT",
+                headers={"Content-Type": "application/xml"},
+            )
+            response.raise_for_status()
+        elif cog_store.status_code != 404:
+            cog_store.raise_for_status()
         # update geoserver catalog
         response = publisher.cat.http_request(url=f"{publisher.cat.service_url}/reload", method="POST")
         response.raise_for_status()
@@ -264,14 +289,28 @@ class BaseRasterFileHandler(BaseHandler):
                 }
             ]
 
-        layers = gdal.Open(files.get("base_file"))
-        if not layers:
-            return []
+        file_path = files.get("base_file")
+        execution_id = kwargs.get("exec_id")
+        source_ref = reference_for_local_path(file_path, execution_id)
+        if source_ref:
+            with storage_access.gdal_dataset(
+                source_ref,
+                open_flags=gdal.OF_READONLY | gdal.OF_RASTER,
+                local_fallback_path=file_path,
+            ) as layers:
+                if not layers:
+                    return []
+                crs = self.identify_authority(layers) if layers.GetSpatialRef() else None
+        else:
+            layers = gdal.Open(file_path)
+            if not layers:
+                return []
+            crs = self.identify_authority(layers) if layers.GetSpatialRef() else None
         return [
             {
                 "name": alternate or layer_name,
-                "crs": (self.identify_authority(layers) if layers.GetSpatialRef() else None),
-                "raster_path": files.get("base_file"),
+                "crs": crs,
+                "raster_path": file_path,
             }
         ]
 

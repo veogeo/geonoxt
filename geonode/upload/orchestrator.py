@@ -114,7 +114,9 @@ class ImportOrchestrator:
         req = ExecutionRequest.objects.filter(exec_id=exec_id)
         if not req.exists():
             raise ImportException("The selected UUID does not exists")
-        return req.first()
+        from veogeo_geonode_storage_overlay.task_files import hydrate_execution
+
+        return hydrate_execution(req.first())
 
     def perform_next_step(
         self,
@@ -200,6 +202,13 @@ class ImportOrchestrator:
             self.set_as_failed(execution_id, reason=error_handler(e, execution_id))
             raise e
 
+    @staticmethod
+    def _cleanup_staged_import_files(execution_id):
+        from geonode.upload.handlers.base import BaseHandler
+
+        execution = ExecutionRequest.objects.filter(exec_id=execution_id).first()
+        BaseHandler.remove_temporary_file(execution)
+
     def set_as_failed(self, execution_id, reason=None, delete_file=True):
         """
         Utility method to set the ExecutionRequest object to fail
@@ -220,6 +229,7 @@ class ImportOrchestrator:
                 asset = asset_handler.objects.filter(pk=exec_obj.input_params["asset_id"])
                 if asset.exists():
                     asset.first().delete()
+        self._cleanup_staged_import_files(execution_id)
 
     def set_as_partially_failed(self, execution_id, reason=None):
         """
@@ -232,6 +242,7 @@ class ImportOrchestrator:
             last_updated=timezone.now(),
             log=f"The execution is completed, but the following layers are not imported: \n {', '.join(reason)}. Check the logs for additional infos",
         )
+        self._cleanup_staged_import_files(execution_id)
 
     def set_as_completed(self, execution_id):
         """
@@ -243,6 +254,7 @@ class ImportOrchestrator:
             finished=timezone.now(),
             last_updated=timezone.now(),
         )
+        self._cleanup_staged_import_files(execution_id)
 
     def evaluate_execution_progress(self, execution_id, _log=None, handler_module_path=None):
 
@@ -340,13 +352,24 @@ class ImportOrchestrator:
         """
         if status is not None:
             kwargs["status"] = status
+        if "input_params" in kwargs:
+            from veogeo_geonode_storage_overlay.task_files import persist_execution_params
+
+            kwargs["input_params"] = persist_execution_params(execution_id, kwargs["input_params"])
 
         ExecutionRequest.objects.filter(exec_id=execution_id).update(**kwargs)
 
     def update_execution_request_obj(self, _exec_obj, payload):
+        if "input_params" in payload:
+            from veogeo_geonode_storage_overlay.task_files import persist_execution_params
+
+            payload = dict(payload)
+            payload["input_params"] = persist_execution_params(_exec_obj.exec_id, payload["input_params"])
         ExecutionRequest.objects.filter(pk=_exec_obj.pk).update(**payload)
         _exec_obj.refresh_from_db()
-        return _exec_obj
+        from veogeo_geonode_storage_overlay.task_files import hydrate_execution
+
+        return hydrate_execution(_exec_obj)
 
     def _last_step(self, execution_id, handler_module_path):
         """
