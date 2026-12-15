@@ -78,7 +78,6 @@ def main() -> None:
         "geonode-taskferry-geoserver-tasks.patch",
         "geonode-taskferry-upload-harvesting.patch",
         "geonode-cog-publication.patch",
-        "geonode-taskferry-django-postgres-app.patch",
         "geonode-taskferry-import-logging.patch",
         "geonode-taskferry-django-task-tests.patch",
         "geonode-taskferry-upload-test-compat.patch",
@@ -86,6 +85,8 @@ def main() -> None:
         "geonode-taskferry-policies.patch",
         "geonode-taskferry-runtime-compat.patch",
         "geonode-taskferry-cloudtasks-queue-id.patch",
+        "geonode-gcs-storage-dependency.patch",
+        "geonode-cloudrun-static-build.patch",
     )
     patches = []
     for patch_name in patch_names:

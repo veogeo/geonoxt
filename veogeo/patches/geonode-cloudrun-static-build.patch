@@ -1,0 +1,14 @@
+--- a/Dockerfile
++++ b/Dockerfile
+@@ -34,4 +34,11 @@
+         "geonode-dynamic-rest==2.3.0.3" \
+         "geonode-pinax-notifications==6.0.0.4"
+
++# Cloud Run instances need their own static files. Avoid manifest rewriting of
++# third-party source-map references that are absent from published wheels.
++RUN DJANGO_SETTINGS_MODULE=geonode.settings \
++    STATIC_ROOT=/usr/src/geonode/staticfiles \
++    CACHE_BUSTING_STATIC_ENABLED=False COMPRESS_STATIC_FILES=True \
++    python manage.py collectstatic --noinput
++
+ EXPOSE 8000

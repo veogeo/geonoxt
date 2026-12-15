@@ -345,7 +345,7 @@ locals {
           location    = "assets"
         }
       }
-      staticfiles = { BACKEND = "whitenoise.storage.CompressedManifestStaticFilesStorage" }
+      staticfiles = { BACKEND = "whitenoise.storage.CompressedStaticFilesStorage" }
     })
     VEOGEO_STORAGES_VSI = jsonencode({
       datasets = {

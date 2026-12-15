@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Validate release inputs and optionally the materialized application."""
 import argparse
+import ast
 import json
 import re
 import subprocess
@@ -34,13 +35,30 @@ require(re.fullmatch(r"[0-9a-f]{64}", lock["mapstore"]["sha256"]), "Invalid whee
 require(all(p["geoserver_cloud_tag"] == gs["tag"] for p in lock["profiles"].values()), "Local and Cloud Run tags differ")
 subprocess.run(["git", "merge-base", "--is-ancestor", lock["geonoxt"]["base_commit"], "HEAD"], cwd=root, check=True)
 if args.context:
+    settings = ast.parse((args.context / "geonode/settings.py").read_text())
+    installed = [
+        node.value for node in settings.body
+        if isinstance(node, ast.Assign)
+        and any(isinstance(target, ast.Name) and target.id == "INSTALLED_APPS" for target in node.targets)
+    ]
+    require(len(installed) == 1 and isinstance(installed[0], (ast.Tuple, ast.List)),
+            "Unexpected INSTALLED_APPS definition")
+    app_names = [item.value for item in installed[0].elts if isinstance(item, ast.Constant) and isinstance(item.value, str)]
+    require(len(app_names) == len(set(app_names)), "Duplicate INSTALLED_APPS in materialized settings")
+    require(app_names.count("django.contrib.postgres") == 1, "Postgres app must be registered once")
     project = (args.context / "pyproject.toml").read_text()
+    require('"google-cloud-storage==3.18.1"' in project, "GCS storage dependency missing")
     wheel = lock["mapstore"]["wheel"] + "#sha256=" + lock["mapstore"]["sha256"]
     # The published wheel declares Django <5.3. Install it separately with
     # --no-deps so pip does not downgrade the application framework.
     require(not re.search(r"django[_-]geonode[_-]mapstore[_-]client", project, re.I),
             "MapStore must be installed separately from project dependencies")
     dockerfile = (args.context / "Dockerfile").read_text()
+    require("python manage.py collectstatic --noinput" in dockerfile, "Cloud Run static build missing")
+    require("COMPRESS_STATIC_FILES=True" in dockerfile, "Cloud Run static compression missing")
+    cloud_profile = (root / "deployments/cloud-run/main.tf").read_text()
+    require('staticfiles = { BACKEND = "whitenoise.storage.CompressedStaticFilesStorage" }' in cloud_profile,
+            "Cloud Run static backend differs from build")
     references = [line for line in dockerfile.splitlines() if "django_geonode_mapstore_client @" in line]
     require(len(references) == 1 and wheel in references[0], "Dockerfile MapStore release differs from lock")
     require("pip install --no-cache-dir --no-deps" in dockerfile,
