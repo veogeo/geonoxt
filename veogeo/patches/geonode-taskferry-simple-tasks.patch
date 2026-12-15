@@ -223,14 +223,11 @@
      return wrap
 --- a/geonode/br/management/commands/restore.py
 +++ b/geonode/br/management/commands/restore.py
-@@ -38,6 +38,7 @@
- 
+@@ -39,3 +39,4 @@
  from geonode.br.models import RestoredBackup
  from geonode.br.tasks import restore_notification
 +from geonode.taskferry_support import enqueue_taskferry
  from geonode.utils import DisableDjangoSignals, copy_tree, extract_archive, chmod_tree
- from geonode.base.models import Configuration
- 
 @@ -276,9 +277,7 @@
                      chmod_tree(assets_root)
                  except Exception as e:

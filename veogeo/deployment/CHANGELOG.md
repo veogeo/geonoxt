@@ -1,5 +1,24 @@
 # GeoNoXT deployment changelog
 
+## 2026-12-14 — Publicación verificada de GeoTIFF como COG
+
+El parche mantenido `geonode-cog-publication.patch` se aplica después de
+`geonode-taskferry-upload-harvesting.patch` al GeoNode incluido en GeoNoXT
+`cn-vg` (`3d1916d7aa6a0d0a64c082382e7257417f3dffe5`). Para los raster de GCS,
+el overlay convierte con el driver COG de GDAL, comprueba
+`IMAGE_STRUCTURE:LAYOUT=COG` antes de reemplazar el objeto durable y publica una
+tienda COG con GeoServer. Al terminar de crear el asset, repunta la tienda al
+objeto persistente; los reemplazos eliminan metadatos GeoServer sin purgar el
+archivo de almacenamiento de Django. Los raster en almacenamiento local
+conservan su flujo GeoTIFF.
+
+El cambio actualiza también los hunks de empaquetado y Taskferry que habían
+quedado anclados a contextos anteriores: el materializador ahora aplica todos
+los parches al HEAD indicado. La materialización del contexto pasó localmente;
+las pruebas unitarias y de GDAL requieren el entorno de GeoNode y aún deben
+ejecutarse en CI/runtime antes del despliegue. El target de este parche es el
+GeoNode archivado desde el HEAD de GeoNoXT, no un checkout upstream modificado.
+
 ## 2026-12-03 — Visor de datasets y acceso anónimo
 
 MapStore `b50a79f11` (Actions `47067360516`) separa la comprobación de
