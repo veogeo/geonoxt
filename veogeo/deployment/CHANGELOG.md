@@ -1,5 +1,12 @@
 # GeoNoXT deployment changelog
 
+## 2026-12-15 — MapStore en la imagen Cloud Run
+
+Se actualiza el parche del Dockerfile para que la instalación posterior a
+pyproject use el mismo wheel y SHA-256 del lock. El verificador comprueba ambas
+referencias en el contexto materializado para impedir que el build instale
+una versión anterior.
+
 ## 2026-12-15 — Procedencia de Cloud Run y MapStore
 
 Se añade el lock de release en deployments/cloud-run/overlays y un verificador
