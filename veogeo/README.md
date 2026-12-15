@@ -24,6 +24,9 @@ replacing the current generated source.
 - `patches/geonode-cloud-overlay.patch`: settings, authentication/ACL adapters,
   test coverage, Docker Compose/runtime configuration, and related project
   integration changes.
+- `patches/geonode-cog-publication.patch`: ordered after the Taskferry upload
+  patch, this adds verified COG conversion/publication for GCS-backed GeoTIFFs
+  while preserving Django-owned objects during GeoServer replacement.
 - `apply-overlay.sh`: builds the isolated GeoNode source tree from `HEAD`, the
   integration patch, and the files under `src/`. It leaves the source checkout
   untouched and can be run again safely.

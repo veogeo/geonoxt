@@ -77,6 +77,7 @@ def main() -> None:
         "geonode-taskferry-simple-tasks.patch",
         "geonode-taskferry-geoserver-tasks.patch",
         "geonode-taskferry-upload-harvesting.patch",
+        "geonode-cog-publication.patch",
         "geonode-taskferry-django-postgres-app.patch",
         "geonode-taskferry-import-logging.patch",
         "geonode-taskferry-django-task-tests.patch",

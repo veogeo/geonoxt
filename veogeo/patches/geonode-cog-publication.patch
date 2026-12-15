@@ -1,0 +1,244 @@
+diff --git a/geonode/upload/handlers/common/raster.py b/geonode/upload/handlers/common/raster.py
+--- a/geonode/upload/handlers/common/raster.py
++++ b/geonode/upload/handlers/common/raster.py
+@@ -35,7 +35,13 @@
+ from geonode.upload.celery_tasks import UpdateTaskClass
+ from geonode.upload.taskferry import taskferry_upload_task, enqueue_upload_task
+ from geonode.upload.handlers.base import BaseHandler
+-from veogeo_geonode_storage_overlay.task_files import reference_for_local_path
++from veogeo_geonode_storage_overlay.task_files import (
++    geoserver_purge_mode,
++    prepare_geoserver_raster_source,
++    publish_geoserver_cog,
++    reference_for_local_path,
++    repoint_geoserver_raster_asset,
++)
+ from geonode.upload.handlers.geotiff.exceptions import InvalidGeoTiffException
+ from geonode.upload.handlers.utils import create_alternate, should_be_imported
+ from geonode.upload.models import ResourceHandlerInfo
+@@ -48,9 +54,7 @@
+ from geonode.assets.handlers import asset_handler_registry
+ from geonode.assets.models import Asset
+ from geonode.assets.utils import create_link
+-from veogeo_geonode_storage_overlay.location import from_location
+ from veogeo_geonode_storages import storage_access
+-from xml.sax.saxutils import escape
+
+ logger = logging.getLogger("importer")
+
+@@ -146,6 +150,17 @@
+         """
+         for _resource in resources:
+             try:
++                if _resource.get("store_type") == "COG":
++                    coverage_name = str(_resource.get("name", "")).split(":")[-1]
++                    publish_geoserver_cog(
++                        catalog=catalog,
++                        workspace=workspace,
++                        store_name=coverage_name,
++                        coverage_name=coverage_name,
++                        source_uri=_resource["source_uri"],
++                        crs=_resource.get("crs"),
++                    )
++                    continue
+                 catalog.create_coveragestore(
+                     _resource.get("name"),
+                     path=_resource.get("raster_path"),
+@@ -179,37 +194,12 @@
+         from geonode.upload.publisher import DataPublisher
+
+         publisher = DataPublisher(str(self))
+-        update_url = (
+-            f"{publisher.cat.service_url}/workspaces/{resource.workspace}/"
+-            f"coveragestores/{resource.alternate.split(':')[-1]}.xml"
+-        )
+-        source_ref = from_location(asset.location[0])
+-        source_uri = escape(storage_access.geoserver_uri(source_ref))
+-        payload = f"<coverageStore><url>{source_uri}</url></coverageStore>"
+-
+-        response = publisher.cat.http_request(
+-            url=update_url, data=payload, method="PUT", headers={"Content-Type": "application/xml"}
+-        )
+-        response.raise_for_status()
+-        # The COG store is initially registered against the import staging
+-        # object. That object is removed when the execution request finishes;
+-        # point the published COG store at the durable LocalAsset copy before
+-        # importer cleanup runs.
+-        cog_store_url = (
+-            f"{publisher.cat.service_url}/workspaces/{resource.workspace}/"
+-            f"coveragestores/{resource.alternate.split(':')[-1]}_cog"
+-        )
+-        cog_store = publisher.cat.http_request(url=f"{cog_store_url}.json", method="GET")
+-        if cog_store.status_code == 200:
+-            response = publisher.cat.http_request(
+-                url=f"{cog_store_url}.xml",
+-                data=payload,
+-                method="PUT",
+-                headers={"Content-Type": "application/xml"},
+-            )
+-            response.raise_for_status()
+-        elif cog_store.status_code != 404:
+-            cog_store.raise_for_status()
++        repoint_geoserver_raster_asset(
++            publisher.cat,
++            resource.workspace,
++            resource.alternate.split(":")[-1],
++            asset.location[0],
++        )
+         # update geoserver catalog
+         response = publisher.cat.http_request(url=f"{publisher.cat.service_url}/reload", method="POST")
+         response.raise_for_status()
+@@ -239,13 +229,15 @@
+             resource.get("name"),
+             resource.get("name").split(":")[-1],
+             f"{workspace.name}:{resource.get('name')}",
++            f"{resource.get('name').split(':')[-1]}_cog",
++            f"{workspace.name}:{resource.get('name').split(':')[-1]}_cog",
+         ]
+         for el in possible_layer_name:
+             store = catalog.get_store(el, workspace=workspace)
+             if store:
+                 break
+         if store:
+-            catalog.delete(store, purge="all", recurse=True)
++            catalog.delete(store, purge=geoserver_purge_mode(store), recurse=True)
+         return store
+
+     def _delete_resource(self, resource, catalog, workspace):
+@@ -260,7 +252,7 @@
+             if res:
+                 break
+         if res:
+-            catalog.delete(res, purge="all", recurse=True)
++            catalog.delete(res, purge=geoserver_purge_mode(getattr(res, "store", None)), recurse=True)
+
+     @staticmethod
+     def delete_resource(instance):
+@@ -281,11 +273,16 @@
+             if nl:
+                 files_list = nl.get("files") or []
+                 raster_path = files_list[0] if files_list else None
++            source_uri, store_type = prepare_geoserver_raster_source(
++                raster_path, kwargs.get("exec_id"), alternate or layer_name
++            )
+             return [
+                 {
+                     "name": alternate,
+                     "crs": ResourceBase.objects.filter(alternate=kwargs.get("original_dataset_alternate")).first().srid,
+                     "raster_path": raster_path,
++                    "source_uri": source_uri,
++                    "store_type": store_type,
+                 }
+             ]
+
+@@ -306,11 +303,16 @@
+             if not layers:
+                 return []
+             crs = self.identify_authority(layers) if layers.GetSpatialRef() else None
++        source_uri, store_type = prepare_geoserver_raster_source(
++            file_path, execution_id, alternate or layer_name
++        )
+         return [
+             {
+                 "name": alternate or layer_name,
+                 "crs": crs,
+                 "raster_path": file_path,
++                "source_uri": source_uri,
++                "store_type": store_type,
+             }
+         ]
+
+diff --git a/geonode/upload/handlers/common/tests_raster.py b/geonode/upload/handlers/common/tests_raster.py
+--- a/geonode/upload/handlers/common/tests_raster.py
++++ b/geonode/upload/handlers/common/tests_raster.py
+@@ -17,9 +17,14 @@
+ #
+ #########################################################################
+ from unittest.mock import MagicMock
++from pathlib import Path
++from tempfile import TemporaryDirectory
+ from django.test import TestCase
+ from mock import patch
+ from geonode.upload.handlers.common.raster import BaseRasterFileHandler
++from veogeo_geonode_storage_overlay.task_files import _translate_to_verified_cog
++from veogeo_geonode_storages.exceptions import CapabilityNotSupported
++from osgeo import gdal
+ from django.contrib.auth import get_user_model
+ from geonode.upload import project_dir
+ from geonode.upload.orchestrator import orchestrator
+@@ -52,6 +57,75 @@
+         expected = "Task: foo_task_name raised an error during actions for layer: alternate: my exception"
+         self.assertEqual(expected, actual)
+
++    @patch("geonode.upload.handlers.common.raster.publish_geoserver_cog")
++    def test_publish_resources_uses_verified_cog_store_for_cloud_assets(self, publish_cog):
++        resource = {
++            "name": "test_grid",
++            "store_type": "COG",
++            "source_uri": "gs://datasets/test_grid.tif",
++            "crs": "EPSG:3857",
++        }
++        catalog = MagicMock()
++        workspace = MagicMock()
++
++        result = self.handler.publish_resources([resource], catalog, MagicMock(), workspace)
++
++        self.assertTrue(result)
++        publish_cog.assert_called_once_with(
++            catalog=catalog,
++            workspace=workspace,
++            store_name="test_grid",
++            coverage_name="test_grid",
++            source_uri="gs://datasets/test_grid.tif",
++            crs="EPSG:3857",
++        )
++        catalog.create_coveragestore.assert_not_called()
++
++    def test_cog_translation_rejects_non_cog_layout(self):
++        class Dataset:
++            def FlushCache(self):
++                pass
++
++            def GetMetadataItem(self, name, domain):
++                return "TIFF" if name == "LAYOUT" else None
++
++            def GetMetadata(self, domain):
++                return {"LAYOUT": "TIFF"}
++
++        class FakeGdal:
++            def GetDriverByName(self, name):
++                return object()
++
++            def Translate(self, destination, source, **kwargs):
++                Path(destination).write_bytes(b"not a cog")
++                return Dataset()
++
++            def Open(self, path):
++                return Dataset()
++
++        with TemporaryDirectory() as tempdir:
++            source = Path(tempdir, "source.tif")
++            output = Path(tempdir, "output.tif")
++            source.write_bytes(b"source")
++            with self.assertRaisesRegex(CapabilityNotSupported, "LAYOUT=COG"):
++                _translate_to_verified_cog(source, output, FakeGdal())
++
++    def test_real_gdal_translation_reports_cog_layout(self):
++        if gdal.GetDriverByName("COG") is None:
++            self.skipTest("Installed GDAL has no COG driver")
++
++        with TemporaryDirectory() as tempdir:
++            source = str(Path(tempdir, "source.tif"))
++            output = str(Path(tempdir, "output.tif"))
++            dataset = gdal.GetDriverByName("GTiff").Create(source, 32, 32, 1, gdal.GDT_Byte)
++            dataset.GetRasterBand(1).Fill(1)
++            dataset = None
++            _translate_to_verified_cog(source, output, gdal)
++            verified = gdal.Open(output)
++            self.assertIsNotNone(verified)
++            self.assertEqual(verified.GetMetadataItem("LAYOUT", "IMAGE_STRUCTURE"), "COG")
++            verified = None
++
+     @patch("geonode.upload.handlers.common.vector.BaseVectorFileHandler.get_ogr2ogr_driver")
+     @patch("geonode.upload.handlers.common.raster.enqueue_upload_task")
+     def test_import_resource_should_not_be_imported(self, enqueue_upload_task, ogr2ogr_driver):

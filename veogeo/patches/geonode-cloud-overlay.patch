@@ -8509,8 +8509,8 @@ index 8ab5bcc3984..dd02bba00a0 100644
  [tool.setuptools.packages.find]
  where = ["."]
  exclude = ["tests*"]
--include = ["geonode*"]
-+include = ["geonode*", "geonoxt*"]
+-include = ["geonode*", "veogeo_geonode_storages*", "veogeo_geonode_storage_overlay*"]
++include = ["geonode*", "geonoxt*", "veogeo_geonode_storages*", "veogeo_geonode_storage_overlay*"]
  
  [tool.setuptools.dynamic]
  version = {attr = "geonode.__version_str__"}
