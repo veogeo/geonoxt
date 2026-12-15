@@ -39,7 +39,8 @@
       "region": "us-central1",
       "repository": "geonoxt-dev-images",
       "service": "geonoxt-dev-geoserver",
-      "acl_image": "us-central1-docker.pkg.dev/geonoxt-dev-1/geonoxt-dev-images/geoserver-cloud-acl@sha256:8cc54afe9ffbe2abcfa00abd19243a023dd7a2322e697c28fed67b6f69b0e1a5"
+      "acl_image": "us-central1-docker.pkg.dev/geonoxt-dev-1/geonoxt-dev-images/geoserver-cloud-acl@sha256:8cc54afe9ffbe2abcfa00abd19243a023dd7a2322e697c28fed67b6f69b0e1a5",
+      "geonode_image_tag": "cloudrun-cog-4410f320-20261215"
     }
   }
 }

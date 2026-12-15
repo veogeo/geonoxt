@@ -1,0 +1,14 @@
+{
+  "origin": "Verified existing local OpenTofu root",
+  "state_lineage": "19eb3ef4-a01c-c0ba-c961-ea05abe5a14d",
+  "state_serial": 139,
+  "verification": "plan -refresh=false and plan -refresh-only reported no changes; Cloud Run revisions matched live",
+  "source_sha256": {
+    "main.tf": "1918ba23c6293177e112cb024b72856baf92e642b086e75c52096abf4fea9178",
+    "variables.tf": "cd3e436822554cd768be300081986871b1f040d3cf5edd224e26b993086f2d73",
+    "versions.tf": "c1563cc61e5fb7a6f3240c6f44dcfe4bdcf877bd5a6259ceda69924ef1f06d3c",
+    "outputs.tf": "b30e14225b6950e964cb6b68bead222bae524356e1851c888f8927589a216515",
+    ".terraform.lock.hcl": "2ab43a8eaab781461120a15d8b259729f378b3c4444ee78a4ec68201e9cacdff",
+    "sizing/profiles.json": "a0852b683dd201147c1ff40702a8edccfe36844f1b9a1494144bbcd972bcf97b"
+  }
+}
