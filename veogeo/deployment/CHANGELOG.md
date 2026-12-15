@@ -482,3 +482,15 @@ original y su estado coinciden con GCP según los planes de diagnóstico. La
 validación del root incorporado mostró 0 altas, 3 cambios en sitio y 0 bajas.
 La separación de WMS y WFS en servicios escalables sigue pendiente de una
 migración de rutas, ya que el despliegue actual comparte localhost.
+
+## 2026-12-15 — GeoServer Cloud build f7a4286 fijado para Cloud Run
+
+El Actions run [49657994725](https://github.com/veogeo/geoserver-cloud/actions/runs/49657994725)
+terminó correctamente para el commit `f7a4286ec2f30df0fbecde22d6f1ae46eb7eea78`.
+Sus jobs amd64 y arm64 y la publicación multi-arquitectura finalizaron bien.
+El lock fija ahora este commit y sus ocho imágenes por digest en GHCR y en
+Artifact Registry. El flujo mantenido `build-and-push.sh` reflejó las imágenes
+a `us-central1-docker.pkg.dev/geonoxt-dev-1/geonoxt-dev-images`; los digests de
+ambos registros constan en `environment.lock.json`. Esto acredita build y
+procedencia, no una verificación de runtime. El perfil local y Cloud Run quedan
+sincronizados con el mismo tag. El pin de GeoNoXT apunta al merge `802bc75`.
