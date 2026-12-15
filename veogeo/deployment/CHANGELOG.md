@@ -10,6 +10,12 @@ de arranque también detectó que el backend GCS carecía de sus bindings. Se
 añade el cliente oficial google-cloud-storage 3.18.1 mediante un parche
 ordenado después de los parches de dependencias existentes.
 
+La prueba WSGI detectó que faltaba el directorio de estáticos de Cloud Run.
+El parche de Dockerfile ejecuta collectstatic durante el build y el perfil
+sirve los archivos comprimidos de WhiteNoise sin reescribir manifiestos.
+El backend con manifiesto falló al resolver un sourcemap de underscore
+ausente en la distribución. Se conservan intactos los assets de MapStore.
+
 ## 2026-12-15 — Resolución de Django y MapStore
 
 El wheel fijado declara Django <5.3 y el proyecto requiere Django 6.1.3.

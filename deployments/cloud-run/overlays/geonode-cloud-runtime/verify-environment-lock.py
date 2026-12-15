@@ -54,6 +54,11 @@ if args.context:
     require(not re.search(r"django[_-]geonode[_-]mapstore[_-]client", project, re.I),
             "MapStore must be installed separately from project dependencies")
     dockerfile = (args.context / "Dockerfile").read_text()
+    require("python manage.py collectstatic --noinput" in dockerfile, "Cloud Run static build missing")
+    require("COMPRESS_STATIC_FILES=True" in dockerfile, "Cloud Run static compression missing")
+    cloud_profile = (root / "deployments/cloud-run/main.tf").read_text()
+    require('staticfiles = { BACKEND = "whitenoise.storage.CompressedStaticFilesStorage" }' in cloud_profile,
+            "Cloud Run static backend differs from build")
     references = [line for line in dockerfile.splitlines() if "django_geonode_mapstore_client @" in line]
     require(len(references) == 1 and wheel in references[0], "Dockerfile MapStore release differs from lock")
     require("pip install --no-cache-dir --no-deps" in dockerfile,
