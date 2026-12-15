@@ -45,8 +45,6 @@ locals {
     ]
   ])
 
-  geoserver_cloud_image_tag  = local.release.profiles.cloud_run.geoserver_cloud_tag
-  geoserver_cloud_base_tag   = local.release.profiles.cloud_run.geoserver_cloud_tag
   geoserver_cloud_image_root = "${var.region}-docker.pkg.dev/${var.project_id}/${google_artifact_registry_repository.images.repository_id}"
   geonode_site_origin        = trimsuffix(var.geonode_site_url, "/")
   geoserver_cloud_url        = var.geoserver_cloud_site_url
@@ -92,7 +90,7 @@ locals {
       }
     }
     restconfig = {
-      image      = "${local.geoserver_cloud_image_root}/geoserver-cloud-rest:${local.geoserver_cloud_image_tag}"
+      image      = local.release.profiles.cloud_run.geoserver_images["rest"]
       port       = 8101
       cpu        = "1"
       memory     = "1Gi"
@@ -101,7 +99,7 @@ locals {
       secret_env = local.geoserver_service_secret_environment
     }
     webui = {
-      image      = "${local.geoserver_cloud_image_root}/geoserver-cloud-webui:${local.geoserver_cloud_image_tag}"
+      image      = local.release.profiles.cloud_run.geoserver_images["webui"]
       port       = 8102
       cpu        = "1"
       memory     = "1Gi"
@@ -110,7 +108,7 @@ locals {
       secret_env = merge(local.geoserver_service_secret_environment, local.geoserver_webui_secret_environment)
     }
     wfs = {
-      image      = "${local.geoserver_cloud_image_root}/geoserver-cloud-wfs:${local.geoserver_cloud_image_tag}"
+      image      = local.release.profiles.cloud_run.geoserver_images["wfs"]
       port       = 8103
       cpu        = "1"
       memory     = "1Gi"
@@ -119,7 +117,7 @@ locals {
       secret_env = local.geoserver_service_secret_environment
     }
     wms = {
-      image      = "${local.geoserver_cloud_image_root}/geoserver-cloud-wms:${local.geoserver_cloud_image_tag}"
+      image      = local.release.profiles.cloud_run.geoserver_images["wms"]
       port       = 8104
       cpu        = "1"
       memory     = "1Gi"
@@ -128,7 +126,7 @@ locals {
       secret_env = local.geoserver_service_secret_environment
     }
     wcs = {
-      image      = "${local.geoserver_cloud_image_root}/geoserver-cloud-wcs:${local.geoserver_cloud_image_tag}"
+      image      = local.release.profiles.cloud_run.geoserver_images["wcs"]
       port       = 8105
       cpu        = "1"
       memory     = "1Gi"
@@ -137,7 +135,7 @@ locals {
       secret_env = local.geoserver_service_secret_environment
     }
     wps = {
-      image      = "${local.geoserver_cloud_image_root}/geoserver-cloud-wps:${local.geoserver_cloud_image_tag}"
+      image      = local.release.profiles.cloud_run.geoserver_images["wps"]
       port       = 8106
       cpu        = "1"
       memory     = "1Gi"
@@ -146,7 +144,7 @@ locals {
       secret_env = local.geoserver_service_secret_environment
     }
     gwc = {
-      image      = "${local.geoserver_cloud_image_root}/geoserver-cloud-gwc:${local.geoserver_cloud_image_tag}"
+      image      = local.release.profiles.cloud_run.geoserver_images["gwc"]
       port       = 8107
       cpu        = "0.5"
       memory     = "1Gi"
@@ -155,7 +153,7 @@ locals {
       secret_env = local.geoserver_service_secret_environment
     }
     gateway = {
-      image      = "${local.geoserver_cloud_image_root}/geoserver-cloud-gateway:${local.geoserver_cloud_base_tag}"
+      image      = local.release.profiles.cloud_run.geoserver_images["gateway"]
       port       = 8080
       cpu        = "0.5"
       memory     = "512Mi"

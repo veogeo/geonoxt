@@ -7,7 +7,7 @@ source-manifest.json. State, plans and credentials must remain private.
 
 The release inputs come from overlays/geonode-cloud-runtime/environment.lock.json.
 The web service and bootstrap job use the same GeoNoXT image tag. GeoServer
-uses the locked release tag and the existing ACL digest. Build and publish
+uses the published Artifact Registry digests and the existing ACL digest. Build and publish
 the GeoNoXT image and the GeoServer overlay images before planning.
 
 Use OpenTofu 1.13.11 and the providers in .terraform.lock.hcl. Initialize with
