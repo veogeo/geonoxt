@@ -1,9 +1,0 @@
-diff --git a/pyproject.toml b/pyproject.toml
---- a/pyproject.toml
-+++ b/pyproject.toml
-@@ -100,4 +100,5 @@
-     # GeoNode org maintained apps.
-+    "django_geonode_mapstore_client @ https://github.com/veogeo/geonoxt-mapstore-client/releases/download/mapstore-client-5.1.0.dev0-4410f320c22a/django_geonode_mapstore_client-5.1.0.dev0-py3-none-any.whl#sha256=0b26599d6fd3dbfd876c40bf4c60252e22fdf9fce7cc1d96c347a042309086a2",
-     "django-avatar==8.0.1",
-     "geonode-oauth-toolkit==2.2.3.1",
-     "geonode-announcements==2.0.2.2",
