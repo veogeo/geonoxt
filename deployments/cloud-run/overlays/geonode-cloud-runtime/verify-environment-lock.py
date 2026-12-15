@@ -37,6 +37,6 @@ if args.context:
     project = (args.context / "pyproject.toml").read_text()
     wheel = lock["mapstore"]["wheel"] + "#sha256=" + lock["mapstore"]["sha256"]
     require(wheel in project, "MapStore release missing from materialized dependencies")
-    files = list((args.context / "veogeo_geonode_storage_overlay").rglob("*.py"))
+    files = (args.context / "veogeo_geonode_storage_overlay").rglob("*.py")
     require(any("_translate_to_verified_cog" in f.read_text() for f in files), "COG conversion missing")
 print("Release lock valid" + ("; materialized COG and MapStore verified" if args.context else ""))
