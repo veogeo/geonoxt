@@ -47,6 +47,7 @@ if args.context:
     require(len(app_names) == len(set(app_names)), "Duplicate INSTALLED_APPS in materialized settings")
     require(app_names.count("django.contrib.postgres") == 1, "Postgres app must be registered once")
     project = (args.context / "pyproject.toml").read_text()
+    require('"google-cloud-storage==3.18.1"' in project, "GCS storage dependency missing")
     wheel = lock["mapstore"]["wheel"] + "#sha256=" + lock["mapstore"]["sha256"]
     # The published wheel declares Django <5.3. Install it separately with
     # --no-deps so pip does not downgrade the application framework.

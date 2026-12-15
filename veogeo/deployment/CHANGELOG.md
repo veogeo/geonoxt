@@ -5,7 +5,10 @@
 El arranque en Cloud Run falló porque el parche Taskferry añadía
 `django.contrib.postgres` a una base que ya lo registra. Se retira ese parche
 obsoleto del orden de materialización y se elimina su archivo. El verificador
-comprueba que el contexto final registre la aplicación una sola vez.
+comprueba que el contexto final registre la aplicación una sola vez. La prueba
+de arranque también detectó que el backend GCS carecía de sus bindings. Se
+añade el cliente oficial google-cloud-storage 3.18.1 mediante un parche
+ordenado después de los parches de dependencias existentes.
 
 ## 2026-12-15 — Resolución de Django y MapStore
 
