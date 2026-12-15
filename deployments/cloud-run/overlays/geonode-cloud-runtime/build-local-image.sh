@@ -26,4 +26,5 @@ if text.count(old) != 1:
 dockerfile.write_text(text.replace(old, "FROM " + json.loads(lock.read_text())["build"]["base_image"]))
 PYCODE
 IMAGE="${1:?Pass the local image name and tag}"
-docker build --platform linux/amd64 --tag "$IMAGE" --file "$CONTEXT/Dockerfile" "$CONTEXT"
+PLATFORM="$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["build"]["platform"])' "$PROFILE/environment.lock.json")"
+docker build --platform "$PLATFORM" --tag "$IMAGE" --file "$CONTEXT/Dockerfile" "$CONTEXT"

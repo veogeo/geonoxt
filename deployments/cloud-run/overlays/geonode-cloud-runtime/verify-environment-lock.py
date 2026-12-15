@@ -17,7 +17,13 @@ def require(condition, message):
         raise SystemExit(message)
 require(lock["schema_version"] == 1, "Unsupported lock schema")
 sha = lambda x: bool(re.fullmatch(r"[0-9a-f]{40}", x))
-digest = lambda x: bool(re.fullmatch(r".+@sha256:[0-9a-f]{64}", x))
+# Accept fully qualified, digest-pinned image references used by this release.
+registry = r"[a-z0-9]+(?:[.-][a-z0-9]+)*(?::[0-9]+)?"
+component = r"[a-z0-9]+(?:(?:[._]|__|-+)[a-z0-9]+)*"
+image_pattern = rf"{registry}(?:/{component})+@sha256:[0-9a-f]{{64}}"
+def digest(value):
+    return isinstance(value, str) and bool(re.fullmatch(image_pattern, value))
+require(lock["build"]["platform"] in {"linux/amd64", "linux/arm64"}, "Unsupported build platform")
 gs = lock["geoserver_cloud"]
 require(sha(lock["geonoxt"]["base_commit"]) and sha(gs["commit"]) and sha(lock["mapstore"]["commit"]), "Invalid source commit")
 require(gs["tag"] == "cn-vg-" + gs["commit"], "GeoServer tag differs from commit")
