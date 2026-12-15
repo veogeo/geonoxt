@@ -86,6 +86,7 @@ def main() -> None:
         "geonode-taskferry-policies.patch",
         "geonode-taskferry-runtime-compat.patch",
         "geonode-taskferry-cloudtasks-queue-id.patch",
+        "geonode-mapstore-release-pin.patch",
     )
     patches = []
     for patch_name in patch_names:

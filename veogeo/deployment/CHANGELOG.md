@@ -1,5 +1,23 @@
 # GeoNoXT deployment changelog
 
+## 2026-12-15 — Procedencia de Cloud Run y MapStore
+
+Se añade el lock de release en deployments/cloud-run/overlays y un verificador
+para el contexto materializado. El perfil local de ejemplo y Cloud Run fijan
+GeoServer Cloud 3517e317 (Actions 49404532276). ACL conserva el digest de la
+revisión activa 00042-ngl: ese build no publica ACL. El wheel publicado de
+MapStore 4410f320 se incorpora mediante un parche de dependencias porque el
+parche anterior eliminaba esa dependencia. No se modifica el cliente.
+
+La revisión activa agrupa nueve contenedores con maxScale=2 y concurrencia 4.
+La suma de límites por instancia es 7,5 CPU y 8 GiB. Los pools pgconfig suman
+15 y ACL usa 4 conexiones: hasta 38 conexiones por dos instancias, o 57 por
+tres, antes de contar otros clientes. Cloud SQL tiene max_connections=160.
+La evidencia consultada no justifica ampliar PostgreSQL. Separar servicios
+requiere el root y estado OpenTofu originales y revisar el plan completo;
+este cambio no modifica infraestructura ni demuestra comportamiento en runtime.
+
+
 ## 2026-12-14 — Publicación verificada de GeoTIFF como COG
 
 El parche mantenido `geonode-cog-publication.patch` se aplica después de

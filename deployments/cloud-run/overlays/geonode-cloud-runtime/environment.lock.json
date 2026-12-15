@@ -1,0 +1,45 @@
+{
+  "schema_version": 1,
+  "geonoxt": {
+    "repository": "https://github.com/veogeo/geonoxt",
+    "base_commit": "bdea026dae13bbb050482eadb092bfb2fabc55e9"
+  },
+  "build": {
+    "base_image": "docker.io/geonode/geonode-base@sha256:9e4016861b222a064c504be0bccb09e5e478383a0ee0430aa8a7d05495f5f5e3",
+    "platform": "linux/amd64"
+  },
+  "mapstore": {
+    "commit": "4410f320c22a615b88938c97f34656e0c1bf965b",
+    "release": "mapstore-client-5.1.0.dev0-4410f320c22a",
+    "wheel": "https://github.com/veogeo/geonoxt-mapstore-client/releases/download/mapstore-client-5.1.0.dev0-4410f320c22a/django_geonode_mapstore_client-5.1.0.dev0-py3-none-any.whl",
+    "sha256": "0b26599d6fd3dbfd876c40bf4c60252e22fdf9fce7cc1d96c347a042309086a2"
+  },
+  "geoserver_cloud": {
+    "commit": "3517e31737c098424f89d87224c99ba2039d93ef",
+    "actions_run": 49404532276,
+    "tag": "cn-vg-3517e31737c098424f89d87224c99ba2039d93ef",
+    "images": {
+      "gateway": "ghcr.io/veogeo/geoserver-cloud-gateway@sha256:280517c04b516edfc5e770b80bc782bd0d4a196280f89c295e1a52863b528fa1",
+      "gwc": "ghcr.io/veogeo/geoserver-cloud-gwc@sha256:8663061d6668cf55972989637af59fd55512575b8e981e256b2f7126eec102dc",
+      "rest": "ghcr.io/veogeo/geoserver-cloud-rest@sha256:c4127c49afa4394cadc8d4bda9ddd481a23dc3b1128bd6abfda36fbbc55824f9",
+      "wcs": "ghcr.io/veogeo/geoserver-cloud-wcs@sha256:194b80b051cfd488419995768cf48ef882e641902ef5f0b7e8cc7376fece4d3d",
+      "webui": "ghcr.io/veogeo/geoserver-cloud-webui@sha256:f79317de16a1d1390f1da8d306d80f04cd115fb8f85ae534d60af43c352580ee",
+      "wfs": "ghcr.io/veogeo/geoserver-cloud-wfs@sha256:b244830bda512c55fd28bfcfdce35ce772a1baeaf7a02f49b2321c71b96ea412",
+      "wms": "ghcr.io/veogeo/geoserver-cloud-wms@sha256:0ac78cc6b694cd4abadc2fc4201ae31d36a2828ade4f5531af100a038a361d95",
+      "wps": "ghcr.io/veogeo/geoserver-cloud-wps@sha256:594c10a142ead095b8af1e410367ec1130baabccc26735c871b0e8631df3b94c"
+    }
+  },
+  "profiles": {
+    "local": {
+      "geoserver_cloud_tag": "cn-vg-3517e31737c098424f89d87224c99ba2039d93ef"
+    },
+    "cloud_run": {
+      "geoserver_cloud_tag": "cn-vg-3517e31737c098424f89d87224c99ba2039d93ef",
+      "project": "geonoxt-dev-1",
+      "region": "us-central1",
+      "repository": "geonoxt-dev-images",
+      "service": "geonoxt-dev-geoserver",
+      "acl_image": "us-central1-docker.pkg.dev/geonoxt-dev-1/geonoxt-dev-images/geoserver-cloud-acl@sha256:8cc54afe9ffbe2abcfa00abd19243a023dd7a2322e697c28fed67b6f69b0e1a5"
+    }
+  }
+}

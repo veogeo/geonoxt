@@ -47,8 +47,8 @@ index 000000000..2a588ad28
 +NOXT_GEONODE_DATA_VOLUME=geonode-cloud-oidc-clean-data
 +NOXT_GEONODE_CLOUD_IMAGE=geonode/geonode:cloud-oidc-local-26.04
 +NOXT_GEOSERVER_CLOUD_REPOSITORY=ghcr.io/veogeo
-+NOXT_GEOSERVER_CLOUD_TAG=cn-vg-12ee9b3bfc1b8a94947833caac0bd02f0f186e02
-+NOXT_GEOSERVER_CLOUD_GATEWAY_IMAGE=ghcr.io/veogeo/geoserver-cloud-gateway:cn-vg-12ee9b3bfc1b8a94947833caac0bd02f0f186e02
++NOXT_GEOSERVER_CLOUD_TAG=cn-vg-3517e31737c098424f89d87224c99ba2039d93ef
++NOXT_GEOSERVER_CLOUD_GATEWAY_IMAGE=ghcr.io/veogeo/geoserver-cloud-gateway:cn-vg-3517e31737c098424f89d87224c99ba2039d93ef
 +# Bearer JWT validation is performed by each GeoServer service.
 +NOXT_GEOSERVER_CLOUD_BEARER_AUTH_ENABLED=false
 +# Interactive OIDC login in the GeoServer WebUI is independently optional.
