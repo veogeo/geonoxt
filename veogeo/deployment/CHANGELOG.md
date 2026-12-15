@@ -1,5 +1,12 @@
 # GeoNoXT deployment changelog
 
+## 2026-12-15 — Arranque de Django y registro de PostgreSQL
+
+El arranque en Cloud Run falló porque el parche Taskferry añadía
+`django.contrib.postgres` a una base que ya lo registra. Se retira ese parche
+obsoleto del orden de materialización y se elimina su archivo. El verificador
+comprueba que el contexto final registre la aplicación una sola vez.
+
 ## 2026-12-15 — Resolución de Django y MapStore
 
 El wheel fijado declara Django <5.3 y el proyecto requiere Django 6.1.3.

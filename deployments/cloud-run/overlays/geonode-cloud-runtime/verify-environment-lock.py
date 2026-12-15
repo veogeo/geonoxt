@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Validate release inputs and optionally the materialized application."""
 import argparse
+import ast
 import json
 import re
 import subprocess
@@ -34,6 +35,17 @@ require(re.fullmatch(r"[0-9a-f]{64}", lock["mapstore"]["sha256"]), "Invalid whee
 require(all(p["geoserver_cloud_tag"] == gs["tag"] for p in lock["profiles"].values()), "Local and Cloud Run tags differ")
 subprocess.run(["git", "merge-base", "--is-ancestor", lock["geonoxt"]["base_commit"], "HEAD"], cwd=root, check=True)
 if args.context:
+    settings = ast.parse((args.context / "geonode/settings.py").read_text())
+    installed = [
+        node.value for node in settings.body
+        if isinstance(node, ast.Assign)
+        and any(isinstance(target, ast.Name) and target.id == "INSTALLED_APPS" for target in node.targets)
+    ]
+    require(len(installed) == 1 and isinstance(installed[0], (ast.Tuple, ast.List)),
+            "Unexpected INSTALLED_APPS definition")
+    app_names = [item.value for item in installed[0].elts if isinstance(item, ast.Constant) and isinstance(item.value, str)]
+    require(len(app_names) == len(set(app_names)), "Duplicate INSTALLED_APPS in materialized settings")
+    require(app_names.count("django.contrib.postgres") == 1, "Postgres app must be registered once")
     project = (args.context / "pyproject.toml").read_text()
     wheel = lock["mapstore"]["wheel"] + "#sha256=" + lock["mapstore"]["sha256"]
     # The published wheel declares Django <5.3. Install it separately with
