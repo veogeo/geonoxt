@@ -1,5 +1,12 @@
 # GeoNoXT deployment changelog
 
+## 2026-12-15 — Resolución de Django y MapStore
+
+El wheel fijado declara Django <5.3 y el proyecto requiere Django 6.1.3.
+Se instala el wheel desde el parche del Dockerfile con --no-deps y se retira
+la dependencia duplicada de pyproject. El verificador comprueba la referencia
+y el modo de instalación en el contexto materializado.
+
 ## 2026-12-15 — MapStore en la imagen Cloud Run
 
 Se actualiza el parche del Dockerfile para que la instalación posterior a

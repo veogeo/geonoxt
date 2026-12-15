@@ -36,10 +36,15 @@ subprocess.run(["git", "merge-base", "--is-ancestor", lock["geonoxt"]["base_comm
 if args.context:
     project = (args.context / "pyproject.toml").read_text()
     wheel = lock["mapstore"]["wheel"] + "#sha256=" + lock["mapstore"]["sha256"]
-    require(wheel in project, "MapStore release missing from materialized dependencies")
+    # The published wheel declares Django <5.3. Install it separately with
+    # --no-deps so pip does not downgrade the application framework.
+    require(not re.search(r"django[_-]geonode[_-]mapstore[_-]client", project, re.I),
+            "MapStore must be installed separately from project dependencies")
     dockerfile = (args.context / "Dockerfile").read_text()
     references = [line for line in dockerfile.splitlines() if "django_geonode_mapstore_client @" in line]
     require(len(references) == 1 and wheel in references[0], "Dockerfile MapStore release differs from lock")
+    require("pip install --no-cache-dir --no-deps" in dockerfile,
+            "MapStore installation must not resolve its Django dependency")
     files = (args.context / "veogeo_geonode_storage_overlay").rglob("*.py")
     require(any("_translate_to_verified_cog" in f.read_text() for f in files), "COG conversion missing")
 print("Release lock valid" + ("; materialized COG and MapStore verified" if args.context else ""))

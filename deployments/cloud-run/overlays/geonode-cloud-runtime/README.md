@@ -23,3 +23,5 @@ root. The requested cap is three instances per service, with 1 CPU and 1 GiB as
 the initial reference. Preserve database and storage bindings. The live group
 has maxScale 2 and concurrency 4; see the deployment changelog for pool estimates.
 No infrastructure changes are made by this profile.
+
+The MapStore wheel declares Django <5.3. The Dockerfile installs the pinned wheel with --no-deps after installing GeoNoXT, which requires Django 6.1.3. Verify runtime compatibility in Cloud Run.
