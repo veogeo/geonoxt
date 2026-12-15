@@ -450,3 +450,12 @@ el wheel `2770b8`: es el bundle que reproduce el error y no permite validar WFS-
 ni StyleEditor. Solo después de publicar y verificar el wheel del commit
 `85dbbf4e7` se debe actualizar el pin de GeoNode, construir la imagen y repetir
 la comprobación autenticada de Bearer, edición WFS-T y guardar/reabrir estilos.
+
+## 2026-12-15 — Root OpenTofu de Cloud Run versionado
+
+Se incorporan los recursos existentes al repositorio y se enlazan las imágenes
+al lock de release. El estado y los planes se conservan fuera de Git. El root
+original y su estado coinciden con GCP según los planes de diagnóstico. La
+validación del root incorporado mostró 0 altas, 3 cambios en sitio y 0 bajas.
+La separación de WMS y WFS en servicios escalables sigue pendiente de una
+migración de rutas, ya que el despliegue actual comparte localhost.
