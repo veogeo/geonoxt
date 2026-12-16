@@ -1,0 +1,55 @@
+--- a/geonode/upload/taskferry.py
++++ b/geonode/upload/taskferry.py
+@@ -4,6 +4,7 @@
+ 
+ import inspect
+ import sys
++from contextlib import nullcontext
+ from functools import wraps
+ from types import SimpleNamespace
+ from typing import Any, Callable
+@@ -11,6 +12,11 @@
+ from django.conf import settings
+ 
+ from geonode.taskferry_support import enqueue_taskferry, taskferry_task_id
++from veogeo_geonode_storage_overlay.task_files import (
++    current_context,
++    execution_file_context,
++    persist_file_values,
++)
+ 
+ 
+ def taskferry_upload_task(*, name: str, queue_name: str = "default", base=None, rate_limit=None):
+@@ -28,6 +34,22 @@
+ 
+         @wraps(function)
+         def execute(context=None, *args, **kwargs):
++            # Taskferry invokes this wrapper directly, bypassing the legacy
++            # task class __call__ methods that used to stage storage inputs.
++            if name in {"geonode.upload.rollback", "dynamic_model_error_callback"}:
++                scope = nullcontext((None, args, kwargs))
++            else:
++                if name == "geonode.upload.import_orchestrator":
++                    execution_id = args[1] if len(args) > 1 else kwargs.get("execution_id")
++                else:
++                    execution_id = args[0] if args else kwargs.get("execution_id", kwargs.get("exec_id"))
++                if execution_id is None:
++                    raise ValueError(f"Upload task {name} received no execution ID")
++                scope = execution_file_context(execution_id, args, kwargs)
++            with scope as (_, task_args, task_kwargs):
++                return run(context, *task_args, **task_kwargs)
++
++        def run(context, *args, **kwargs):
+             task = base() if base else None
+             if task is not None:
+                 task.name = name
+@@ -104,6 +126,9 @@
+         from django.core.exceptions import ImproperlyConfigured
+ 
+         raise ImproperlyConfigured("The upload pipeline requires Django Tasks + Taskferry")
++    context = current_context()
++    if context:
++        args, kwargs = persist_file_values(context.execution_id, (args or (), kwargs or {}))
+     return enqueue_taskferry(
+         resolve_upload_task(name),
+         *(args or ()),

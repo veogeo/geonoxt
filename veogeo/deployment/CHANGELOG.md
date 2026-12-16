@@ -597,3 +597,15 @@ sincronizados con el mismo tag. El pin de GeoNoXT apunta al merge `802bc75`.
 ## 2026-12-16 — Thumbnail storage release
 
 Pinned the merged GeoNoXT overlay at `cc9ece09ce0d47fcf818641a8f600d42b53cf6c2` for the shared local and Cloud Run profiles. Built with the maintained script and published the resulting image to Artifact Registry as `sha256:c776ae69124a4943b57c2175db5ffa5a80199696cc854249a89d7b5dd9c808b8`. GeoServer and MapStore inputs remain pinned to their existing releases.
+
+## 2026-12-16 — Taskferry upload storage context
+
+The Cloud Run vector and raster upload tests exposed storage URIs reaching
+file consumers. Taskferry calls the task wrapper directly, bypassing the legacy
+task class call hooks. The final overlay patch
+`geonode-taskferry-upload-storage-context.patch` stages Django Storage inputs
+for each upload task and persists task-local files before dispatching the next
+task. It targets the pinned GeoNode source after the Taskferry and storage
+patches. Rollback and error callbacks retain their existing execution path.
+Verify by materializing the overlay, checking the wrapper and running vector
+and COG uploads in Cloud Run.
