@@ -3,7 +3,7 @@
   "geonoxt": {
     "repository": "https://github.com/veogeo/geonoxt",
     "base_commit": "802bc75b0729a25f80524478cecd766bf0ce5b44",
-    "overlay_commit": "a682b1ef8d7071548eed9a09abdbede00dca4ef4"
+    "overlay_commit": "def4fc921ee134bbd779238b32d2db5a747614f5"
   },
   "build": {
     "base_image": "docker.io/geonode/geonode-base@sha256:9e4016861b222a064c504be0bccb09e5e478383a0ee0430aa8a7d05495f5f5e3",
