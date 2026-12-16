@@ -660,3 +660,10 @@ WMS endpoint, removing standard query parameters case-insensitively. It also
 uses normal TLS verification for endpoint discovery and accepts JSON content
 types with a charset. Apply after the callback/service error patch. Verify
 with the capabilities regression and a Cloud Run GeoNode registration.
+
+## 2026-12-16 — GeoNode remote capabilities release
+
+PR #59 is pinned at `78746e51154d6e3d68ca997d04288a3b53c316a2`.
+The maintained local build produced Artifact Registry image
+`sha256:194cca78cd49021522b8c5818d63cf646e69bdbafce56da6ea44d9355e266d09`.
+Both profiles use this release. Runtime verification follows.

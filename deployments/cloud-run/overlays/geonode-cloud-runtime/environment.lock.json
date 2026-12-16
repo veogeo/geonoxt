@@ -3,7 +3,7 @@
   "geonoxt": {
     "repository": "https://github.com/veogeo/geonoxt",
     "base_commit": "802bc75b0729a25f80524478cecd766bf0ce5b44",
-    "overlay_commit": "def4fc921ee134bbd779238b32d2db5a747614f5"
+    "overlay_commit": "78746e51154d6e3d68ca997d04288a3b53c316a2"
   },
   "build": {
     "base_image": "docker.io/geonode/geonode-base@sha256:9e4016861b222a064c504be0bccb09e5e478383a0ee0430aa8a7d05495f5f5e3",
@@ -32,14 +32,14 @@
   },
   "profiles": {
     "local": {
-      "geonode_image_tag": "cloudrun-802bc75-f7a4286-def4fc9-20261216",
-      "geonode_image_digest": "sha256:16910a6c458dfe838332ab5ce19d28a81c927e27657b83da76d0cd1bf1398aba",
+      "geonode_image_tag": "cloudrun-802bc75-f7a4286-78746e5-20261216",
+      "geonode_image_digest": "sha256:194cca78cd49021522b8c5818d63cf646e69bdbafce56da6ea44d9355e266d09",
       "geoserver_cloud_tag": "cn-vg-f7a4286ec2f30df0fbecde22d6f1ae46eb7eea78"
     },
     "cloud_run": {
       "geoserver_cloud_tag": "cn-vg-f7a4286ec2f30df0fbecde22d6f1ae46eb7eea78",
-      "geonode_image_tag": "cloudrun-802bc75-f7a4286-def4fc9-20261216",
-      "geonode_image_digest": "sha256:16910a6c458dfe838332ab5ce19d28a81c927e27657b83da76d0cd1bf1398aba",
+      "geonode_image_tag": "cloudrun-802bc75-f7a4286-78746e5-20261216",
+      "geonode_image_digest": "sha256:194cca78cd49021522b8c5818d63cf646e69bdbafce56da6ea44d9355e266d09",
       "project": "geonoxt-dev-1",
       "region": "us-central1",
       "repository": "geonoxt-dev-images",
