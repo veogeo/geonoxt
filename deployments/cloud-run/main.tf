@@ -1,8 +1,8 @@
 locals {
-  release           = jsondecode(file("${path.module}/overlays/geonode-cloud-runtime/environment.lock.json"))
-  geonode_image_tag = local.release.profiles.cloud_run.geonode_image_tag
-  capacity_profiles = jsondecode(file("${path.module}/sizing/profiles.json"))
-  capacity          = local.capacity_profiles[var.capacity_profile]
+  release              = jsondecode(file("${path.module}/overlays/geonode-cloud-runtime/environment.lock.json"))
+  geonode_image_digest = local.release.profiles.cloud_run.geonode_image_digest
+  capacity_profiles    = jsondecode(file("${path.module}/sizing/profiles.json"))
+  capacity             = local.capacity_profiles[var.capacity_profile]
   # Upper bound, not a traffic forecast: five GeoServer services use the
   # general pgconfig pool, WFS has a two-connection floor for nested EPSG
   # catalog reads, and each of seven JVMs can own each datastore pool.
@@ -1451,7 +1451,7 @@ resource "google_cloud_run_v2_job" "geonode_bootstrap" {
       }
 
       containers {
-        image   = "${var.region}-docker.pkg.dev/${var.project_id}/${google_artifact_registry_repository.images.repository_id}/geonoxt:${local.geonode_image_tag}"
+        image   = "${var.region}-docker.pkg.dev/${var.project_id}/${google_artifact_registry_repository.images.repository_id}/geonoxt@${local.geonode_image_digest}"
         command = ["/bin/bash", "-c"]
         args = [<<-SCRIPT
           set -eu
@@ -1540,7 +1540,7 @@ resource "google_cloud_run_v2_service" "geonode" {
     service_account = google_service_account.geonode[0].email
     # Keep the revision name RFC 1035 compliant and below Cloud Run's length
     # limit while still making the selected image and runtime config traceable.
-    revision                         = "${var.name_prefix}-geonode-${substr(sha256(local.geonode_image_tag), 0, 8)}-${substr(sha256(jsonencode({ env = local.geonode_runtime_env, capacity = local.capacity })), 0, 6)}"
+    revision                         = "${var.name_prefix}-geonode-${substr(sha256(local.geonode_image_digest), 0, 8)}-${substr(sha256(jsonencode({ env = local.geonode_runtime_env, capacity = local.capacity })), 0, 6)}"
     max_instance_request_concurrency = local.capacity.geonode_concurrency
     execution_environment            = "EXECUTION_ENVIRONMENT_GEN2"
     timeout                          = "1800s"
@@ -1559,7 +1559,7 @@ resource "google_cloud_run_v2_service" "geonode" {
     }
 
     containers {
-      image   = "${var.region}-docker.pkg.dev/${var.project_id}/${google_artifact_registry_repository.images.repository_id}/geonoxt:${local.geonode_image_tag}"
+      image   = "${var.region}-docker.pkg.dev/${var.project_id}/${google_artifact_registry_repository.images.repository_id}/geonoxt@${local.geonode_image_digest}"
       command = ["/usr/src/venv/bin/uwsgi"]
       args = [
         "--http-socket", "0.0.0.0:8080",

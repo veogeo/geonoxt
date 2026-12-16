@@ -2,8 +2,9 @@
 
 The lock records the intended release, not the state of a deployed service.
 It pins the GeoServer Actions build, the previously published MapStore wheel,
-GeoNode base digest, maintained overlay commit and shared image tag. Local and
-Cloud Run use the same GeoServer and GeoNode image tags.
+GeoNode base digest, maintained overlay commit and shared image tag and digest.
+Local and Cloud Run use the same GeoServer and GeoNode release identifiers;
+Cloud Run deploys GeoNode by digest.
 ACL is separate: the Actions build does not publish ACL, so retain the digest
 observed in the active Cloud Run revision.
 

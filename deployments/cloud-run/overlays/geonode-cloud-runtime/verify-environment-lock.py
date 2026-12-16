@@ -36,6 +36,12 @@ require(re.fullmatch(r"[0-9a-f]{64}", lock["mapstore"]["sha256"]), "Invalid whee
 require(all(p["geoserver_cloud_tag"] == gs["tag"] for p in lock["profiles"].values()), "Local and Cloud Run GeoServer tags differ")
 require(lock["profiles"]["local"]["geonode_image_tag"]
         == lock["profiles"]["cloud_run"]["geonode_image_tag"], "Local and Cloud Run GeoNode image tags differ")
+image_digest = r"sha256:[0-9a-f]{64}"
+require(all(re.fullmatch(image_digest, p["geonode_image_digest"])
+            for p in lock["profiles"].values()), "Invalid GeoNode image digest")
+require(lock["profiles"]["local"]["geonode_image_digest"]
+        == lock["profiles"]["cloud_run"]["geonode_image_digest"],
+        "Local and Cloud Run GeoNode image digests differ")
 subprocess.run(["git", "merge-base", "--is-ancestor", lock["geonoxt"]["base_commit"], "HEAD"], cwd=root, check=True)
 subprocess.run(["git", "merge-base", "--is-ancestor", lock["geonoxt"]["overlay_commit"], "HEAD"], cwd=root, check=True)
 if args.context:
