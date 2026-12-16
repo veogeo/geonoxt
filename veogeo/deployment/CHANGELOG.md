@@ -1,5 +1,18 @@
 # GeoNoXT deployment changelog
 
+## 2026-12-15 — Miniaturas de medios en Cloud Run
+
+La revisión `geonoxt-dev-geonode-ac778dda-b2cfcb` devolvió 404 para las rutas
+`/uploaded/thumbs/...jpg` aunque los objetos correspondientes existían en el
+bucket `geonoxt-dev-1-geonoxt-dev-data`, bajo `uploaded/`. La vista protegida
+buscaba esos objetos solo en `MEDIA_ROOT` local, que Cloud Run no monta. Se
+cambia la lectura a través del alias Django Storage `media`, conservando la
+comprobación de permisos por recurso y la caché privada. Las pruebas ahora
+cubren lectura por storage, denegación de recursos privados y objeto ausente;
+aplican al overlay GeoNoXT sobre la fuente fijada en el lock. El test local no
+pudo ejecutarse en esta máquina porque no hay `pytest` instalado; debe pasar en
+Actions antes de desplegar esta corrección.
+
 ## 2026-12-15 — Arranque de Django y registro de PostgreSQL
 
 El arranque en Cloud Run falló porque el parche Taskferry añadía

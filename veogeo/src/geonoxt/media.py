@@ -1,13 +1,14 @@
-"""Permission-aware delivery for GeoNode thumbnails stored under MEDIA_ROOT."""
+"""Permission-aware delivery for GeoNode thumbnails in Django storage."""
 
-from django.conf import settings
-from django.http import Http404
+import mimetypes
+
+from django.http import FileResponse, Http404
 from django.shortcuts import get_object_or_404
 from django.views.decorators.http import require_safe
-from django.views.static import serve
 
 from geonode.base.models import ResourceBase
 from geonode.security.registry import permissions_registry
+from veogeo_geonode_storages import StorageObjectNotFound, StorageRef, storage_access
 
 
 @require_safe
@@ -28,7 +29,15 @@ def uploaded_media(request, path):
         # Avoid confirming the existence of a private resource by its URL.
         raise Http404
 
-    response = serve(request, path, document_root=settings.MEDIA_ROOT)
+    try:
+        media_file = storage_access.open(StorageRef("media", path), "rb")
+    except StorageObjectNotFound as exc:
+        raise Http404 from exc
+
+    response = FileResponse(
+        media_file,
+        content_type=mimetypes.guess_type(path)[0] or "application/octet-stream",
+    )
     # These files can belong to private resources; shared browser/proxy caches
     # must not retain them after permissions change or a user signs out.
     response["Cache-Control"] = "private, no-store"
