@@ -731,3 +731,5 @@ The verified local build was pushed to Artifact Registry as sha256:e97bb29fc3838
 ## 2026-12-16 — 3D camera correction
 
 MapStore PRs #3–#5 skip 2D extent fitting for Cesium, fixing the null map-size error (#78). Wheel build 49778576727 passed lint, tests and compile. Pin 8a7f21605f37 in both profiles.
+
+Artifact Registry image sha256:11eeb73ce3c23fbd799c070b5bd9bcb2e621dfdf9826418580ff0c7138a0e3a1.
