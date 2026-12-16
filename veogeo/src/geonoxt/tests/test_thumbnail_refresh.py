@@ -27,3 +27,15 @@ class ThumbnailRefreshTests(SimpleTestCase):
         schedule_thumbnail(42)
         on_commit.assert_called_once()
         self.assertTrue(on_commit.call_args.kwargs["robust"])
+
+    @patch("geonode.thumbs.utils.getmap")
+    def test_wms_image_is_read_once(self, getmap):
+        from geonode.thumbs.utils import get_map
+
+        getmap.return_value = BytesIO(b"image-content")
+        with patch("geonode.geoserver.helpers.ogc_server_settings") as settings:
+            settings.PUBLIC_LOCATION = "https://local.invalid/"
+            settings.LOCATION = "https://local.invalid/"
+            settings.TIMEOUT = 10
+            result = get_map("https://example.invalid/wms", ["test"], bbox=[0, 1, 0, 1, "EPSG:4326"])
+        self.assertEqual(result, b"image-content")

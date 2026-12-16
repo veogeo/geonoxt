@@ -1,0 +1,24 @@
+--- a/geonode/thumbs/utils.py
++++ b/geonode/thumbs/utils.py
+@@ -225,9 +225,10 @@
+             )
+ 
+             # validate response
+-            if not image or "ServiceException" in str(image.read()):
++            content = image.read() if image else b""
++            if not content or b"ServiceException" in content:
+                 raise ThumbnailError(
+-                    f"Fetching partial thumbnail from {thumbnail_url} failed with response: {str(image)}"
++                    f"Fetching partial thumbnail from {thumbnail_url} returned an empty or error response."
+                 )
+         except Exception as e:
+             if retry + 1 >= max_retries:
+@@ -238,7 +239,7 @@
+         else:
+             break
+ 
+-    return image.read()
++    return content
+ 
+ 
+ def _build_getmap_request(

@@ -96,3 +96,8 @@ After deployment, use `python manage.py noxt_refresh_thumbnails --dry-run
 `--styled`, only missing thumbnails are selected. Repeated `--resource-id`
 options select specific resources for regeneration. Verify the stored image
 and catalog response after the Taskferry jobs complete.
+
+The subsequent `geonode-thumbnail-wms-response.patch` reads each WMS response
+once, validates those bytes and returns them to the renderer. Reading the
+stream twice left the renderer with an empty image. The regression test uses
+a non-seekable-style response stream.
