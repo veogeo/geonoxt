@@ -112,7 +112,7 @@ def refresh_thumbnail(resource_id, only_missing=False):
     elif isinstance(resource, Map):
         create_thumbnail(resource, overwrite=True)
     else:
-        from geonode.resource.manager import resource_manager_registry
+        from geonode.resource.registry import resource_manager_registry
 
         if not resource_manager_registry.get_for_instance(resource).set_thumbnail(
             None, instance=resource, overwrite=True
