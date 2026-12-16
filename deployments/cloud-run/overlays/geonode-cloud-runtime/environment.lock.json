@@ -3,17 +3,17 @@
   "geonoxt": {
     "repository": "https://github.com/veogeo/geonoxt",
     "base_commit": "802bc75b0729a25f80524478cecd766bf0ce5b44",
-    "overlay_commit": "6f8f55d7cdb5c236d885ee6280a7cbe55138bbb2"
+    "overlay_commit": "3207b15328864f0151a805abaaacf0a5dcc0ce5e"
   },
   "build": {
     "base_image": "docker.io/geonode/geonode-base@sha256:9e4016861b222a064c504be0bccb09e5e478383a0ee0430aa8a7d05495f5f5e3",
     "platform": "linux/amd64"
   },
   "mapstore": {
-    "commit": "4410f320c22a615b88938c97f34656e0c1bf965b",
-    "release": "mapstore-client-5.1.0.dev0-4410f320c22a",
-    "wheel": "https://github.com/veogeo/geonoxt-mapstore-client/releases/download/mapstore-client-5.1.0.dev0-4410f320c22a/django_geonode_mapstore_client-5.1.0.dev0-py3-none-any.whl",
-    "sha256": "0b26599d6fd3dbfd876c40bf4c60252e22fdf9fce7cc1d96c347a042309086a2"
+    "commit": "6f198208c14b68680aa134bb9f354e2148082144",
+    "release": "mapstore-client-5.1.0.dev0-6f198208c14b",
+    "wheel": "https://github.com/veogeo/geonoxt-mapstore-client/releases/download/mapstore-client-5.1.0.dev0-6f198208c14b/django_geonode_mapstore_client-5.1.0.dev0-py3-none-any.whl",
+    "sha256": "7135bb95cc8de81e9092e6427b17bd5b22b71b01ff42a0bd12e7b43656e734b9"
   },
   "geoserver_cloud": {
     "commit": "f7a4286ec2f30df0fbecde22d6f1ae46eb7eea78",
@@ -32,13 +32,13 @@
   },
   "profiles": {
     "local": {
-      "geonode_image_tag": "cloudrun-802bc75-f7a4286-6f8f55d-20261216",
+      "geonode_image_tag": "cloudrun-802bc75-f7a4286-3207b15-20261216",
       "geonode_image_digest": "sha256:0e679de7766cc0d2f58a13a07c82dffb4b7ab1b94e76b80cecb19f917b9a6d48",
       "geoserver_cloud_tag": "cn-vg-f7a4286ec2f30df0fbecde22d6f1ae46eb7eea78"
     },
     "cloud_run": {
       "geoserver_cloud_tag": "cn-vg-f7a4286ec2f30df0fbecde22d6f1ae46eb7eea78",
-      "geonode_image_tag": "cloudrun-802bc75-f7a4286-6f8f55d-20261216",
+      "geonode_image_tag": "cloudrun-802bc75-f7a4286-3207b15-20261216",
       "geonode_image_digest": "sha256:0e679de7766cc0d2f58a13a07c82dffb4b7ab1b94e76b80cecb19f917b9a6d48",
       "project": "geonoxt-dev-1",
       "region": "us-central1",
