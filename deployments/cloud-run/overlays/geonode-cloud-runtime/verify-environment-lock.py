@@ -26,14 +26,18 @@ def digest(value):
     return isinstance(value, str) and bool(re.fullmatch(image_pattern, value))
 require(lock["build"]["platform"] in {"linux/amd64", "linux/arm64"}, "Unsupported build platform")
 gs = lock["geoserver_cloud"]
-require(sha(lock["geonoxt"]["base_commit"]) and sha(gs["commit"]) and sha(lock["mapstore"]["commit"]), "Invalid source commit")
+require(sha(lock["geonoxt"]["base_commit"]) and sha(lock["geonoxt"]["overlay_commit"])
+        and sha(gs["commit"]) and sha(lock["mapstore"]["commit"]), "Invalid source commit")
 require(gs["tag"] == "cn-vg-" + gs["commit"], "GeoServer tag differs from commit")
 require(set(gs["images"]) == set("gateway gwc rest wcs webui wfs wms wps".split()), "Incomplete GeoServer image set")
 require(all(digest(v) for v in gs["images"].values()), "Unpinned GeoServer image")
 require(digest(lock["build"]["base_image"]) and digest(lock["profiles"]["cloud_run"]["acl_image"]), "Unpinned base or ACL")
 require(re.fullmatch(r"[0-9a-f]{64}", lock["mapstore"]["sha256"]), "Invalid wheel checksum")
-require(all(p["geoserver_cloud_tag"] == gs["tag"] for p in lock["profiles"].values()), "Local and Cloud Run tags differ")
+require(all(p["geoserver_cloud_tag"] == gs["tag"] for p in lock["profiles"].values()), "Local and Cloud Run GeoServer tags differ")
+require(lock["profiles"]["local"]["geonode_image_tag"]
+        == lock["profiles"]["cloud_run"]["geonode_image_tag"], "Local and Cloud Run GeoNode image tags differ")
 subprocess.run(["git", "merge-base", "--is-ancestor", lock["geonoxt"]["base_commit"], "HEAD"], cwd=root, check=True)
+subprocess.run(["git", "merge-base", "--is-ancestor", lock["geonoxt"]["overlay_commit"], "HEAD"], cwd=root, check=True)
 if args.context:
     settings = ast.parse((args.context / "geonode/settings.py").read_text())
     installed = [
