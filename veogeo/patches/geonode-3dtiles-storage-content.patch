@@ -1,0 +1,21 @@
+--- a/geonode/upload/handlers/tiles3d/handler.py
++++ b/geonode/upload/handlers/tiles3d/handler.py
+@@ -272,7 +272,7 @@
+         resource = super().create_geonode_resource(layer_name, alternate, execution_id, Dataset, asset, **kwargs)
+ 
+         if js_file:
+-            files = {"base_file": files.get("base_file")}
++            files = {"base_file": candidate}
+ 
+         asset = self.create_asset_and_link(
+             resource,
+@@ -283,6 +283,9 @@
+         )
+ 
+         if isinstance(asset, LocalAsset) and js_file:
++            from veogeo_geonode_storage_overlay.tiles3d import persist_tileset_content
++
++            persist_tileset_content(asset, candidate)
+             if self._has_region(js_file):
+                 resource = self.set_bbox_from_region(js_file, resource=resource)
+             elif self._has_sphere(js_file):
