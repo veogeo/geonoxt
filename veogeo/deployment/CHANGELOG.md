@@ -634,3 +634,12 @@ PR #52 is pinned at `a682b1ef8d7071548eed9a09abdbede00dca4ef4`.
 The maintained local build and lock verification passed. Both profiles use
 Artifact Registry digest `sha256:1f9ca577945ef50d4e3c7cd635246ac2d2db03a672fbe2338c3d1a27dc457553`.
 Runtime verification remains required.
+
+## 2026-12-16 — Upload continuation and remote service errors
+
+The Cloud Run vector tests exposed a legacy unused task argument in
+`import_next_step` (#55). The final
+`geonode-taskferry-callback-service-errors.patch` binds that argument for this
+callback and reports remote registration failures on the form (#53). It applies
+after the vector/COG publication patch to the pinned GeoNode source. Verify
+with the callback regression, overlay materialization and Cloud Run uploads.
