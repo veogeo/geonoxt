@@ -105,3 +105,5 @@ a non-seekable-style response stream.
 The render-validation patch checks the number of decoded images after
 compositing. ArcGIS ImageServer and MapServer sources use their respective
 export endpoints with the registered authentication and safe HTTP client.
+
+Remote service resources receive a labelled preview with their name, type and host when no map thumbnail is available. Service creation schedules this through Taskferry.

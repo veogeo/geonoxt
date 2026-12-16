@@ -56,6 +56,26 @@ def extent_preview(resource):
         return output.getvalue()
 
 
+def service_preview(resource):
+    """Create a labelled preview for a service without a map of its own."""
+    from urllib.parse import urlsplit
+    from PIL import Image, ImageDraw
+
+    width, height = settings.THUMBNAIL_SIZE["width"], settings.THUMBNAIL_SIZE["height"]
+    image = Image.new("RGB", (width, height), "#edf3f5")
+    draw = ImageDraw.Draw(image)
+    draw.rectangle((0, 0, 8, height), fill="#176b69")
+    def label(value, limit):
+        return str(value or "").encode("ascii", "replace").decode("ascii")[:limit]
+    draw.text((24, 18), "REMOTE SERVICE", fill="#176b69")
+    draw.text((24, height // 3), label(resource.title or resource.name, 65), fill="#184b55")
+    draw.text((24, height // 2 + 12), label(resource.service_type, 65), fill="#345e68")
+    draw.text((24, height - 22), label(urlsplit(resource.base_url or "").hostname, 70), fill="#345e68")
+    with BytesIO() as output:
+        image.save(output, format="PNG")
+        return output.getvalue()
+
+
 def arcgis_preview(resource):
     """Fetch the ArcGIS export endpoint using the registered service credentials."""
     from urllib.parse import urlsplit, urlunsplit
@@ -90,6 +110,7 @@ def refresh_thumbnail(resource_id, only_missing=False):
     from geonode.base.models import ResourceBase
     from geonode.layers.models import Dataset
     from geonode.maps.models import Map
+    from geonode.services.models import Service
     from geonode.thumbs.thumbnails import _generate_thumbnail_name, create_thumbnail
     from geonode.thumbs.utils import thumb_size
 
@@ -109,6 +130,8 @@ def refresh_thumbnail(resource_id, only_missing=False):
         # An empty WMS style requests the server's current default. The local
         # default_style relation may still be synchronizing after a REST update.
         create_thumbnail(resource, overwrite=True, styles=[""])
+    elif isinstance(resource, Service):
+        resource.save_thumbnail(_generate_thumbnail_name(resource), service_preview(resource))
     elif isinstance(resource, Map):
         create_thumbnail(resource, overwrite=True)
     else:
