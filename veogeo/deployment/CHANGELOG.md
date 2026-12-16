@@ -709,3 +709,11 @@ with `geonode.harvesting.test_taskferry_dispatch` and a delayed Cloud Run import
 ## 2026-12-16 — Harvest dispatch release
 
 PR #71 merged at f93c12e61354ac54c8a7551649b6d566c2bb326d. Both profiles pin the locally built and published image sha256:1b9b9d9e9f0cfa4db13d0c05b2c4d28dd759c6c3e171a381f25747eea288c57b. Cloud Run verification follows.
+
+## 2026-12-16 — 3D Tiles dataset creation
+
+Cloud Run ZIP and URL uploads created ResourceBase rows without Dataset
+children (#73), leaving the detail viewer loading. The final overlay
+`geonode-3dtiles-dataset-creation.patch` selects Dataset for both handlers.
+Verify both delegation regressions, then upload and open both modalities in
+Cloud Run. Existing orphaned test resources are left untouched.
