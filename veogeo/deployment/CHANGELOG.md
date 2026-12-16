@@ -674,3 +674,10 @@ PR #62 is pinned at `493bee895a67a06ebab5b72d7b64dd21878ae56b`.
 The maintained build produced Artifact Registry digest
 `sha256:b6763b959e8f952a2db1abdb0c2f1b698aef3e9ac6b8732ef510875ae695b323`.
 Both profiles use this release. The WMS factory tuple is unpacked.
+
+## 2026-12-16 — GeoNode handler cache serialization
+
+Cloud Run registration failed because OWSLib stores unpickleable lxml elements
+in capabilities (#64). The existing remote GeoNode overlay now drops parsed
+capabilities only from serialized state and reconstructs them lazily after a
+cache read. Verify with the pickle round-trip regression and Cloud Run registration.
