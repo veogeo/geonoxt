@@ -114,6 +114,8 @@ def refresh_thumbnail(resource_id, only_missing=False):
     else:
         from geonode.resource.registry import resource_manager_registry
 
+        if not resource_manager_registry.get_registry():
+            resource_manager_registry.init_registry()
         if not resource_manager_registry.get_for_instance(resource).set_thumbnail(
             None, instance=resource, overwrite=True
         ):
