@@ -1,0 +1,1 @@
+The patch runs after 3D Tiles storage content. Globe uploads require a WGS84 region or Earth-centered bounding volume, including a root transform when needed. It rejects unplaced local coordinates before creating a misleading geographic extent. Verify with the materialized Django test geonode.upload.handlers.tiles3d.test_globe_placement.
