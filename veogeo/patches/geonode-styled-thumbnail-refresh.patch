@@ -1,0 +1,54 @@
+--- a/geonode/resource/manager.py
++++ b/geonode/resource/manager.py
+@@ -392,6 +392,10 @@
+                     resourcebase_post_save(_resource.get_real_instance())
+                     self.finalize_creation_permissions(_resource, owner=resolved_owner)
+                     _resource.set_processing_state(enumerations.STATE_PROCESSED)
++                    if getattr(_resource, "subtype", None) in {"3dtiles", "cog", "flatgeobuf"}:
++                        from geonoxt.thumbnail_refresh import schedule_thumbnail
++
++                        schedule_thumbnail(_resource.pk, only_missing=True)
+                 except Exception as e:
+                     logger.exception(e)
+                     rollback_asset_and_link(asset, link)  # we are not removing the Asset passed in defaults
+--- a/geonode/geoserver/tasks.py
++++ b/geonode/geoserver/tasks.py
+@@ -319,3 +319,10 @@
+ @taskferry_task(queue_name="security", max_attempts=6)
+ def geoserver_delete_security_rules(context, workspace, layer):
+     return run_geoserver_delete_security_rules(context, workspace, layer)
++
++
++@taskferry_task(queue_name="geoserver.events", max_attempts=6)
++def refresh_styled_thumbnail(context, resource_id, only_missing=False):
++    from geonoxt.thumbnail_refresh import refresh_thumbnail
++
++    return refresh_thumbnail(resource_id, only_missing=only_missing)
+--- a/geonode/thumbs/thumbnails.py
++++ b/geonode/thumbs/thumbnails.py
+@@ -152,6 +152,7 @@
+ 
+     # --- fetch WMS datasets ---
+     partial_thumbs = []
++    valid_images = 0
+ 
+     for ogc_server, datasets, _styles, auth in locations:
+         if isinstance(instance, Map):
+@@ -177,6 +178,9 @@
+             logger.error(f"Exception occurred while fetching partial thumbnail for {instance.title}.")
+             logger.exception(e)
+ 
++    if isinstance(instance, Dataset) and not valid_images:
++        raise ThumbnailError(f"No valid WMS image for dataset {instance.pk}; keeping previous thumbnail.")
++
+     if not partial_thumbs and is_map_with_datasets:
+         utils.assign_missing_thumbnail(instance)
+         raise ThumbnailError("Thumbnail generation failed - no image retrieved from WMS services.")
+@@ -193,6 +197,7 @@
+                 img = Image.open(BytesIO(image))  # "re-open" the file (required after running verify method)
+                 # merged_partial_thumbs.paste(img, mask=img.convert("RGBA").split()[-1])
+                 merged_partial_thumbs = Image.alpha_composite(merged_partial_thumbs, img.convert("RGBA"))
++                valid_images += 1
+             except UnidentifiedImageError as e:
+                 logger.error(f"Thumbnail generation. Error occurred while fetching dataset image: {image}")
+                 logger.exception(e)

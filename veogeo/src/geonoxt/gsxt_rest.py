@@ -24,6 +24,7 @@ from geonode.geoserver.signals import geoserver_post_save_local
 from geonode.layers.models import Dataset, Style
 from geonoxt.models import GeoServerStyleScope
 from geonoxt.oauth import GeoNodeCloudJWTAuthentication
+from geonoxt.thumbnail_refresh import schedule_thumbnail
 
 
 logger = logging.getLogger(__name__)
@@ -970,6 +971,9 @@ class DatasetScopedGeoServerRESTView(APIView):
                         style.workspace = dataset.workspace
                         style.dataset_styles.add(dataset)
                         style.save()
+                if method == "PUT" and style_name and dataset.default_style_id:
+                    if dataset.default_style.name in {style_name, style_name.rsplit(":", 1)[-1]}:
+                        schedule_thumbnail(dataset.pk)
                 if method == "POST" and style_name:
                     _remember_style_context(dataset, style_name, request.user)
                 if method == "DELETE" and style_name:
@@ -992,6 +996,7 @@ class DatasetScopedGeoServerRESTView(APIView):
             )
             if upstream.status_code < 300 and method in ("PUT", "PATCH"):
                 geoserver_post_save_local(dataset)
+                schedule_thumbnail(dataset.pk)
             return _response(upstream, dataset)
 
         if path == "rest/sldservice/capabilities.json" or path == "rest/sldservice/capabilities.xml":
