@@ -1,0 +1,89 @@
+"""Generate catalog thumbnails after style changes and for unsupported dataset types."""
+
+import logging
+import math
+from io import BytesIO
+
+from django.conf import settings
+from django.db import transaction
+
+logger = logging.getLogger(__name__)
+EXTENT_TYPES = {"3dtiles", "cog", "flatgeobuf"}
+
+
+def schedule_thumbnail(resource_id, only_missing=False):
+    """Dispatch after commit so workers see the new style and resource."""
+    def enqueue():
+        from geonode.geoserver.tasks import refresh_styled_thumbnail
+        from geonode.taskferry_support import enqueue_taskferry
+
+        enqueue_taskferry(refresh_styled_thumbnail, resource_id, only_missing, expires=None, countdown=5)
+
+    transaction.on_commit(enqueue, robust=True)
+
+
+def extent_preview(resource):
+    """Render an explicitly labelled extent preview for sources without WMS."""
+    from PIL import Image, ImageDraw
+
+    width, height = settings.THUMBNAIL_SIZE["width"], settings.THUMBNAIL_SIZE["height"]
+    image = Image.new("RGB", (width, height), "#edf3f5")
+    draw = ImageDraw.Draw(image)
+    top, bottom = 22, max(23, height - 24)
+    for lon in range(-180, 181, 30):
+        x = round((lon + 180) / 360 * (width - 1))
+        draw.line((x, top, x, bottom), fill="#cfdee3")
+    for lat in range(-90, 91, 30):
+        y = round(top + (90 - lat) / 180 * (bottom - top))
+        draw.line((0, y, width - 1, y), fill="#cfdee3")
+    if resource.ll_bbox_polygon:
+        west, east, south, north, crs = resource.ll_bbox
+        if crs.upper() == "EPSG:4326" and all(math.isfinite(v) for v in (west, east, south, north)):
+            x0 = max(0, min(width - 1, (west + 180) / 360 * (width - 1)))
+            x1 = max(x0, min(width - 1, (east + 180) / 360 * (width - 1)))
+            y0 = max(top, min(bottom, top + (90 - north) / 180 * (bottom - top)))
+            y1 = max(y0, min(bottom, top + (90 - south) / 180 * (bottom - top)))
+            draw.rectangle((x0, y0, max(x0 + 2, x1), max(y0 + 2, y1)), fill="#77b6b0", outline="#176b69", width=2)
+            if x1 - x0 < 4 or y1 - y0 < 4:
+                x, y = (x0 + x1) / 2, (y0 + y1) / 2
+                draw.line((x - 4, y, x + 4, y), fill="#176b69", width=2)
+                draw.line((x, y - 4, x, y + 4), fill="#176b69", width=2)
+    draw.text((7, 5), str(resource.subtype or "Resource").upper(), fill="#184b55")
+    draw.text((7, height - 17), "Extent preview", fill="#184b55")
+    with BytesIO() as output:
+        image.save(output, format="PNG")
+        return output.getvalue()
+
+
+def refresh_thumbnail(resource_id, only_missing=False):
+    from geonode.base.models import ResourceBase
+    from geonode.layers.models import Dataset
+    from geonode.maps.models import Map
+    from geonode.thumbs.thumbnails import _generate_thumbnail_name, create_thumbnail
+    from geonode.thumbs.utils import thumb_size
+
+    base = ResourceBase.objects.filter(pk=resource_id).first()
+    if not base:
+        return False
+    resource = base.get_real_instance()
+    if only_missing and resource.thumbnail_path and thumb_size(resource.thumbnail_path):
+        return False
+    if isinstance(resource, Dataset) and resource.subtype in EXTENT_TYPES:
+        resource.save_thumbnail(_generate_thumbnail_name(resource), extent_preview(resource))
+    elif isinstance(resource, Dataset):
+        # An empty WMS style requests the server's current default. The local
+        # default_style relation may still be synchronizing after a REST update.
+        create_thumbnail(resource, overwrite=True, styles=[""])
+    elif isinstance(resource, Map):
+        create_thumbnail(resource, overwrite=True)
+    else:
+        from geonode.resource.manager import resource_manager_registry
+
+        if not resource_manager_registry.get_for_instance(resource).set_thumbnail(
+            None, instance=resource, overwrite=True
+        ):
+            resource.save_thumbnail(_generate_thumbnail_name(resource), extent_preview(resource))
+    resource.refresh_from_db()
+    if not resource.thumbnail_path or not thumb_size(resource.thumbnail_path):
+        raise RuntimeError(f"Thumbnail was not stored for resource {resource_id}")
+    return True

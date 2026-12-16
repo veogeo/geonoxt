@@ -96,6 +96,7 @@ def main() -> None:
         "geonode-3dtiles-dataset-creation.patch",
         "geonode-3dtiles-storage-content.patch",
         "geonode-3dtiles-globe-placement.patch",
+        "geonode-styled-thumbnail-refresh.patch",
     )
     patches = []
     for patch_name in patch_names:

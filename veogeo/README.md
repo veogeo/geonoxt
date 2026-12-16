@@ -78,3 +78,21 @@ GeoNode permission updates and cache invalidation run.
 Asynchronous tasks that identify a GeoNode group carry the `GroupProfile` ID.
 They use `profile.group` only when calling Django authorization APIs. Dispatch
 follow-up work with `transaction.on_commit()` after database changes commit.
+
+## Catalog thumbnail refresh
+
+The final `geonode-styled-thumbnail-refresh.patch` adds Taskferry dispatch for
+new 3D Tiles, COG and FlatGeobuf resources and rejects WMS responses without
+a valid dataset image. The GeoServer REST overlay schedules a refresh after
+a successful default-style edit or layer style selection. WMS requests use
+the server's current default style. Failed renders retain the previous image.
+
+Sources without a WMS renderer receive a labelled geographic extent preview
+when bounds are available. The preview and WMS image both use the Django
+media storage adapter and the authorized thumbnail delivery route.
+
+After deployment, use `python manage.py noxt_refresh_thumbnails --dry-run
+--styled` to inspect the selection and omit `--dry-run` to queue it. Without
+`--styled`, only missing thumbnails are selected. Repeated `--resource-id`
+options select specific resources for regeneration. Verify the stored image
+and catalog response after the Taskferry jobs complete.
