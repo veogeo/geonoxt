@@ -10,7 +10,7 @@ observed in the active Cloud Run revision.
 
 Run python3 deployments/cloud-run/overlays/geonode-cloud-runtime/verify-environment-lock.py
 before any build or deployment. Build locally from a clean committed checkout
-with deployments/cloud-run/overlays/geonode-cloud-runtime/build-local-image.sh geonoxt:cloudrun-802bc75-f7a4286-78746e5-20261216.
+with deployments/cloud-run/overlays/geonode-cloud-runtime/build-local-image.sh geonoxt:cloudrun-802bc75-f7a4286-493bee8-20261216.
 The script materializes maintained patches in the ignored target directory,
 checks COG and MapStore inputs, and pins the Docker base in that generated
 context. Record the resulting registry digest in the deployment plan.
