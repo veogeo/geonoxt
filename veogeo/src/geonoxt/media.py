@@ -21,6 +21,19 @@ def uploaded_media(request, path):
     assets continue through GeoNode's permission-checked asset download views.
     """
     resource = get_object_or_404(ResourceBase, thumbnail_path=path)
+    return _serve_thumbnail(request, resource, path)
+
+
+@require_safe
+def resource_thumbnail(request, resource_id):
+    """Serve the permission-checked thumbnail for a GeoNode resource ID."""
+    resource = get_object_or_404(ResourceBase, pk=resource_id)
+    if not resource.thumbnail_path:
+        raise Http404
+    return _serve_thumbnail(request, resource, resource.thumbnail_path)
+
+
+def _serve_thumbnail(request, resource, path):
     if not permissions_registry.user_has_perm(
         request.user,
         resource,

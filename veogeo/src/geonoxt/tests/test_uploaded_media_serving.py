@@ -3,17 +3,37 @@
 from io import BytesIO
 from unittest.mock import patch
 
-from django.http import Http404
+from django.http import Http404, HttpResponse
 from django.test import RequestFactory, SimpleTestCase
 from django.urls import resolve
 from django.contrib.auth.models import AnonymousUser
 
+from geonode.base.models import ResourceBase
 from geonoxt.media import uploaded_media
-from geonoxt.urls_gsxt_overlay import _uploaded_media_patterns
+from geonoxt.urls_gsxt_overlay import _uploaded_media_patterns, urlpatterns
 from veogeo_geonode_storages import StorageObjectNotFound, StorageRef
 
 
 class UploadedMediaServingTests(SimpleTestCase):
+    @patch("geonoxt.media._serve_thumbnail", return_value=HttpResponse(b"thumbnail"))
+    @patch("geonoxt.media.get_object_or_404")
+    def test_resource_thumbnail_api_route_serves_its_thumbnail(
+        self, mock_get_resource, mock_serve_thumbnail
+    ):
+        resource = type("Resource", (), {"thumbnail_path": "thumbs/probe.jpg"})()
+        mock_get_resource.return_value = resource
+        request = RequestFactory().get("/api/v2/resources/5/thumbnail?v=cache-key")
+        match = resolve(
+            "/api/v2/resources/5/thumbnail",
+            urlconf=tuple(urlpatterns),
+        )
+
+        self.assertEqual(match.url_name, "geonoxt_resource_thumbnail")
+        response = match.func(request, **match.kwargs)
+        self.assertEqual(response.status_code, 200)
+        mock_get_resource.assert_called_once_with(ResourceBase, pk="5")
+        mock_serve_thumbnail.assert_called_once_with(request, resource, "thumbs/probe.jpg")
+
     def test_both_modes_register_the_same_protected_uploaded_route(self):
         for mode in ("nginx", "django"):
             patterns = _uploaded_media_patterns(mode)
