@@ -1,5 +1,25 @@
 # GeoNoXT deployment changelog
 
+## 2026-12-16 — Miniaturas mediante la API común de almacenamiento
+
+La revisión del historial encontró que `01145e6` intentó reconstruir claves
+desde rutas y URLs antiguas, y que `thumb_size` aún consultaba el filesystem
+cuando no encontraba el objeto. También se obtenía el nombre del thumbnail desde
+la URL pública, que ahora identifica una ruta de la API.
+
+Los parches de entrega y consumidores usan `StorageRef("media", clave)` y
+`storage_access` para escribir, leer, comprobar y borrar. `thumbnail_path` es el
+campo heredado de GeoNode que guarda la clave relativa devuelta por Django
+Storage; nunca se abre como archivo del sistema. La configuración del alias
+elige GCS en Cloud Run o `FileSystemStorage` en una VM. La URL pública se resuelve
+por recurso y comprueba permisos. La regeneración solo informa éxito si cambió
+la clave persistida. Los errores conservan la miniatura anterior.
+
+La codificación de imágenes usa memoria y convierte transparencias a RGB antes
+de guardar JPEG. Las referencias antiguas que no sean claves válidas requieren
+regeneración; no se reinterpretan como rutas físicas. Pendiente verificar la
+regeneración autenticada en Cloud Run después de integrar y desplegar.
+
 ## 2026-12-16 — Thumbnail delivery through Django Storage
 
 Cloud Run logs for revision `geonoxt-dev-geonode-20c13bf4-b2cfcb` showed
@@ -31,6 +51,10 @@ El digest queda fijado en ambos perfiles. Antes del despliegue se volverá a
 verificar el lock, el contexto materializado y el plan completo de OpenTofu.
 
 ## 2026-12-16 — Normalización de rutas heredadas de thumbnails
+
+**Sustituido:** la entrega actual usa claves de Django Storage y elimina esta
+normalización de rutas. Véase la entrada «Miniaturas mediante la API común de
+almacenamiento».
 
 La nueva revisión Cloud Run `geonoxt-dev-geonode-197533fa-b2cfcb` confirmó
 que algunos recursos devolvían HTTP 500 en
