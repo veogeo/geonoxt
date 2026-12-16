@@ -1,5 +1,15 @@
 # GeoNoXT deployment changelog
 
+## 2026-12-16 — Contenido asociado de 3D Tiles (#80)
+
+El ZIP conservaba únicamente el JSON principal y las solicitudes relativas de
+contenido devolvían 404. El parche `geonode-3dtiles-storage-content.patch`
+se aplica después de `geonode-3dtiles-dataset-creation.patch` sobre la versión
+GeoNode fijada en el lock. El módulo del overlay guarda los archivos referenciados
+mediante Django Storage con sus nombres relativos. Rechaza referencias locales
+fuera del directorio de subida. Se incluyen pruebas de contenido anidado y
+recorrido de directorios. Pendiente validar una subida nueva en Cloud Run.
+
 ## 2026-12-16 — Miniaturas mediante la API común de almacenamiento
 
 La revisión del historial encontró que `01145e6` intentó reconstruir claves
