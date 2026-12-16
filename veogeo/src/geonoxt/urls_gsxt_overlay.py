@@ -10,7 +10,7 @@ from .gsxt_rest import (
     GeoServerPrintOverlayView,
     GeoServerSLDServiceCapabilitiesView,
 )
-from .media import uploaded_media
+from .media import resource_thumbnail, uploaded_media
 
 
 def _uploaded_media_patterns(media_serving_mode):
@@ -29,7 +29,14 @@ def _uploaded_media_patterns(media_serving_mode):
     ]
 
 
-urlpatterns = _uploaded_media_patterns(settings.NOXT_MEDIA_SERVING_MODE)
+urlpatterns = [
+    re_path(
+        r"^api/v2/resources/(?P<resource_id>[0-9]+)/thumbnail/?$",
+        resource_thumbnail,
+        name="geonoxt_resource_thumbnail",
+    ),
+]
+urlpatterns.extend(_uploaded_media_patterns(settings.NOXT_MEDIA_SERVING_MODE))
 urlpatterns.extend(geonode_urls.urlpatterns)
 urlpatterns.append(
     re_path(
