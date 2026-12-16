@@ -667,3 +667,10 @@ PR #59 is pinned at `78746e51154d6e3d68ca997d04288a3b53c316a2`.
 The maintained local build produced Artifact Registry image
 `sha256:194cca78cd49021522b8c5818d63cf646e69bdbafce56da6ea44d9355e266d09`.
 Both profiles use this release. Runtime verification follows.
+
+## 2026-12-16 — WMS factory result release
+
+PR #62 is pinned at `493bee895a67a06ebab5b72d7b64dd21878ae56b`.
+The maintained build produced Artifact Registry digest
+`sha256:b6763b959e8f952a2db1abdb0c2f1b698aef3e9ac6b8732ef510875ae695b323`.
+Both profiles use this release. The WMS factory tuple is unpacked.
