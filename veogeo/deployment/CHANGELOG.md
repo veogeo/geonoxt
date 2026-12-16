@@ -721,3 +721,9 @@ Cloud Run. Existing orphaned test resources are left untouched.
 ## 2026-12-16 — 3D Tiles release
 
 PR #74 merged at 6f8f55d7cdb5c236d885ee6280a7cbe55138bbb2. Both profiles pin the local build published as sha256:0e679de7766cc0d2f58a13a07c82dffb4b7ab1b94e76b80cecb19f917b9a6d48. Cloud Run verification follows.
+
+## 2026-12-16 — MapStore viewer routes
+
+MapStore PR #2 preserves 3D Tiles and COG viewer subtypes in detail URLs (#76). Pin wheel 6f198208c14b and synchronize both profiles. Verify the materialized dependency and deployed viewer.
+
+The verified local build was pushed to Artifact Registry as sha256:e97bb29fc3838709b5dbb4623f2325da5f0cf8e0547eff62507c568a4b67699e.
