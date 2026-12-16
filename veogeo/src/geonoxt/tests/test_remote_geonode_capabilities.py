@@ -16,7 +16,7 @@ class GeoNodeCapabilitiesTests(SimpleTestCase):
             "ows_endpoint",
             return_value="https://example.org/gs/ows?SERVICE=WMS&REQUEST=GetCapabilities&VERSION=1.3.0&token=value",
         ) as endpoint, patch(
-            "geonode.services.serviceprocessors.wms.WebMapService", return_value=sentinel.capabilities
+            "geonode.services.serviceprocessors.wms.WebMapService", return_value=(sentinel.url, sentinel.capabilities)
         ) as capabilities:
             self.assertIs(handler.parsed_service, sentinel.capabilities)
             self.assertIs(handler.parsed_service, sentinel.capabilities)
