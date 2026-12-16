@@ -627,3 +627,10 @@ declared SRS after publication (#51), using the GeoServer REST response.
 The patch targets the pinned GeoNode source after the storage-context patch.
 Verify by materializing the overlay and repeating vector and raster uploads
 against Cloud Run.
+
+## 2026-12-16 — Vector and COG release
+
+PR #52 is pinned at `a682b1ef8d7071548eed9a09abdbede00dca4ef4`.
+The maintained local build and lock verification passed. Both profiles use
+Artifact Registry digest `sha256:1f9ca577945ef50d4e3c7cd635246ac2d2db03a672fbe2338c3d1a27dc457553`.
+Runtime verification remains required.
