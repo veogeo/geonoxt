@@ -3,12 +3,13 @@
 import pickle
 from unittest.mock import sentinel, patch
 
-from django.test import SimpleTestCase
+from django.test import SimpleTestCase, override_settings
 
 from geonode.services.serviceprocessors.wms import GeoNodeServiceHandler
 
 
 class GeoNodeCapabilitiesTests(SimpleTestCase):
+    @override_settings(GEONODE_REMOTE_WMS_TIMEOUT=150)
     def test_advertised_endpoint_returns_cached_capabilities(self):
         handler = object.__new__(GeoNodeServiceHandler)
         handler.kwargs = {}
@@ -22,7 +23,7 @@ class GeoNodeCapabilitiesTests(SimpleTestCase):
             self.assertIs(handler.parsed_service, sentinel.capabilities)
             self.assertIs(handler.parsed_service, sentinel.capabilities)
         endpoint.assert_called_once()
-        capabilities.assert_called_once_with("https://example.org/gs/ows?token=value", version="1.3.0", auth=None)
+        capabilities.assert_called_once_with("https://example.org/gs/ows?token=value", version="1.3.0", auth=None, timeout=150)
 
     def test_cached_handler_rebuilds_unpickleable_capabilities(self):
         handler = object.__new__(GeoNodeServiceHandler)

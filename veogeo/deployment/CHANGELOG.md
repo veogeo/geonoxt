@@ -685,3 +685,10 @@ cache read. Verify with the pickle round-trip regression and Cloud Run registrat
 ## 2026-12-16 — GeoNode cache release
 
 PR #65 merged at 441af8022dfde96d7318fcc758b8e943ee6e5390. The local build and registry push produced sha256:e2c1324260305adc75c6dba5e96d0de4e388a8afd63cbf635a81e082d9ef26ae. Both profiles pin this image. Verify registration in Cloud Run.
+
+## 2026-12-16 — Large remote GeoNode capabilities
+
+The external stable demo returned a 38.7 MB WMS document in 56.9 seconds,
+exceeding the factory default of 30 seconds (#67). The GeoNode overlay now
+uses a bounded 120-second timeout configurable via GEONODE_REMOTE_WMS_TIMEOUT.
+Verify the setting in the regression and retry the external registration.
