@@ -27,6 +27,13 @@ replacing the current generated source.
 - `patches/geonode-cog-publication.patch`: ordered after the Taskferry upload
   patch, this adds verified COG conversion/publication for GCS-backed GeoTIFFs
   while preserving Django-owned objects during GeoServer replacement.
+- `patches/geonode-thumbnail-storage-delivery.patch`: after the cloud overlay,
+  writes thumbnails through `StorageRef` and the Django `media` alias, publishes
+  the permission checked URL, and preserves the previous thumbnail on failure.
+- `patches/geonode-thumbnail-storage-consumers.patch`: applied last, routes
+  thumbnail checks and deletion through the same storage adapter. It removes
+  filesystem and URL based lookup of managed thumbnail objects. Local profiles
+  use the configured Django filesystem storage through the same adapter.
 - `apply-overlay.sh`: builds the isolated GeoNode source tree from `HEAD`, the
   integration patch, and the files under `src/`. It leaves the source checkout
   untouched and can be run again safely.

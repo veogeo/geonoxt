@@ -63,6 +63,7 @@ def main() -> None:
 
     patch_names = (
         "geonode-cloud-overlay.patch",
+        "geonode-thumbnail-storage-delivery.patch",
         "geonode-taskferry-dependencies.patch",
         "geonode-taskferry-django6-dependencies.patch",
         "geonode-numpy2-compat.patch",
@@ -87,6 +88,7 @@ def main() -> None:
         "geonode-taskferry-cloudtasks-queue-id.patch",
         "geonode-gcs-storage-dependency.patch",
         "geonode-cloudrun-static-build.patch",
+        "geonode-thumbnail-storage-consumers.patch",
     )
     patches = []
     for patch_name in patch_names:

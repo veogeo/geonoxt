@@ -1,5 +1,45 @@
 # GeoNoXT deployment changelog
 
+## 2026-12-16 — Miniaturas mediante la API común de almacenamiento
+
+La revisión del historial encontró que `01145e6` intentó reconstruir claves
+desde rutas y URLs antiguas, y que `thumb_size` aún consultaba el filesystem
+cuando no encontraba el objeto. También se obtenía el nombre del thumbnail desde
+la URL pública, que ahora identifica una ruta de la API.
+
+Los parches de entrega y consumidores usan `StorageRef("media", clave)` y
+`storage_access` para escribir, leer, comprobar y borrar. `thumbnail_path` es el
+campo heredado de GeoNode que guarda la clave relativa devuelta por Django
+Storage; nunca se abre como archivo del sistema. La configuración del alias
+elige GCS en Cloud Run o `FileSystemStorage` en una VM. La URL pública se resuelve
+por recurso y comprueba permisos. La regeneración solo informa éxito si cambió
+la clave persistida. Los errores conservan la miniatura anterior.
+
+La codificación de imágenes usa memoria y convierte transparencias a RGB antes
+de guardar JPEG. Las referencias antiguas que no sean claves válidas requieren
+regeneración; no se reinterpretan como rutas físicas. Pendiente verificar la
+regeneración autenticada en Cloud Run después de integrar y desplegar.
+
+## 2026-12-16 — Thumbnail delivery through Django Storage
+
+Cloud Run logs for revision `geonoxt-dev-geonode-20c13bf4-b2cfcb` showed
+thumbnail generation failing when `GoogleCloudStorage.url()` tried to sign a
+URL using workload identity credentials, which have no private key. GeoNode
+caught that failure, deleted its Thumbnail link, and the manager still reported
+success; the old stored object could therefore remain while the API claimed it
+had regenerated.
+
+The maintained patch `geonode-thumbnail-storage-delivery.patch` uses the same
+permission-checked GeoNoXT URL for both local `FileSystemStorage` and remote
+Django storage, while the file bytes continue through the configured `media`
+storage alias. Storage or image errors now propagate, the previous link remains
+intact on failure, and the endpoint checks the persisted URL and object path
+before returning success. The patch is ordered immediately after
+`geonode-cloud-overlay.patch`, targets the GeoNode source selected by
+`deployments/cloud-run/overlays/geonode-cloud-runtime/environment.lock.json`,
+and adds API regressions proving thumbnail delivery does not call storage URL
+signing. It remains to build, deploy, and verify on Cloud Run.
+
 ## 2026-12-15 — Release pin para corregir thumbnails en Cloud Run
 
 Después de integrar la PR #42 (`3cfbdf72960864c813e103960a9cc4a3d9a80bb8`),
@@ -11,6 +51,10 @@ El digest queda fijado en ambos perfiles. Antes del despliegue se volverá a
 verificar el lock, el contexto materializado y el plan completo de OpenTofu.
 
 ## 2026-12-16 — Normalización de rutas heredadas de thumbnails
+
+**Sustituido:** la entrega actual usa claves de Django Storage y elimina esta
+normalización de rutas. Véase la entrada «Miniaturas mediante la API común de
+almacenamiento».
 
 La nueva revisión Cloud Run `geonoxt-dev-geonode-197533fa-b2cfcb` confirmó
 que algunos recursos devolvían HTTP 500 en

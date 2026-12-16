@@ -1,0 +1,310 @@
+--- a/geonode/thumbs/utils.py
++++ b/geonode/thumbs/utils.py
+@@ -446,7 +446,10 @@
+ 
+ def thumb_size(filepath):
+     """Determine if a thumbnail file size in storage"""
+-    ref = StorageRef("media", filepath)
++    try:
++        ref = StorageRef("media", filepath)
++    except ValueError:
++        return 0
+     return storage_access.size(ref) if storage_access.exists(ref) else 0
+ 
+ 
+--- a/geonode/geoserver/manager.py
++++ b/geonode/geoserver/manager.py
+@@ -341,6 +341,7 @@
+             isinstance(instance.get_real_instance(), Dataset) or isinstance(instance.get_real_instance(), Map)
+         ):
+             if overwrite or not instance.thumbnail_url:
++                previous_thumbnail = instance.thumbnail_path
+                 create_gs_thumbnail(
+                     instance.get_real_instance(),
+                     overwrite=overwrite,
+@@ -351,7 +352,10 @@
+                     background_zoom=background_zoom,
+                     map_thumb_from_bbox=map_thumb_from_bbox,
+                 )
+-            instance.refresh_from_db()
++                instance.refresh_from_db()
++                return bool(
++                    instance.thumbnail_url and instance.thumbnail_path and instance.thumbnail_path != previous_thumbnail
++                )
+             return bool(instance.thumbnail_url and instance.thumbnail_path)
+         return False
+ 
+--- a/geonode/base/api/views.py
++++ b/geonode/base/api/views.py
+@@ -32,6 +32,7 @@
+ from django.shortcuts import get_object_or_404
+ from django.urls import reverse
+ from django.conf import settings
++from django.db import transaction
+ from django.db.models import Subquery, QuerySet
+ from django.http.request import QueryDict
+ from django.contrib.auth import get_user_model
+@@ -56,7 +57,8 @@
+ from geonode.favorite.models import Favorite
+ from geonode.metadata.multilang.views import MultiLangViewMixin
+ from geonode.thumbs.exceptions import ThumbnailError
+-from geonode.thumbs.utils import _decode_base64, BASE64_PATTERN, remove_thumb
++from geonode.thumbs.utils import _decode_base64, BASE64_PATTERN
++from veogeo_geonode_storages import InvalidStorageRef, StorageRef, storage_access
+ from geonode.groups.conf import settings as groups_settings
+ from geonode.base.models import (
+     HierarchicalKeyword,
+@@ -762,28 +764,25 @@
+                     status=status.HTTP_403_FORBIDDEN,
+                 )
+ 
+-            # Check if thumbnail exists
+-            if not resource.thumbnail_url:
++            if not resource.thumbnail_path:
+                 return Response(
+                     {"message": "The thumbnail URL field is already empty.", "success": False},
+                     status=status.HTTP_200_OK,
+                 )
+-
+-            thumb_parsed_url = urlparse(resource.thumbnail_url)
+-            thumb_filename = thumb_parsed_url.path.split("/")[-1]
+-            if thumb_filename.rsplit(".")[-1] not in ["png", "jpeg", "jpg"]:
++            try:
++                ref = StorageRef("media", resource.thumbnail_path)
++            except InvalidStorageRef:
++                return Response("Invalid thumbnail storage key", status=status.HTTP_400_BAD_REQUEST)
++            prefix = settings.THUMBNAIL_LOCATION.rstrip("/") + "/"
++            if not ref.name.startswith(prefix) or not ref.name.lower().endswith((".png", ".jpeg", ".jpg")):
+                 return Response(
+                     "The file name is not a valid image with a format png, jpeg or jpg",
+                     status=status.HTTP_400_BAD_REQUEST,
+                 )
+-
+-            # remove_thumb will call the thumb_path function and then the storage_manager which will delete it
+-            remove_thumb(thumb_filename)
+-
+-            # Clear the related fields in the database
+-            resource.thumbnail_url = None
+-            resource.thumbnail_path = None
+-            resource.save(update_fields=["thumbnail_url", "thumbnail_path"])
++            with transaction.atomic():
++                ResourceBase.objects.filter(pk=resource.pk).update(thumbnail_url=None, thumbnail_path=None)
++                Link.objects.filter(resource=resource, name="Thumbnail").delete()
++                storage_access.delete(ref)
+ 
+             return Response({"message": "Thumbnail deleted successfully.", "success": True}, status=status.HTTP_200_OK)
+ 
+--- a/geonode/base/api/tests.py
++++ b/geonode/base/api/tests.py
+@@ -25,6 +25,8 @@
+ import logging
+ from builtins import Exception
+ from typing import Iterable
++
++from veogeo_geonode_storages import StorageRef
+ 
+ from django.test import RequestFactory, override_settings
+ import gisdata
+@@ -2365,14 +2367,14 @@
+                 )
+                 self.assertEqual(response.status_code, 200)
+ 
+-    @patch("geonode.base.api.views.remove_thumb")
+-    def test_delete_thumbnail(self, mock_remove_thumb):
++    @patch("geonode.base.api.views.storage_access.delete")
++    def test_delete_thumbnail(self, mock_delete_storage):
+ 
+         resource = Dataset.objects.first()
+ 
+         # Set a thumbnail url and path
+-        resource.thumbnail_url = "http://example.com/thumb/test.png"
+-        resource.thumbnail_path = "thumb/test.png"
++        resource.thumbnail_url = "/api/v2/resources/5/thumbnail"
++        resource.thumbnail_path = "thumbs/test.png"
+         resource.save()
+ 
+         url = reverse("base-resources-delete-thumbnail", kwargs={"resource_id": resource.id})
+@@ -2391,7 +2393,7 @@
+         resource.refresh_from_db()
+         self.assertIsNone(resource.thumbnail_url)
+         self.assertIsNone(resource.thumbnail_path)
+-        mock_remove_thumb.assert_called_once_with("test.png")
++        mock_delete_storage.assert_called_once_with(StorageRef("media", "thumbs/test.png"))
+ 
+         # Thumbnail already deleted
+         response = self.client.post(url)
+@@ -2401,7 +2403,7 @@
+ 
+         # Invalid image format
+         resource.thumbnail_url = "http://example.com/media/thumb/test.txt"
+-        resource.thumbnail_path = "thumb/test.txt"
++        resource.thumbnail_path = "thumbs/test.txt"
+         resource.save()
+ 
+         response = self.client.post(url)
+--- a/geonode/thumbs/thumbnails.py
++++ b/geonode/thumbs/thumbnails.py
+@@ -108,12 +108,9 @@
+         utils.assign_missing_thumbnail(instance)
+         return
+ 
+-    # handle custom, uploaded thumbnails, which may have different extensions from the default thumbnail
+-    thumbnail_exists = False
+-    if instance.thumbnail_url:
+-        thumbnail_exists = utils.thumb_exists(instance.thumbnail_url.rsplit("/")[-1])
+-
+-    if (thumbnail_exists or utils.thumb_exists(default_thumbnail_name)) and not overwrite:
++    # The URL is an HTTP route, while thumbnail_path is the media storage key.
++    thumbnail_exists = bool(instance.thumbnail_path and utils.thumb_size(instance.thumbnail_path))
++    if thumbnail_exists and not overwrite:
+         logger.debug(f"Thumbnail for {instance.name} already exists. Skipping thumbnail generation.")
+         return
+ 
+--- a/geonode/utils.py
++++ b/geonode/utils.py
+@@ -68,8 +68,7 @@
+ from geonode import geoserver, GeoNodeException  # noqa
+ from geonode.compat import ensure_string
+ from geonode.layers.enumerations import GXP_PTYPES
+-from veogeo_geonode_storage_overlay.location import from_location
+-from veogeo_geonode_storages import StorageRef, storage_access
++from veogeo_geonode_storages import InvalidStorageRef, StorageObjectNotFound, StorageRef, storage_access
+ from geonode.services.serviceprocessors import get_available_service_types
+ from geonode.base.auth import (
+     extend_token,
+@@ -1689,26 +1688,6 @@
+ 
+ 
+ def is_monochromatic_image(image_url, image_data=None, image_path=None):
+-    def is_local_media(url):
+-        return url.startswith(settings.MEDIA_URL) or (url.startswith(settings.SITEURL) and settings.MEDIA_URL in url)
+-
+-    def is_absolute(url):
+-        return bool(urlparse(url).netloc)
+-
+-    def get_thumb_handler(url, image_path=None):
+-        # prefer the stored path, parsing the url is unreliable with an absolute MEDIA_URL
+-        if image_path:
+-            ref = from_location(image_path) if os.path.isabs(image_path) else StorageRef("media", image_path)
+-            if storage_access.exists(ref):
+-                return storage_access.open(ref, "rb")
+-        if is_local_media(url):
+-            _index = url.find(settings.MEDIA_URL)
+-            _thumb_path = urlparse(url[_index + len(settings.MEDIA_URL) :]).path
+-            ref = from_location(_thumb_path) if os.path.isabs(_thumb_path) else StorageRef("media", _thumb_path)
+-            if storage_access.exists(ref):
+-                return storage_access.open(ref, "rb")
+-        return None
+-
+     def verify_image(stream):
+         with Image.open(stream) as _stream:
+             img = _stream.convert("L")
+@@ -1725,18 +1704,25 @@
+ 
+     try:
+         if image_data:
+-            logger.debug("...Checking if image is a blank image")
+             with BytesIO(image_data) as stream:
+                 return verify_image(stream)
+-        elif image_url:
+-            logger.debug(f"...Checking if '{image_url}' is a blank image")
+-            url = image_url if is_absolute(image_url) else urljoin(settings.SITEURL, image_url)
+-            _handler = get_thumb_handler(url, image_path)
+-            if _handler:
+-                with _handler as stream:
++        if image_path:
++            try:
++                ref = StorageRef("media", image_path)
++                with storage_access.open(ref, "rb") as stream:
+                     return verify_image(stream)
+-            req, stream_content = http_client.get(url, timeout=5)
+-            with BytesIO(stream_content) as stream:
++            except (InvalidStorageRef, StorageObjectNotFound):
++                # A missing or invalid managed object must be regenerated.
++                return True
++        if image_url:
++            url = urljoin(settings.SITEURL, image_url)
++            # Managed URLs without a storage key cannot be read via HTTP safely.
++            if urlparse(url).netloc == urlparse(settings.SITEURL).netloc:
++                return True
++            if settings.MEDIA_URL and image_url.startswith(settings.MEDIA_URL):
++                return True
++            _response, content = http_client.get(url, timeout=5)
++            with BytesIO(content) as stream:
+                 return verify_image(stream)
+         return True
+     except Exception as e:
+--- a/geonode/thumbs/tests/test_unit.py
++++ b/geonode/thumbs/tests/test_unit.py
+@@ -38,7 +38,7 @@
+ from geonode.layers.models import Dataset
+ from geonode.security.auth_handlers import BasicAuthHandler
+ from geonode.security.auth_registry import auth_handler_registry
+-from geonode.storage.manager import storage_manager
++from veogeo_geonode_storages import StorageRef, storage_access
+ from geonode.utils import DisableDjangoSignals, is_monochromatic_image
+ from geonode.maps.models import Map, MapLayer
+ from geonode.tests.base import GeoNodeBaseTestSupport, GeoNodeBaseSimpleTestSupport
+@@ -111,42 +111,30 @@
+     def _save_blank_thumb(self):
+         with BytesIO() as buffer:
+             Image.new("RGB", (10, 10), "white").save(buffer, format="JPEG")
+-            return storage_manager.save(
+-                f"{settings.THUMBNAIL_LOCATION}/blank-{uuid.uuid4()}.jpg", ContentFile(buffer.getvalue())
+-            )
+-
+-    def test_monochromatic_check_with_image_path_reads_from_storage(self):
+-        """A thumbnail with a stored path is read from storage, not via HTTP."""
+-        _path = self._save_blank_thumb()
++            ref = StorageRef("media", f"{settings.THUMBNAIL_LOCATION}/blank-{uuid.uuid4()}.jpg")
++            return storage_access.save(ref, ContentFile(buffer.getvalue()))
++
++    def test_monochromatic_check_reads_managed_storage(self):
++        ref = self._save_blank_thumb()
+         try:
+-            with patch("geonode.utils.http_client.get") as _mck:
+-                self.assertTrue(is_monochromatic_image("http://example.com/foo.jpg", image_path=_path))
+-                _mck.assert_not_called()
++            with patch("geonode.utils.http_client.get") as fetch:
++                self.assertTrue(is_monochromatic_image("/api/v2/resources/5/thumbnail", image_path=ref.name))
++                fetch.assert_not_called()
+         finally:
+-            storage_manager.delete(_path)
+-
+-    def test_monochromatic_check_local_media_url_reads_from_storage(self):
+-        """A local media thumbnail url is read from storage, not via HTTP."""
+-        _path = self._save_blank_thumb()
+-        try:
+-            with patch("geonode.utils.http_client.get") as _mck:
+-                self.assertTrue(is_monochromatic_image(storage_manager.url(_path)))
+-                _mck.assert_not_called()
+-        finally:
+-            storage_manager.delete(_path)
+-
+-    def test_monochromatic_check_missing_local_file_falls_back_to_http(self):
+-        """A missing stored thumbnail falls back to fetching the url."""
++            storage_access.delete(ref)
++
++    def test_missing_managed_thumbnail_does_not_fetch_url(self):
++        with patch("geonode.utils.http_client.get") as fetch:
++            self.assertTrue(is_monochromatic_image("http://example.com/foo.jpg", image_path="thumbs/missing.jpg"))
++            fetch.assert_not_called()
++
++    def test_remote_thumbnail_without_storage_key_uses_http(self):
+         with BytesIO() as buffer:
+             Image.new("RGB", (10, 10), "white").save(buffer, format="JPEG")
+-            _content = buffer.getvalue()
+-        with patch("geonode.utils.http_client.get", return_value=(None, _content)) as _mck:
+-            self.assertTrue(
+-                is_monochromatic_image(
+-                    "http://example.com/foo.jpg", image_path=f"{settings.THUMBNAIL_LOCATION}/missing.jpg"
+-                )
+-            )
+-            _mck.assert_called_once()
++            content = buffer.getvalue()
++        with patch("geonode.utils.http_client.get", return_value=(None, content)) as fetch:
++            self.assertTrue(is_monochromatic_image("http://example.com/foo.jpg"))
++            fetch.assert_called_once()
+ 
+ 
+ class ThumbnailsUnitTest(GeoNodeBaseTestSupport):
