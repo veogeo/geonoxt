@@ -1,0 +1,36 @@
+--- a/geonode/upload/taskferry.py
++++ b/geonode/upload/taskferry.py
+@@ -30,7 +30,11 @@
+     def decorate(function: Callable[..., Any]):
+         signature = inspect.signature(function)
+         parameters = list(signature.parameters.values())
+-        is_bound = bool(parameters and parameters[0].name == "self")
++        # The vector continuation retains the legacy unused task argument.
++        is_bound = bool(parameters and (
++            parameters[0].name == "self"
++            or (name == "geonode.upload.import_next_step" and parameters[0].name == "_")
++        ))
+ 
+         @wraps(function)
+         def execute(context=None, *args, **kwargs):
+--- a/geonode/services/views.py
++++ b/geonode/services/views.py
+@@ -73,11 +73,15 @@
+         form = forms.CreateServiceForm(request.POST)
+         if form.is_valid():
+             service_handler = form.cleaned_data["service_handler"]
+-            service = service_handler.create_geonode_service(owner=request.user)
+             try:
++                service = service_handler.create_geonode_service(owner=request.user)
++                if service is None:
++                    raise ValueError("Remote service could not be initialized")
+                 service.full_clean()
+-            except Exception as e:
+-                raise Http404(str(e))
++            except Exception:
++                logger.exception("Remote service registration failed")
++                form.add_error(None, _("Could not register the remote service. Check its URL and availability, then retry."))
++                return render(request, service_register_template, {"form": form})
+             service.save()
+             service.keywords.add(*service_handler.get_keywords())
+ 

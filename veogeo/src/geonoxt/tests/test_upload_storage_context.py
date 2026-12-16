@@ -62,3 +62,18 @@ class UploadStorageContextTests(SimpleTestCase):
         enqueue.assert_called_once_with(
             "task", "storage://datasets/input", expires=None, countdown=None, _taskferry_payload_kwargs={}
         )
+
+    def test_vector_continuation_binds_legacy_placeholder(self):
+        @contextmanager
+        def stage(execution_id, args, kwargs):
+            self.assertEqual(execution_id, "id")
+            yield None, args, kwargs
+
+        with patch("geonode.taskferry_support.taskferry_task", lambda **options: lambda function: function), patch.object(
+            taskferry, "execution_file_context", stage
+        ):
+            @taskferry.taskferry_upload_task(name="geonode.upload.import_next_step", base=SimpleNamespace)
+            def handler(_, execution_id, module, step, layer, alternate):
+                return execution_id, layer
+
+            self.assertEqual(handler(None, "id", "module", "step", "layer", "alternate"), ("id", "layer"))
