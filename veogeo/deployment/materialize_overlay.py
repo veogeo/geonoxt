@@ -92,6 +92,7 @@ def main() -> None:
         "geonode-taskferry-upload-storage-context.patch",
         "geonode-vector-cog-publication-check.patch",
         "geonode-taskferry-callback-service-errors.patch",
+        "geonode-remote-geonode-wms-capabilities.patch",
     )
     patches = []
     for patch_name in patch_names:

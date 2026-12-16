@@ -650,3 +650,13 @@ PR #56 is pinned at `def4fc921ee134bbd779238b32d2db5a747614f5`.
 The maintained local build produced Artifact Registry image
 `sha256:16910a6c458dfe838332ab5ce19d28a81c927e27657b83da76d0cd1bf1398aba`.
 Both profiles use this release. Cloud Run runtime verification follows.
+
+## 2026-12-16 — Remote GeoNode WMS capabilities
+
+Cloud Run registration of a GeoNode returned a handler where WMS capabilities
+were expected (#58). The final
+`geonode-remote-geonode-wms-capabilities.patch` parses and caches the advertised
+WMS endpoint, removing standard query parameters case-insensitively. It also
+uses normal TLS verification for endpoint discovery and accepts JSON content
+types with a charset. Apply after the callback/service error patch. Verify
+with the capabilities regression and a Cloud Run GeoNode registration.
