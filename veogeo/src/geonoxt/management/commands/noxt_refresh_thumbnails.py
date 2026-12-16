@@ -2,7 +2,7 @@
 
 from django.core.management.base import BaseCommand
 
-from geonoxt.thumbnail_refresh import schedule_thumbnail
+from geonoxt.thumbnail_refresh import enqueue_thumbnail
 
 
 class Command(BaseCommand):
@@ -26,5 +26,5 @@ class Command(BaseCommand):
         ids = list(resources.order_by("pk").values_list("pk", flat=True).distinct())
         if not options["dry_run"]:
             for resource_id in ids:
-                schedule_thumbnail(resource_id, only_missing=not options["styled"])
+                enqueue_thumbnail(resource_id, only_missing=not options["styled"])
         self.stdout.write(f"{'Selected' if options['dry_run'] else 'Queued'} {len(ids)} resources")

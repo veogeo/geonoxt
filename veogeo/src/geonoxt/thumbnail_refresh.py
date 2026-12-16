@@ -11,15 +11,16 @@ logger = logging.getLogger(__name__)
 EXTENT_TYPES = {"3dtiles", "cog", "flatgeobuf"}
 
 
+def enqueue_thumbnail(resource_id, only_missing=False):
+    from geonode.geoserver.tasks import refresh_styled_thumbnail
+    from geonode.taskferry_support import enqueue_taskferry
+
+    return enqueue_taskferry(refresh_styled_thumbnail, resource_id, only_missing, expires=None)
+
+
 def schedule_thumbnail(resource_id, only_missing=False):
     """Dispatch after commit so workers see the new style and resource."""
-    def enqueue():
-        from geonode.geoserver.tasks import refresh_styled_thumbnail
-        from geonode.taskferry_support import enqueue_taskferry
-
-        enqueue_taskferry(refresh_styled_thumbnail, resource_id, only_missing, expires=None, countdown=5)
-
-    transaction.on_commit(enqueue, robust=True)
+    transaction.on_commit(lambda: enqueue_thumbnail(resource_id, only_missing), robust=True)
 
 
 def extent_preview(resource):
