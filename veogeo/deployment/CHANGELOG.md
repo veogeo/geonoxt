@@ -1,5 +1,22 @@
 # GeoNoXT deployment changelog
 
+## 2026-12-16 — Normalización de rutas heredadas de thumbnails
+
+La nueva revisión Cloud Run `geonoxt-dev-geonode-197533fa-b2cfcb` confirmó
+que algunos recursos devolvían HTTP 500 en
+`/api/v2/resources/<id>/thumbnail`: `StorageRef` rechazaba el valor histórico
+de `thumbnail_path` como ruta insegura. Las URLs directas a objetos existentes
+en `/uploaded/thumbs/...` sí respondían 200, por lo que regenerar el thumbnail
+no corregía las filas que conservaban una URL o prefijo legado.
+
+La vista ahora resuelve esas referencias al objeto relativo bajo el directorio
+configurado `THUMBNAIL_LOCATION`, elimina prefijos de URL/ruta antiguos y
+separadores repetidos, y convierte referencias inválidas o con `..` en 404.
+La lectura sigue usando el alias Django Storage `media` y conserva la
+autorización `view_resourcebase`. Se añaden regresiones para URLs históricas y
+traversal. Pendiente: Actions, nuevo build local con lock verificado, despliegue
+por OpenTofu y comprobación autenticada de todos los thumbnails.
+
 ## 2026-12-16 — Procedencia del build con miniaturas GCS
 
 Tras integrar el PR #40 (`4b3f1989c41adddd8ace359ee0425c67c1bbcb7d`), se fija
