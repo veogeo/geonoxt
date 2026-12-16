@@ -1,0 +1,55 @@
+--- a/geonode/upload/handlers/common/vector.py
++++ b/geonode/upload/handlers/common/vector.py
+@@ -537,7 +537,6 @@
+                                 (execution_id, str(self), task_name, layer_name, alternate),
+                                 kwargs,
+                             ),
+-                            "prepend_results": True,
+                         },
+                         error_callback=task_spec(
+                             "dynamic_model_error_callback",
+--- a/geonode/upload/handlers/empty_dataset/handler.py
++++ b/geonode/upload/handlers/empty_dataset/handler.py
+@@ -158,7 +158,6 @@
+                         (execution_id, str(self), task_name, layer_name, alternate),
+                         kwargs,
+                     ),
+-                    "prepend_results": True,
+                 },
+                 error_callback=task_spec("dynamic_model_error_callback", (alternate,)),
+                 execution_id=execution_id,
+--- a/geonode/upload/publisher.py
++++ b/geonode/upload/publisher.py
+@@ -19,6 +19,7 @@
+ import logging
+ import os
+ from typing import List
++from urllib.parse import quote
+ 
+ from geonode import settings
+ from geonode.geoserver.helpers import create_geoserver_db_featurestore, noxt_create_workspace
+@@ -163,6 +164,24 @@
+         that the resource is correctly set/created
+         """
+         for _resource in resources:
++            if _resource.get("store_type") == "COG":
++                # COG stores have their own name, distinct from the default
++                # raster store held by this publisher.
++                name = str(_resource["name"]).split(":")[-1]
++                workspace = quote(str(self.workspace.name), safe="")
++                store = quote(f"{name}_cog", safe="")
++                coverage = quote(name, safe="")
++                url = (f"{self.cat.service_url.rstrip('/')}/workspaces/{workspace}"
++                       f"/coveragestores/{store}/coverages/{coverage}.json")
++                response = self.cat.http_request(url=url, method="GET")
++                response.raise_for_status()
++                srs = response.json().get("coverage", {}).get("srs")
++                if not srs:
++                    raise PublishResourceException(f"Published COG {name!r} has no declared SRS")
++                expected = _resource.get("crs")
++                if expected and str(srs).upper() != str(expected).upper():
++                    raise PublishResourceException(f"Published COG {name!r} has SRS {srs!r}, expected {expected!r}")
++                continue
+             res = self.cat.get_resource(_resource.get("name"), store=self.store, workspace=self.workspace)
+ 
+             if not res or (res and not res.projection):

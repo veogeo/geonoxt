@@ -90,6 +90,7 @@ def main() -> None:
         "geonode-cloudrun-static-build.patch",
         "geonode-thumbnail-storage-consumers.patch",
         "geonode-taskferry-upload-storage-context.patch",
+        "geonode-vector-cog-publication-check.patch",
     )
     patches = []
     for patch_name in patch_names:

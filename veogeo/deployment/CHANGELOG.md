@@ -616,3 +616,14 @@ Release of PR #48, overlay commit `1092bf13ca687d4feefed3332eb2acb91c8c97c3`.
 The local build passed overlay materialization and the lock verifier. Both
 profiles now pin `sha256:387e40599fa9da77f42f8a43975d371ccd7a40e4106f8d97e1604bcc2b3810eb`
 in Artifact Registry. Cloud Run upload verification remains required.
+
+## 2026-12-16 — Vector callbacks and COG publication checks
+
+Cloud Run upload tests exposed an unused Taskferry chord result passed as the
+execution ID for vector and empty-dataset callbacks (#50). The final
+`geonode-vector-cog-publication-check.patch` removes that argument injection
+at the two callers. It also checks the actual named COG coverage and its
+declared SRS after publication (#51), using the GeoServer REST response.
+The patch targets the pinned GeoNode source after the storage-context patch.
+Verify by materializing the overlay and repeating vector and raster uploads
+against Cloud Run.
