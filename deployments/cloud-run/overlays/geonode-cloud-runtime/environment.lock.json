@@ -3,17 +3,17 @@
   "geonoxt": {
     "repository": "https://github.com/veogeo/geonoxt",
     "base_commit": "802bc75b0729a25f80524478cecd766bf0ce5b44",
-    "overlay_commit": "43098859e649e93b4a25038547cb287b4d8f973b"
+    "overlay_commit": "0842454622708c48953c9544f12b3feb16cdfe3b"
   },
   "build": {
     "base_image": "docker.io/geonode/geonode-base@sha256:9e4016861b222a064c504be0bccb09e5e478383a0ee0430aa8a7d05495f5f5e3",
     "platform": "linux/amd64"
   },
   "mapstore": {
-    "commit": "8a7f21605f371e7443b1f3bd055be1d8f2dfd00f",
-    "release": "mapstore-client-5.1.0.dev0-8a7f21605f37",
-    "wheel": "https://github.com/veogeo/geonoxt-mapstore-client/releases/download/mapstore-client-5.1.0.dev0-8a7f21605f37/django_geonode_mapstore_client-5.1.0.dev0-py3-none-any.whl",
-    "sha256": "b3fc7bf723aa59546509f5430c97d3aa0e82d26a43786141cc24678f280d842b"
+    "commit": "e5c89bc9f510ab62662d4795c223d4ce4875c8c7",
+    "release": "mapstore-client-5.1.0.dev0-e5c89bc9f510",
+    "wheel": "https://github.com/veogeo/geonoxt-mapstore-client/releases/download/mapstore-client-5.1.0.dev0-e5c89bc9f510/django_geonode_mapstore_client-5.1.0.dev0-py3-none-any.whl",
+    "sha256": "04c5d206e2644d8bf2ece4f1f89e950cf23ac2aa56dd9d21fd1d7f0534b628c7"
   },
   "geoserver_cloud": {
     "commit": "f7a4286ec2f30df0fbecde22d6f1ae46eb7eea78",
@@ -32,14 +32,14 @@
   },
   "profiles": {
     "local": {
-      "geonode_image_tag": "cloudrun-802bc75-f7a4286-4309885-20261216",
-      "geonode_image_digest": "sha256:5e02506f20131c189c959e0ab4ea1b270af896f93b5338232654047201a4147e",
+      "geonode_image_tag": "cloudrun-802bc75-e5c89bc-0842454-20261216",
+      "geonode_image_digest": "sha256:261d02806766bf085d062dfaedfb38c6f01a2329d7032bae59da484e6ac4ca6a",
       "geoserver_cloud_tag": "cn-vg-f7a4286ec2f30df0fbecde22d6f1ae46eb7eea78"
     },
     "cloud_run": {
       "geoserver_cloud_tag": "cn-vg-f7a4286ec2f30df0fbecde22d6f1ae46eb7eea78",
-      "geonode_image_tag": "cloudrun-802bc75-f7a4286-4309885-20261216",
-      "geonode_image_digest": "sha256:5e02506f20131c189c959e0ab4ea1b270af896f93b5338232654047201a4147e",
+      "geonode_image_tag": "cloudrun-802bc75-e5c89bc-0842454-20261216",
+      "geonode_image_digest": "sha256:261d02806766bf085d062dfaedfb38c6f01a2329d7032bae59da484e6ac4ca6a",
       "project": "geonoxt-dev-1",
       "region": "us-central1",
       "repository": "geonoxt-dev-images",
