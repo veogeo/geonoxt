@@ -609,3 +609,10 @@ task. It targets the pinned GeoNode source after the Taskferry and storage
 patches. Rollback and error callbacks retain their existing execution path.
 Verify by materializing the overlay, checking the wrapper and running vector
 and COG uploads in Cloud Run.
+
+## 2026-12-16 — Upload storage release
+
+Release of PR #48, overlay commit `1092bf13ca687d4feefed3332eb2acb91c8c97c3`.
+The local build passed overlay materialization and the lock verifier. Both
+profiles now pin `sha256:387e40599fa9da77f42f8a43975d371ccd7a40e4106f8d97e1604bcc2b3810eb`
+in Artifact Registry. Cloud Run upload verification remains required.
