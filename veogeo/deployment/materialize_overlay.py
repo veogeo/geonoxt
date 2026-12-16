@@ -63,6 +63,7 @@ def main() -> None:
 
     patch_names = (
         "geonode-cloud-overlay.patch",
+        "geonode-thumbnail-storage-delivery.patch",
         "geonode-taskferry-dependencies.patch",
         "geonode-taskferry-django6-dependencies.patch",
         "geonode-numpy2-compat.patch",

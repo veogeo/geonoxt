@@ -1,0 +1,175 @@
+--- a/geonode/base/models.py
++++ b/geonode/base/models.py
+@@ -1615,7 +1615,13 @@
+ 
+             if image:
+                 storage_ref = StorageRef("media", upload_path)
+-                url = storage_access.url(storage_ref)
++                # Use one permission-checked URL on both FileSystemStorage and
++                # remote Django Storage backends. Cloud Run workload identity
++                # cannot sign GCS URLs because it has no private key.
++                url = urljoin(
++                    f"{settings.SITEURL.rstrip('/')}/",
++                    reverse("geonoxt_resource_thumbnail", kwargs={"resource_id": self.pk}).lstrip("/"),
++                )
+                 try:
+                     im = Image.open(BytesIO(image))
+                     im = thumbnail_algorithm(im, **kwargs)
+@@ -1625,9 +1631,9 @@
+                         optimized_tmp.seek(0)
+                         stored_ref = storage_access.save(storage_ref, File(optimized_tmp))
+                         upload_path = stored_ref.name
+-                        url = storage_access.url(stored_ref)
+                 except Exception as e:
+                     logger.exception(e)
++                    raise
+ 
+                 # check whether it is an URI or not
+                 parsed = urlsplit(url)
+@@ -1667,10 +1673,8 @@
+                 ResourceBase.objects.filter(id=self.id).update(thumbnail_url=url, thumbnail_path=upload_path)
+         except Exception as e:
+             logger.error(f"Error when generating the thumbnail for resource {self.id}. ({e})")
+-            try:
+-                Link.objects.filter(resource=self, name="Thumbnail").delete()
+-            except Exception as e:
+-                logger.error(f"Error when generating the thumbnail for resource {self.id}. ({e})")
++            # Preserve the last known good link and let the API report failure.
++            raise
+ 
+     def set_missing_info(self):
+         """Set default permissions and point of contacts.
+--- a/geonode/geoserver/manager.py
++++ b/geonode/geoserver/manager.py
+@@ -351,7 +351,8 @@
+                     background_zoom=background_zoom,
+                     map_thumb_from_bbox=map_thumb_from_bbox,
+                 )
+-            return True
++            instance.refresh_from_db()
++            return bool(instance.thumbnail_url and instance.thumbnail_path)
+         return False
+ 
+     def exec(self, method: str, uuid: str, /, instance: ResourceBase = None, **kwargs) -> ResourceBase:
+--- a/geonode/base/api/views.py
++++ b/geonode/base/api/views.py
+@@ -716,6 +716,8 @@
+             if not success:
+                 raise ThumbnailError("Thumbnail generation failed.")
+             resource.refresh_from_db()
++            if not resource.thumbnail_url or not resource.thumbnail_path:
++                raise ThumbnailError("Thumbnail generation did not persist a thumbnail.")
+             thumbnail_url = resource.thumbnail_url
+             return Response(
+                 {"message": "Thumbnail correctly created.", "success": True, "thumbnail_url": thumbnail_url}, status=200
+--- a/geonode/base/api/tests.py
++++ b/geonode/base/api/tests.py
+@@ -2302,7 +2302,6 @@
+         self.assertEqual(response.data["total"], ThesaurusKeyword.objects.count())
+ 
+     def test_set_resource_thumbnail(self):
+-        re_uuid = "[0-F]{8}-([0-F]{4}-){3}[0-F]{12}"
+         resource = Dataset.objects.first()
+         url = reverse("base-resources-set_thumbnail", args=[resource.pk])
+         data = {"file": "http://localhost:8000/thumb.png"}
+@@ -2338,11 +2337,16 @@
+         fAhkiAAAABl0RVh0U29mdHdhcmUAZ25vbWUtc2NyZWVuc2hvdO8Dvz4AAAANSURBVAiZYzAxMfkPAALYAZzx61+bAAAAAElFTkSuQmCC"
+         with patch("geonode.base.models.is_monochromatic_image") as _mck:
+             _mck.return_value = False
+-            response = self.client.put(url, data=data, format="json")
++            with patch(
++                "geonode.base.models.storage_access.url",
++                side_effect=AssertionError("storage URL signing is not part of thumbnail delivery"),
++            ) as storage_url:
++                response = self.client.put(url, data=data, format="json")
++                storage_url.assert_not_called()
+             self.assertEqual(response.status_code, 200)
+-            self.assertIsNotNone(
+-                re.search(
+-                    f"dataset-{re_uuid}-thumb-{re_uuid}.jpg", Dataset.objects.get(pk=resource.pk).thumbnail_url, re.I
++            self.assertTrue(
++                Dataset.objects.get(pk=resource.pk).thumbnail_url.endswith(
++                    f"/api/v2/resources/{resource.pk}/thumbnail"
+                 )
+             )
+             # File upload
+@@ -2354,11 +2358,9 @@
+                 self.assertEqual(Dataset.objects.get(pk=resource.pk).thumbnail_url, None)
+                 f = SimpleUploadedFile("test_image.png", BytesIO(test_image.tobytes()).read(), "image/png")
+                 response = self.client.put(url, data={"file": f})
+-                self.assertIsNotNone(
+-                    re.search(
+-                        f"dataset-{re_uuid}-thumb-{re_uuid}.jpg",
+-                        Dataset.objects.get(pk=resource.pk).thumbnail_url,
+-                        re.I,
++                self.assertTrue(
++                    Dataset.objects.get(pk=resource.pk).thumbnail_url.endswith(
++                        f"/api/v2/resources/{resource.pk}/thumbnail"
+                     )
+                 )
+                 self.assertEqual(response.status_code, 200)
+@@ -2474,7 +2476,13 @@
+         """
+         Given a logged User and an existing dataset, should successfully trigger thumbnail generation.
+         """
+-        mock_set_thumbnail.return_value = True
++        def persist_thumbnail(_uuid, /, instance=None, **_kwargs):
++            instance.thumbnail_url = f"{settings.SITEURL.rstrip('/')}/api/v2/resources/{instance.pk}/thumbnail"
++            instance.thumbnail_path = "thumbs/test-thumbnail.jpg"
++            instance.save(update_fields=["thumbnail_url", "thumbnail_path"])
++            return True
++
++        mock_set_thumbnail.side_effect = persist_thumbnail
+         # Admin
+         self.client.login(username="admin", password="admin")
+         dataset_id = Dataset.objects.first().resourcebase_ptr_id
+--- a/geonode/base/tests.py
++++ b/geonode/base/tests.py
+@@ -146,6 +146,47 @@
+         thumb_utils.remove_thumbs(filename)
+         self.assertFalse(thumb_utils.thumb_exists(filename))
+ 
++    def test_save_thumbnail_uses_the_same_storage_backend_without_signing_urls(self):
++        image = Image.new("RGB", (100, 100))
++        for x in range(100):
++            image.putpixel((x, x), (x + 1, (x * 2) % 256, (x * 3) % 256))
++        with BytesIO() as output:
++            image.save(output, format="PNG")
++            content = output.getvalue()
++
++        with patch(
++            "geonode.base.models.storage_access.url",
++            side_effect=AssertionError("thumbnail generation must not sign storage URLs"),
++        ) as storage_url:
++            self.rb.save_thumbnail("storage-contract.png", image=content)
++        storage_url.assert_not_called()
++        self.rb.refresh_from_db()
++        self.assertTrue(self.rb.thumbnail_path)
++        self.assertTrue(self.rb.thumbnail_url.endswith(f"/api/v2/resources/{self.rb.pk}/thumbnail"))
++
++    def test_thumbnail_storage_failure_preserves_last_known_good_thumbnail(self):
++        image = Image.new("RGB", (100, 100))
++        for x in range(100):
++            image.putpixel((x, x), (x + 1, (x * 2) % 256, (x * 3) % 256))
++        with BytesIO() as output:
++            image.save(output, format="PNG")
++            content = output.getvalue()
++
++        self.rb.save_thumbnail("initial.png", image=content)
++        original_url = self.rb.thumbnail_url
++        original_path = self.rb.thumbnail_path
++        with patch(
++            "geonode.base.models.storage_access.save",
++            side_effect=OSError("simulated storage write failure"),
++        ):
++            with self.assertRaises(OSError):
++                self.rb.save_thumbnail("replacement.png", image=content)
++
++        self.rb.refresh_from_db()
++        self.assertEqual(self.rb.thumbnail_url, original_url)
++        self.assertEqual(self.rb.thumbnail_path, original_path)
++        self.assertTrue(self.rb.link_set.filter(name="Thumbnail", url=original_url).exists())
++
+     def test_save_thumbnail_creates_a_single_file(self):
+         """
+         A single save_thumbnail call must create exactly one thumbnail file

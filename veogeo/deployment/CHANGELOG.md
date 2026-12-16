@@ -1,5 +1,25 @@
 # GeoNoXT deployment changelog
 
+## 2026-12-16 — Thumbnail delivery through Django Storage
+
+Cloud Run logs for revision `geonoxt-dev-geonode-20c13bf4-b2cfcb` showed
+thumbnail generation failing when `GoogleCloudStorage.url()` tried to sign a
+URL using workload identity credentials, which have no private key. GeoNode
+caught that failure, deleted its Thumbnail link, and the manager still reported
+success; the old stored object could therefore remain while the API claimed it
+had regenerated.
+
+The maintained patch `geonode-thumbnail-storage-delivery.patch` uses the same
+permission-checked GeoNoXT URL for both local `FileSystemStorage` and remote
+Django storage, while the file bytes continue through the configured `media`
+storage alias. Storage or image errors now propagate, the previous link remains
+intact on failure, and the endpoint checks the persisted URL and object path
+before returning success. The patch is ordered immediately after
+`geonode-cloud-overlay.patch`, targets the GeoNode source selected by
+`deployments/cloud-run/overlays/geonode-cloud-runtime/environment.lock.json`,
+and adds API regressions proving thumbnail delivery does not call storage URL
+signing. It remains to build, deploy, and verify on Cloud Run.
+
 ## 2026-12-15 — Release pin para corregir thumbnails en Cloud Run
 
 Después de integrar la PR #42 (`3cfbdf72960864c813e103960a9cc4a3d9a80bb8`),
