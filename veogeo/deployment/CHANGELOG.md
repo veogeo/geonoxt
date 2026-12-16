@@ -593,3 +593,7 @@ a `us-central1-docker.pkg.dev/geonoxt-dev-1/geonoxt-dev-images`; los digests de
 ambos registros constan en `environment.lock.json`. Esto acredita build y
 procedencia, no una verificación de runtime. El perfil local y Cloud Run quedan
 sincronizados con el mismo tag. El pin de GeoNoXT apunta al merge `802bc75`.
+
+## 2026-12-16 — Thumbnail storage release
+
+Pinned the merged GeoNoXT overlay at `cc9ece09ce0d47fcf818641a8f600d42b53cf6c2` for the shared local and Cloud Run profiles. Built with the maintained script and published the resulting image to Artifact Registry as `sha256:c776ae69124a4943b57c2175db5ffa5a80199696cc854249a89d7b5dd9c808b8`. GeoServer and MapStore inputs remain pinned to their existing releases.
