@@ -1,5 +1,14 @@
 # GeoNoXT deployment changelog
 
+## 2026-12-15 — Release pin para corregir thumbnails en Cloud Run
+
+Después de integrar la PR #42 (`3cfbdf72960864c813e103960a9cc4a3d9a80bb8`),
+se alinea `environment.lock.json` para que los perfiles local y Cloud Run
+construyan la misma fuente y usen la misma etiqueta GeoNoXT. La publicación
+Artifact Registry y el digest final se registrarán después del build local;
+antes del despliegue se volverá a verificar el lock, el contexto materializado
+y el plan completo de OpenTofu.
+
 ## 2026-12-16 — Normalización de rutas heredadas de thumbnails
 
 La nueva revisión Cloud Run `geonoxt-dev-geonode-197533fa-b2cfcb` confirmó
