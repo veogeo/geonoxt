@@ -152,7 +152,7 @@ index 8bd1174..4efe048 100644
          self.status = self.STATUS_PENDING
          self.save()
 -        task_signature.apply_async(args=())
-+        enqueue_named_task(task_name, task_args)
++        enqueue_named_task(task_name, task_args, expires=None)
 
      def abort(self):
          """Abort a pending or on-going session."""
@@ -3433,3 +3433,38 @@ index 4771c27..e980dd5 100644
 +        urlpatterns += [
 +            path("_taskferry/schedule/harvesting", schedule_harvesting, name="taskferry_schedule_harvesting")
 +        ]
+
+diff --git a/geonode/harvesting/test_taskferry_dispatch.py b/geonode/harvesting/test_taskferry_dispatch.py
+new file mode 100644
+--- /dev/null
++++ b/geonode/harvesting/test_taskferry_dispatch.py
+@@ -0,0 +1,29 @@
++from types import SimpleNamespace
++from unittest.mock import Mock, patch
++
++from django.test import SimpleTestCase
++
++from geonode.harvesting.models import AsynchronousHarvestingSession
++
++
++class HarvestDispatchTests(SimpleTestCase):
++    @patch("geonode.taskferry_workflows.enqueue_named_task")
++    def test_session_entry_tasks_do_not_expire_in_queue(self, enqueue):
++        for session_type, ids, name, args in (
++            ("discover-harvestable-resources", None, "update_harvestable_resources", (42,)),
++            ("harvesting", None, "harvesting_dispatcher", (42,)),
++            ("harvesting", [7], "harvest_resources", ([7], 42)),
++        ):
++            with self.subTest(name=name):
++                session = SimpleNamespace(
++                    pk=42,
++                    session_type=session_type,
++                    TYPE_DISCOVER_HARVESTABLE_RESOURCES="discover-harvestable-resources",
++                    TYPE_HARVESTING="harvesting",
++                    STATUS_PENDING="pending",
++                    save=Mock(),
++                )
++                AsynchronousHarvestingSession.initiate(session, ids)
++                enqueue.assert_called_once_with("geonode.harvesting.tasks." + name, args, expires=None)
++                self.assertEqual(session.status, "pending")
++                enqueue.reset_mock()
