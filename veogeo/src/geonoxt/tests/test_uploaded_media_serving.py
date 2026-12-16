@@ -9,7 +9,7 @@ from django.urls import resolve
 from django.contrib.auth.models import AnonymousUser
 
 from geonode.base.models import ResourceBase
-from geonoxt.media import uploaded_media
+from geonoxt.media import resource_thumbnail, uploaded_media
 from geonoxt.urls_gsxt_overlay import _uploaded_media_patterns, urlpatterns
 from veogeo_geonode_storages import StorageObjectNotFound, StorageRef
 
@@ -40,6 +40,41 @@ class UploadedMediaServingTests(SimpleTestCase):
             match = resolve("/uploaded/thumbs/probe.jpg", urlconf=tuple(patterns))
             self.assertEqual(match.url_name, "geonoxt_media_file")
             self.assertIs(match.func, uploaded_media)
+
+    @patch("geonoxt.media.storage_access.open", return_value=BytesIO(b"legacy thumbnail"))
+    @patch("geonoxt.media.permissions_registry.user_has_perm", return_value=True)
+    @patch("geonoxt.media.get_object_or_404")
+    def test_resource_thumbnail_resolves_legacy_storage_url(
+        self, mock_get_resource, _mock_has_perm, mock_open
+    ):
+        resource = type("Resource", (), {
+            "thumbnail_path": "https://storage.googleapis.com/bucket/uploaded/thumbs//dataset/a.jpg"
+        })()
+        mock_get_resource.return_value = resource
+        request = RequestFactory().get("/api/v2/resources/5/thumbnail")
+        request.user = AnonymousUser()
+
+        response = resource_thumbnail(request, "5")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response["Content-Type"], "image/jpeg")
+        self.assertEqual(b"".join(response.streaming_content), b"legacy thumbnail")
+        mock_open.assert_called_once_with(StorageRef("media", "thumbs/dataset/a.jpg"), "rb")
+
+    @patch("geonoxt.media.storage_access.open")
+    @patch("geonoxt.media.permissions_registry.user_has_perm", return_value=True)
+    @patch("geonoxt.media.get_object_or_404")
+    def test_resource_thumbnail_rejects_legacy_path_traversal(
+        self, mock_get_resource, _mock_has_perm, mock_open
+    ):
+        resource = type("Resource", (), {"thumbnail_path": "legacy/../thumbs/private.jpg"})()
+        mock_get_resource.return_value = resource
+        request = RequestFactory().get("/api/v2/resources/5/thumbnail")
+        request.user = AnonymousUser()
+
+        with self.assertRaises(Http404):
+            resource_thumbnail(request, "5")
+        mock_open.assert_not_called()
 
     @patch("geonoxt.media.storage_access.open")
     @patch("geonoxt.media.permissions_registry.user_has_perm", return_value=False)
