@@ -1,0 +1,76 @@
+diff --git a/geonode/upload/handlers/tiles3d/handler.py b/geonode/upload/handlers/tiles3d/handler.py
+--- a/geonode/upload/handlers/tiles3d/handler.py
++++ b/geonode/upload/handlers/tiles3d/handler.py
+@@ -269,7 +269,7 @@
+         if js_file is None:
+             raise Invalid3DTilesException("tileset.json file is missing")
+ 
+-        resource = super().create_geonode_resource(layer_name, alternate, execution_id, ResourceBase, asset, **kwargs)
++        resource = super().create_geonode_resource(layer_name, alternate, execution_id, Dataset, asset, **kwargs)
+ 
+         if js_file:
+             files = {"base_file": files.get("base_file")}
+diff --git a/geonode/upload/handlers/remote/tiles3d.py b/geonode/upload/handlers/remote/tiles3d.py
+--- a/geonode/upload/handlers/remote/tiles3d.py
++++ b/geonode/upload/handlers/remote/tiles3d.py
+@@ -25,7 +25,6 @@
+ from geonode.upload.orchestrator import orchestrator
+ from geonode.upload.handlers.tiles3d.exceptions import Invalid3DTilesException
+ from geonode.base.enumerations import SOURCE_TYPE_REMOTE
+-from geonode.base.models import ResourceBase
+ from geonode.utils import is_safe_url_with_redirects, safe_request_url
+ 
+ logger = logging.getLogger("importer")
+@@ -88,7 +87,7 @@
+         layer_name: str,
+         alternate: str,
+         execution_id: str,
+-        resource_type: Dataset = ResourceBase,
++        resource_type: Dataset = Dataset,
+         asset=None,
+         **kwargs,
+     ):
+diff --git a/geonode/upload/handlers/tiles3d/test_dataset_creation.py b/geonode/upload/handlers/tiles3d/test_dataset_creation.py
+new file mode 100644
+--- /dev/null
++++ b/geonode/upload/handlers/tiles3d/test_dataset_creation.py
+@@ -0,0 +1,39 @@
++from types import SimpleNamespace
++from unittest.mock import Mock, patch
++
++from django.test import SimpleTestCase
++
++from geonode.layers.models import Dataset
++from geonode.upload.handlers.common.remote import BaseRemoteResourceHandler
++from geonode.upload.handlers.common.vector import BaseVectorFileHandler
++from geonode.upload.handlers.remote.tiles3d import RemoteTiles3DResourceHandler
++from geonode.upload.handlers.tiles3d.handler import Tiles3DFileHandler
++
++
++class TilesDatasetCreationTests(SimpleTestCase):
++    def test_local_tiles_create_dataset(self):
++        handler = Tiles3DFileHandler()
++        execution = SimpleNamespace(input_params={"files": {"base_file": "tileset.json"}}, action="upload")
++        with (
++            patch("geonode.upload.handlers.tiles3d.handler.orchestrator.get_execution_object", return_value=execution),
++            patch.object(Tiles3DFileHandler, "is_3dtiles_json", return_value={"asset": {}}),
++            patch.object(handler, "create_asset_and_link"),
++            patch.object(BaseVectorFileHandler, "create_geonode_resource", return_value=Mock()) as create,
++        ):
++            handler.create_geonode_resource("tiles", "tiles", "execution")
++        self.assertIs(create.call_args.args[3], Dataset)
++
++    def test_remote_tiles_create_dataset(self):
++        handler = RemoteTiles3DResourceHandler()
++        execution = SimpleNamespace(input_params={"url": "https://example.org/tileset.json"})
++        response = Mock()
++        response.json.return_value = {"root": {}}
++        with (
++            patch("geonode.upload.handlers.remote.tiles3d.orchestrator.get_execution_object", return_value=execution),
++            patch("geonode.upload.handlers.remote.tiles3d.safe_request_url", return_value=response),
++            patch.object(BaseRemoteResourceHandler, "create_geonode_resource", return_value=Mock()) as create,
++            patch.object(handler, "_has_region", return_value=True),
++            patch.object(handler, "set_bbox_from_region", return_value=Mock()),
++        ):
++            handler.create_geonode_resource("tiles", "tiles", "execution")
++        self.assertIs(create.call_args.args[3], Dataset)
