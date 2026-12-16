@@ -692,3 +692,7 @@ The external stable demo returned a 38.7 MB WMS document in 56.9 seconds,
 exceeding the factory default of 30 seconds (#67). The GeoNode overlay now
 uses a bounded 120-second timeout configurable via GEONODE_REMOTE_WMS_TIMEOUT.
 Verify the setting in the regression and retry the external registration.
+
+## 2026-12-16 — Remote timeout release
+
+PR #68 merged at 266dabf409234a681d917198c93448cdd7ccc04b. Both profiles pin locally built image sha256:35578d854ac989f769d51bff72e2aaeff7f06d345ce5ddea94b6ef8e2f72b292. Retry external GeoNode in Cloud Run.
