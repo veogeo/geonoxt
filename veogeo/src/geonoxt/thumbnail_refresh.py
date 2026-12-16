@@ -56,6 +56,36 @@ def extent_preview(resource):
         return output.getvalue()
 
 
+def arcgis_preview(resource):
+    """Fetch the ArcGIS export endpoint using the registered service credentials."""
+    from urllib.parse import urlsplit, urlunsplit
+
+    from geonode.thumbs.thumbnails import _get_auth
+    from geonode.utils import safe_request_url
+
+    parsed = urlsplit(resource.ows_url)
+    path = parsed.path.rstrip("/")
+    endpoint = "exportImage" if path.lower().endswith("/imageserver") else "export"
+    url = urlunsplit((parsed.scheme, parsed.netloc, path + "/" + endpoint, parsed.query, ""))
+    west, east, south, north, _ = resource.ll_bbox
+    size = settings.THUMBNAIL_SIZE
+    params = {
+        "bbox": f"{west},{south},{east},{north}",
+        "bboxSR": "4326",
+        "imageSR": "4326",
+        "size": f"{size['width']},{size['height']}",
+        "format": "png",
+        "f": "image",
+    }
+    response = safe_request_url("GET", url, params=params, auth=_get_auth(resource), timeout=45)
+    response.raise_for_status()
+    from PIL import Image
+
+    with Image.open(BytesIO(response.content)) as image:
+        image.verify()
+    return response.content
+
+
 def refresh_thumbnail(resource_id, only_missing=False):
     from geonode.base.models import ResourceBase
     from geonode.layers.models import Dataset
@@ -71,6 +101,10 @@ def refresh_thumbnail(resource_id, only_missing=False):
         return False
     if isinstance(resource, Dataset) and resource.subtype in EXTENT_TYPES:
         resource.save_thumbnail(_generate_thumbnail_name(resource), extent_preview(resource))
+    elif isinstance(resource, Dataset) and resource.ows_url and resource.ows_url.rstrip("/").lower().endswith(
+        ("/imageserver", "/mapserver")
+    ):
+        resource.save_thumbnail(_generate_thumbnail_name(resource), arcgis_preview(resource))
     elif isinstance(resource, Dataset):
         # An empty WMS style requests the server's current default. The local
         # default_style relation may still be synchronizing after a REST update.

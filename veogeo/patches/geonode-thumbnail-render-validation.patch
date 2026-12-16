@@ -1,0 +1,22 @@
+--- a/geonode/thumbs/thumbnails.py
++++ b/geonode/thumbs/thumbnails.py
+@@ -178,9 +178,6 @@
+             logger.error(f"Exception occurred while fetching partial thumbnail for {instance.title}.")
+             logger.exception(e)
+ 
+-    if isinstance(instance, Dataset) and not valid_images:
+-        raise ThumbnailError(f"No valid WMS image for dataset {instance.pk}; keeping previous thumbnail.")
+-
+     if not partial_thumbs and is_map_with_datasets:
+         utils.assign_missing_thumbnail(instance)
+         raise ThumbnailError("Thumbnail generation failed - no image retrieved from WMS services.")
+@@ -201,6 +198,9 @@
+             except UnidentifiedImageError as e:
+                 logger.error(f"Thumbnail generation. Error occurred while fetching dataset image: {image}")
+                 logger.exception(e)
++
++    if (isinstance(instance, Dataset) or is_map_with_datasets) and not valid_images:
++        raise ThumbnailError(f"No valid WMS image for resource {instance.pk}; keeping previous thumbnail.")
+ 
+     # --- fetch background image ---
+     try:
