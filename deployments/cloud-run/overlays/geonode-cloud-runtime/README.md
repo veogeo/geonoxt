@@ -1,14 +1,16 @@
 # GeoNoXT Cloud Run release inputs
 
 The lock records the intended release, not the state of a deployed service.
-It pins the GeoServer Actions build, the previously published MapStore wheel
-and the GeoNode base digest. Local and Cloud Run use the same GeoServer tag.
+It pins the GeoServer Actions build, the previously published MapStore wheel,
+GeoNode base digest, maintained overlay commit and shared image tag and digest.
+Local and Cloud Run use the same GeoServer and GeoNode release identifiers;
+Cloud Run deploys GeoNode by digest.
 ACL is separate: the Actions build does not publish ACL, so retain the digest
 observed in the active Cloud Run revision.
 
 Run python3 deployments/cloud-run/overlays/geonode-cloud-runtime/verify-environment-lock.py
 before any build or deployment. Build locally from a clean committed checkout
-with deployments/cloud-run/overlays/geonode-cloud-runtime/build-local-image.sh geonoxt:release.
+with deployments/cloud-run/overlays/geonode-cloud-runtime/build-local-image.sh geonoxt:cloudrun-802bc75-f7a4286-4b3f198-20261216.
 The script materializes maintained patches in the ignored target directory,
 checks COG and MapStore inputs, and pins the Docker base in that generated
 context. Record the resulting registry digest in the deployment plan.

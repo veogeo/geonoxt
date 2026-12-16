@@ -1,5 +1,17 @@
 # GeoNoXT deployment changelog
 
+## 2026-12-16 — Procedencia del build con miniaturas GCS
+
+Tras integrar el PR #40 (`4b3f1989c41adddd8ace359ee0425c67c1bbcb7d`), se fija
+ese commit como overlay GeoNoXT junto con la base `802bc75b` y GeoServer Cloud
+`f7a4286`. La etiqueta `cloudrun-802bc75-f7a4286-4b3f198-20261216` se
+sincroniza entre perfiles local y Cloud Run; el manifiesto
+`sha256:a9f9949f1b54ab4ca88299e6211f99316cccada022770638fdc28f70ba6b9e19`
+se fija en ambos y Cloud Run lo consume por digest. El lock verifier comprueba
+la igualdad de tag/digest y que la procedencia del overlay sea ancestro del
+checkout. El build y sus seis pruebas de almacenamiento pasaron antes de
+publicar la imagen en Artifact Registry.
+
 ## 2026-12-15 — Miniaturas de medios en Cloud Run
 
 La revisión `geonoxt-dev-geonode-ac778dda-b2cfcb` devolvió 404 para las rutas
