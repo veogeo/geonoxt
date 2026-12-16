@@ -101,3 +101,7 @@ The subsequent `geonode-thumbnail-wms-response.patch` reads each WMS response
 once, validates those bytes and returns them to the renderer. Reading the
 stream twice left the renderer with an empty image. The regression test uses
 a non-seekable-style response stream.
+
+The render-validation patch checks the number of decoded images after
+compositing. ArcGIS ImageServer and MapServer sources use their respective
+export endpoints with the registered authentication and safe HTTP client.
