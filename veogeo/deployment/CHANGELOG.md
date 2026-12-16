@@ -696,3 +696,12 @@ Verify the setting in the regression and retry the external registration.
 ## 2026-12-16 — Remote timeout release
 
 PR #68 merged at 266dabf409234a681d917198c93448cdd7ccc04b. Both profiles pin locally built image sha256:35578d854ac989f769d51bff72e2aaeff7f06d345ce5ddea94b6ef8e2f72b292. Retry external GeoNode in Cloud Run.
+
+## 2026-12-16 — Durable harvesting dispatch
+
+Cloud Run external GeoNode discovery queued 951 batches while the selected
+import remained pending (#70). The Taskferry default expires entry tasks after
+30 seconds, so queue delays can discard a session without starting it. The
+existing harvesting overlay now disables expiry for all session entry tasks.
+The session state still controls cancellation. Verify the three dispatch modes
+with `geonode.harvesting.test_taskferry_dispatch` and a delayed Cloud Run import.
