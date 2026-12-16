@@ -1,0 +1,56 @@
+--- a/geonode/upload/handlers/tiles3d/handler.py
++++ b/geonode/upload/handlers/tiles3d/handler.py
+@@ -174,6 +174,24 @@
+         if not volume:
+             raise Invalid3DTilesException("The mandatory 'boundingVolume' for the key 'root' is missing")
+ 
++        # A local-coordinate tileset cannot be placed on the WGS84 globe without
++        # a root transform. Do not derive a geographic extent from local XYZ.
++        if "region" not in volume:
++            center = (volume.get("box") or volume.get("sphere") or [])[:3]
++            transform = payload.get("root", {}).get("transform")
++            if len(center) != 3 or (transform and len(transform) != 16):
++                raise Invalid3DTilesException("Invalid root bounding volume or transform")
++            if transform:
++                center = [
++                    sum(transform[row + 4 * col] * center[col] for col in range(3)) + transform[12 + row]
++                    for row in range(3)
++                ]
++            if not all(math.isfinite(v) for v in center) or math.sqrt(sum(v * v for v in center)) < 1000000:
++                raise Invalid3DTilesException(
++                    "The tileset uses local coordinates. Provide a WGS84 region or a root transform "
++                    "placing the tileset in Earth-centered coordinates."
++                )
++
+         error = payload.get("geometricError", None) or payload.get("root", {}).get("geometricError", None)
+         if error is None:
+             raise Invalid3DTilesException("The mandatory 'geometricError' for the key 'root' is missing")
+--- /dev/null
++++ b/geonode/upload/handlers/tiles3d/test_globe_placement.py
+@@ -0,0 +1,26 @@
++from django.test import SimpleTestCase
++
++from geonode.upload.handlers.tiles3d.exceptions import Invalid3DTilesException
++from geonode.upload.handlers.tiles3d.handler import Tiles3DFileHandler
++
++
++class GlobePlacementTests(SimpleTestCase):
++    def validate(self, volume, transform=None):
++        root = {"boundingVolume": volume, "geometricError": 0}
++        if transform:
++            root["transform"] = transform
++        Tiles3DFileHandler.validate_3dtile_payload(
++            {"asset": {"version": "1.1"}, "geometricError": 1, "root": root}
++        )
++
++    def test_region_and_ecef_are_accepted(self):
++        self.validate({"region": [-1, 0.5, -0.9, 0.6, 0, 100]})
++        self.validate({"sphere": [6378137, 0, 0, 10]})
++        self.validate({"box": [0, 0, 0, 10, 0, 0, 0, 10, 0, 0, 0, 10]},
++                      [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 6378137, 0, 0, 1])
++
++    def test_local_coordinates_require_placement(self):
++        with self.assertRaisesRegex(Invalid3DTilesException, "local coordinates"):
++            self.validate({"sphere": [1, 2, 3, 10]})
++        with self.assertRaisesRegex(Invalid3DTilesException, "local coordinates"):
++            self.validate({"box": [0, 0, 0, 10, 0, 0, 0, 10, 0, 0, 0, 10]})
