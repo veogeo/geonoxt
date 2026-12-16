@@ -643,3 +643,10 @@ The Cloud Run vector tests exposed a legacy unused task argument in
 callback and reports remote registration failures on the form (#53). It applies
 after the vector/COG publication patch to the pinned GeoNode source. Verify
 with the callback regression, overlay materialization and Cloud Run uploads.
+
+## 2026-12-16 — Upload callback release
+
+PR #56 is pinned at `def4fc921ee134bbd779238b32d2db5a747614f5`.
+The maintained local build produced Artifact Registry image
+`sha256:16910a6c458dfe838332ab5ce19d28a81c927e27657b83da76d0cd1bf1398aba`.
+Both profiles use this release. Cloud Run runtime verification follows.
