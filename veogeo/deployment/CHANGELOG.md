@@ -681,3 +681,7 @@ Cloud Run registration failed because OWSLib stores unpickleable lxml elements
 in capabilities (#64). The existing remote GeoNode overlay now drops parsed
 capabilities only from serialized state and reconstructs them lazily after a
 cache read. Verify with the pickle round-trip regression and Cloud Run registration.
+
+## 2026-12-16 — GeoNode cache release
+
+PR #65 merged at 441af8022dfde96d7318fcc758b8e943ee6e5390. The local build and registry push produced sha256:e2c1324260305adc75c6dba5e96d0de4e388a8afd63cbf635a81e082d9ef26ae. Both profiles pin this image. Verify registration in Cloud Run.
