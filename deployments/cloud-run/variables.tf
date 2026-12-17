@@ -53,7 +53,7 @@ variable "enable_geoserver_cloud" {
 }
 
 variable "geoserver_keepalive_enabled" {
-  description = "Requests GeoServer REST liveness and OGC capabilities on a schedule to reduce cold starts."
+  description = "Requests GeoServer internal service liveness on a schedule to reduce cold starts."
   type        = bool
   default     = false
 
@@ -62,25 +62,21 @@ variable "geoserver_keepalive_enabled" {
     error_message = "The GeoServer keepalive schedule requires enable_geoserver_cloud=true."
   }
 
-  validation {
-    condition     = !var.geoserver_keepalive_enabled || var.geoserver_cloud_public
-    error_message = "The GeoServer keepalive requests require a publicly reachable gateway."
-  }
 }
 
 variable "geoserver_keepalive_interval_minutes" {
-  description = "Minutes between scheduled GeoServer WebUI GET requests. Must divide evenly into one hour."
+  description = "Minutes between keepalives for each service, with services staggered by two minutes."
   type        = number
-  default     = 10
+  default     = 16
 
   validation {
-    condition     = contains([1, 2, 3, 4, 5, 6, 10, 12, 15, 20, 30, 60], var.geoserver_keepalive_interval_minutes)
-    error_message = "geoserver_keepalive_interval_minutes must be a positive divisor of 60."
+    condition     = var.geoserver_keepalive_interval_minutes >= 14 && var.geoserver_keepalive_interval_minutes <= 60 && floor(var.geoserver_keepalive_interval_minutes) == var.geoserver_keepalive_interval_minutes
+    error_message = "geoserver_keepalive_interval_minutes must be an integer between 14 and 60."
   }
 }
 
 variable "geoserver_keepalive_start_hour" {
-  description = "Local hour when scheduled GeoServer WebUI requests start (inclusive, 0-23)."
+  description = "Local hour when scheduled GeoServer keepalives start (inclusive)."
   type        = number
   default     = 8
 
@@ -91,13 +87,24 @@ variable "geoserver_keepalive_start_hour" {
 }
 
 variable "geoserver_keepalive_end_hour" {
-  description = "Local hour when scheduled GeoServer WebUI requests stop (exclusive, 1-23)."
+  description = "Local hour of the last allowed GeoServer keepalive."
   type        = number
   default     = 20
 
   validation {
     condition     = var.geoserver_keepalive_end_hour >= 1 && var.geoserver_keepalive_end_hour <= 23 && var.geoserver_keepalive_end_hour > var.geoserver_keepalive_start_hour
     error_message = "geoserver_keepalive_end_hour must be between 1 and 23 and later than the start hour."
+  }
+}
+
+variable "geoserver_keepalive_end_minute" {
+  description = "Local minute of the last allowed GeoServer keepalive (inclusive)."
+  type        = number
+  default     = 0
+
+  validation {
+    condition     = var.geoserver_keepalive_end_minute >= 0 && var.geoserver_keepalive_end_minute <= 59 && floor(var.geoserver_keepalive_end_minute) == var.geoserver_keepalive_end_minute
+    error_message = "geoserver_keepalive_end_minute must be an integer between 0 and 59."
   }
 }
 
