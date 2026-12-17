@@ -55,13 +55,13 @@
   "profiles": {
     "local": {
       "geonode_image_tag": "stable-cache-dc9768a-20261217",
-      "geonode_image_digest": "sha256:4ab4d7404f7c34dd16659a5e2c0e2d294555bfcad6d6bd42e089c493b2a099e8",
+      "geonode_image_digest": "sha256:be9b05be9a5f57d8b244cfa2ef628527edbc9fdf54cd8db0fe338f13c0fadf4b",
       "geoserver_cloud_tag": "cn-vg-f34ae89be7fd601b87e7eca53ef4cd68f72d7d87"
     },
     "cloud_run": {
       "geoserver_cloud_tag": "cn-vg-f34ae89be7fd601b87e7eca53ef4cd68f72d7d87",
       "geonode_image_tag": "stable-cache-dc9768a-20261217",
-      "geonode_image_digest": "sha256:4ab4d7404f7c34dd16659a5e2c0e2d294555bfcad6d6bd42e089c493b2a099e8",
+      "geonode_image_digest": "sha256:be9b05be9a5f57d8b244cfa2ef628527edbc9fdf54cd8db0fe338f13c0fadf4b",
       "project": "geonoxt-dev-1",
       "region": "us-central1",
       "repository": "geonoxt-dev-images",
