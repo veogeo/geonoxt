@@ -53,7 +53,7 @@ variable "enable_geoserver_cloud" {
 }
 
 variable "geoserver_keepalive_enabled" {
-  description = "Requests GeoServer Web UI and OGC capabilities on a schedule to reduce cold starts."
+  description = "Requests GeoServer REST liveness and OGC capabilities on a schedule to reduce cold starts."
   type        = bool
   default     = false
 
