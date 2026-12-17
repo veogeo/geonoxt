@@ -274,6 +274,7 @@ locals {
       )
       PGCONFIG_MINCONNECTIONS = "0"
       ACL_URL                 = "http://localhost:8180/acl/api"
+      ACL_INITTIMEOUT         = "180"
       ACL_USERNAME            = "geoserver"
       GEOWEBCACHE_CACHE_DIR   = "/tmp/geowebcache"
       # MaxRAMPercentage is unsafe in Cloud Run's multi-container service:
@@ -1363,7 +1364,7 @@ resource "google_cloud_run_v2_service" "geoserver_ogc" {
         }
 
         dynamic "env" {
-          for_each = merge(containers.value.env, { ACL_URL = "${google_cloud_run_v2_service.geoserver_acl[0].uri}/acl/api" })
+          for_each = merge(containers.value.env, { ACL_URL = "${google_cloud_run_v2_service.geoserver_acl[0].uri}/acl/api" }, each.key == "gwc" ? { NOXT_STARTUP_REVISION = "acl-warm-1" } : {})
           content {
             name  = env.key
             value = env.value
@@ -1387,7 +1388,7 @@ resource "google_cloud_run_v2_service" "geoserver_ogc" {
           initial_delay_seconds = 10
           period_seconds        = 10
           timeout_seconds       = 5
-          failure_threshold     = 20
+          failure_threshold     = 22
           http_get {
             path = try(containers.value.health_path, "/actuator/health/liveness")
             port = containers.value.port

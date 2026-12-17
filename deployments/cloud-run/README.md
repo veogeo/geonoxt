@@ -31,7 +31,8 @@ gateway routes to their Cloud Run URLs through the runtime VPC. Internal ingress
 is the network boundary and GeoServer authentication remains enabled. Internal
 services allow invocation within that boundary without Cloud Run IAM tokens.
 
-Services scale to zero. The periodic Web UI keepalive is disabled. Cold starts
+All services scale to zero. GeoServer clients allow up to 180 seconds for
+ACL to start. The periodic Web UI keepalive is disabled. Cold starts
 and delivery of background catalog events depend on service lifecycle and
 Pub/Sub behavior. Monitor catalog synchronization and SQL connections when
 changing instance limits.
