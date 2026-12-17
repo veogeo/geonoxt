@@ -8,6 +8,8 @@
 - [GeoPackage y formatos anunciados](https://github.com/veogeo/geonoxt-mapstore-client/issues/10)
 - [Registro de WPS Download](https://github.com/veogeo/geoserver-cloud/issues/16)
 
+[Evaluación de formatos y tiempos de espera](DOWNLOAD-OPTIONS.md)
+
 ## Procedimiento para cambios futuros
 
 1. Buscar incidencias existentes en el repositorio responsable. Reutilizar la incidencia si cubre el mismo problema.
