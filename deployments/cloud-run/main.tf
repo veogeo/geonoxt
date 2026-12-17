@@ -58,7 +58,7 @@ locals {
       image       = local.release.profiles.cloud_run.acl_image
       port        = 8180
       health_path = "/acl/actuator/health/liveness"
-      cpu         = "0.5"
+      cpu         = "1"
       memory      = "512Mi"
       depends_on  = []
       env = {
@@ -146,7 +146,7 @@ locals {
     gwc = {
       image      = local.release.profiles.cloud_run.geoserver_images["gwc"]
       port       = 8107
-      cpu        = "0.5"
+      cpu        = "1"
       memory     = "1Gi"
       depends_on = ["acl", "restconfig"]
       env        = local.geoserver_service_environment[8107]
@@ -155,7 +155,7 @@ locals {
     gateway = {
       image      = local.release.profiles.cloud_run.geoserver_images["gateway"]
       port       = 8080
-      cpu        = "0.5"
+      cpu        = "1"
       memory     = "512Mi"
       depends_on = ["acl", "restconfig", "webui", "wfs", "wms", "wcs", "wps", "gwc"]
       env = {
@@ -274,6 +274,7 @@ locals {
       )
       PGCONFIG_MINCONNECTIONS = "0"
       ACL_URL                 = "http://localhost:8180/acl/api"
+      ACL_INITTIMEOUT         = "180"
       ACL_USERNAME            = "geoserver"
       GEOWEBCACHE_CACHE_DIR   = "/tmp/geowebcache"
       # MaxRAMPercentage is unsafe in Cloud Run's multi-container service:
@@ -464,7 +465,7 @@ resource "google_project_service" "required" {
 }
 
 resource "google_project_service" "cloud_scheduler_api" {
-  count = var.geoserver_keepalive_enabled ? 1 : 0
+  count = var.enable_geoserver_cloud ? 1 : 0
 
   project            = var.project_id
   service            = "cloudscheduler.googleapis.com"
@@ -1092,12 +1093,12 @@ resource "google_cloud_run_v2_service" "geoserver_cloud" {
     execution_environment            = "EXECUTION_ENVIRONMENT_GEN2"
 
     scaling {
-      min_instance_count = local.capacity.geoserver_min_instances
+      min_instance_count = 0
       max_instance_count = local.capacity.geoserver_max_instances
     }
 
     vpc_access {
-      egress = "PRIVATE_RANGES_ONLY"
+      egress = "ALL_TRAFFIC"
       network_interfaces {
         network    = google_compute_network.runtime.name
         subnetwork = google_compute_subnetwork.runtime.name
@@ -1105,14 +1106,137 @@ resource "google_cloud_run_v2_service" "geoserver_cloud" {
     }
 
     dynamic "containers" {
-      for_each = local.geoserver_cloud_containers
+      for_each = { gateway = local.geoserver_cloud_containers.gateway }
       content {
         name       = containers.key
         image      = containers.value.image
-        depends_on = containers.value.depends_on
+        depends_on = []
 
         dynamic "ports" {
           for_each = containers.key == "gateway" ? [containers.value.port] : []
+          content {
+            container_port = ports.value
+          }
+        }
+
+        resources {
+          limits = {
+            cpu    = containers.value.cpu
+            memory = containers.value.memory
+          }
+          cpu_idle = true
+        }
+
+        dynamic "env" {
+          for_each = merge(containers.value.env, {
+            TARGETS_ACL        = google_cloud_run_v2_service.geoserver_acl[0].uri
+            TARGETS_REST       = google_cloud_run_v2_service.geoserver_ogc["restconfig"].uri
+            TARGETS_WEBUI      = google_cloud_run_v2_service.geoserver_ogc["webui"].uri
+            TARGETS_WEBUI_DEMO = google_cloud_run_v2_service.geoserver_ogc["webui"].uri
+            TARGETS_WFS        = google_cloud_run_v2_service.geoserver_ogc["wfs"].uri
+            TARGETS_WMS        = google_cloud_run_v2_service.geoserver_ogc["wms"].uri
+            TARGETS_WCS        = google_cloud_run_v2_service.geoserver_ogc["wcs"].uri
+            TARGETS_WPS        = google_cloud_run_v2_service.geoserver_ogc["wps"].uri
+            TARGETS_GWC        = google_cloud_run_v2_service.geoserver_ogc["gwc"].uri
+          })
+          content {
+            name  = env.key
+            value = env.value
+          }
+        }
+
+        dynamic "env" {
+          for_each = containers.value.secret_env
+          content {
+            name = env.key
+            value_source {
+              secret_key_ref {
+                secret  = env.value
+                version = "latest"
+              }
+            }
+          }
+        }
+
+        startup_probe {
+          initial_delay_seconds = 10
+          period_seconds        = 10
+          timeout_seconds       = 5
+          failure_threshold     = 20
+          http_get {
+            path = try(containers.value.health_path, "/actuator/health/liveness")
+            port = containers.value.port
+          }
+        }
+      }
+    }
+  }
+
+  traffic {
+    type    = "TRAFFIC_TARGET_ALLOCATION_TYPE_LATEST"
+    percent = 100
+  }
+
+  depends_on = [
+    google_project_service.required,
+    google_service_networking_connection.private_services,
+    google_project_iam_member.geoserver_cloud_sql_client,
+    google_project_iam_member.geoserver_cloud_pubsub_bus,
+    google_storage_bucket_iam_member.geoserver_dataset_source_reader,
+    google_storage_managed_folder_iam_member.geoserver_legacy_asset_reader,
+    google_secret_manager_secret_iam_member.geoserver_cloud_secret_access,
+  ]
+}
+
+resource "google_cloud_run_v2_service" "geoserver_acl" {
+  count = var.enable_geoserver_cloud ? 1 : 0
+
+  project              = var.project_id
+  name                 = "${var.name_prefix}-geoserver-acl"
+  location             = var.region
+  ingress              = "INGRESS_TRAFFIC_INTERNAL_ONLY"
+  invoker_iam_disabled = true
+  deletion_protection  = false
+  labels               = var.labels
+
+  lifecycle {
+    precondition {
+      condition     = local.capacity_connections + local.capacity.reserve_connections <= local.capacity.sql_max_connections
+      error_message = "Sizing exceeds PostgreSQL connection budget. Reduce pools/instances or select a larger SQL profile."
+    }
+    precondition {
+      condition     = local.capacity.datastore_min >= 0 && local.capacity.datastore_min <= local.capacity.datastore_max && local.capacity.pgconfig_rest_max >= 2
+      error_message = "Invalid datastore limits or restconfig startup pool (needs at least 2)."
+    }
+  }
+
+  template {
+    service_account                  = google_service_account.geoserver_cloud[0].email
+    max_instance_request_concurrency = 1
+    execution_environment            = "EXECUTION_ENVIRONMENT_GEN2"
+
+    scaling {
+      min_instance_count = 0
+      max_instance_count = 1
+    }
+
+    vpc_access {
+      egress = "ALL_TRAFFIC"
+      network_interfaces {
+        network    = google_compute_network.runtime.name
+        subnetwork = google_compute_subnetwork.runtime.name
+      }
+    }
+
+    dynamic "containers" {
+      for_each = { acl = local.geoserver_cloud_containers.acl }
+      content {
+        name       = containers.key
+        image      = containers.value.image
+        depends_on = []
+
+        dynamic "ports" {
+          for_each = true ? [containers.value.port] : []
           content {
             container_port = ports.value
           }
@@ -1152,6 +1276,119 @@ resource "google_cloud_run_v2_service" "geoserver_cloud" {
           period_seconds        = 10
           timeout_seconds       = 5
           failure_threshold     = 20
+          http_get {
+            path = try(containers.value.health_path, "/actuator/health/liveness")
+            port = containers.value.port
+          }
+        }
+      }
+    }
+  }
+
+  traffic {
+    type    = "TRAFFIC_TARGET_ALLOCATION_TYPE_LATEST"
+    percent = 100
+  }
+
+  depends_on = [
+    google_project_service.required,
+    google_service_networking_connection.private_services,
+    google_project_iam_member.geoserver_cloud_sql_client,
+    google_project_iam_member.geoserver_cloud_pubsub_bus,
+    google_storage_bucket_iam_member.geoserver_dataset_source_reader,
+    google_storage_managed_folder_iam_member.geoserver_legacy_asset_reader,
+    google_secret_manager_secret_iam_member.geoserver_cloud_secret_access,
+  ]
+}
+
+resource "google_cloud_run_v2_service" "geoserver_ogc" {
+  for_each = var.enable_geoserver_cloud ? { for k, v in local.geoserver_cloud_containers : k => v if !contains(["gateway", "acl"], k) } : {}
+
+  project              = var.project_id
+  name                 = "${var.name_prefix}-geoserver-${each.key}"
+  location             = var.region
+  ingress              = "INGRESS_TRAFFIC_INTERNAL_ONLY"
+  invoker_iam_disabled = true
+  deletion_protection  = false
+  labels               = var.labels
+
+  lifecycle {
+    precondition {
+      condition     = local.capacity_connections + local.capacity.reserve_connections <= local.capacity.sql_max_connections
+      error_message = "Sizing exceeds PostgreSQL connection budget. Reduce pools/instances or select a larger SQL profile."
+    }
+    precondition {
+      condition     = local.capacity.datastore_min >= 0 && local.capacity.datastore_min <= local.capacity.datastore_max && local.capacity.pgconfig_rest_max >= 2
+      error_message = "Invalid datastore limits or restconfig startup pool (needs at least 2)."
+    }
+  }
+
+  template {
+    service_account                  = google_service_account.geoserver_cloud[0].email
+    max_instance_request_concurrency = each.key == "gwc" ? 1 : local.capacity.geoserver_concurrency
+    execution_environment            = "EXECUTION_ENVIRONMENT_GEN2"
+
+    scaling {
+      min_instance_count = 0
+      max_instance_count = local.capacity.geoserver_max_instances
+    }
+
+    vpc_access {
+      egress = "ALL_TRAFFIC"
+      network_interfaces {
+        network    = google_compute_network.runtime.name
+        subnetwork = google_compute_subnetwork.runtime.name
+      }
+    }
+
+    dynamic "containers" {
+      for_each = { (each.key) = each.value }
+      content {
+        name       = containers.key
+        image      = containers.value.image
+        depends_on = []
+
+        dynamic "ports" {
+          for_each = true ? [containers.value.port] : []
+          content {
+            container_port = ports.value
+          }
+        }
+
+        resources {
+          limits = {
+            cpu    = containers.value.cpu
+            memory = containers.value.memory
+          }
+          cpu_idle = true
+        }
+
+        dynamic "env" {
+          for_each = merge(containers.value.env, { ACL_URL = "${google_cloud_run_v2_service.geoserver_acl[0].uri}/acl/api" }, each.key == "gwc" ? { NOXT_STARTUP_REVISION = "acl-warm-1" } : {})
+          content {
+            name  = env.key
+            value = env.value
+          }
+        }
+
+        dynamic "env" {
+          for_each = containers.value.secret_env
+          content {
+            name = env.key
+            value_source {
+              secret_key_ref {
+                secret  = env.value
+                version = "latest"
+              }
+            }
+          }
+        }
+
+        startup_probe {
+          initial_delay_seconds = 10
+          period_seconds        = 10
+          timeout_seconds       = 5
+          failure_threshold     = 22
           http_get {
             path = try(containers.value.health_path, "/actuator/health/liveness")
             port = containers.value.port
