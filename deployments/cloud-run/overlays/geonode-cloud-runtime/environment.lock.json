@@ -3,11 +3,32 @@
   "geonoxt": {
     "repository": "https://github.com/veogeo/geonoxt",
     "base_commit": "802bc75b0729a25f80524478cecd766bf0ce5b44",
-    "overlay_commit": "fd8cd6f8614aa57f0d22436f1225d81f07c0c395"
+    "overlay_commit": "bf99fb53ae964d3b9f15ceabf2c0ee3b6321d805"
   },
   "build": {
     "base_image": "docker.io/geonode/geonode-base@sha256:9e4016861b222a064c504be0bccb09e5e478383a0ee0430aa8a7d05495f5f5e3",
-    "platform": "linux/amd64"
+    "platform": "linux/amd64",
+    "python_constraints": "deployments/cloud-run/overlays/geonode-cloud-runtime/python-constraints.txt",
+    "python_index": "https://pypi.org/simple",
+    "apt_source": "Ubuntu archive.ubuntu.com, resolute/resolute-updates/resolute-security",
+    "apt_packages": {
+      "curl": "8.18.0-1ubuntu2.8",
+      "wget": "1.25.0-2ubuntu4.4",
+      "unzip": "6.0-29ubuntu1",
+      "libc-bin": "2.43-2ubuntu2.8",
+      "locales": "2.43-2ubuntu2.8",
+      "netcat-openbsd": "1.234-1",
+      "dirmngr": "2.4.8-4ubuntu3.2",
+      "gnupg": "2.4.8-4ubuntu3.2",
+      "gnupg-l10n": "2.4.8-4ubuntu3.2",
+      "gnupg2": "2.4.8-4ubuntu3.2",
+      "gpg": "2.4.8-4ubuntu3.2",
+      "gpg-agent": "2.4.8-4ubuntu3.2",
+      "gpgconf": "2.4.8-4ubuntu3.2",
+      "gpgsm": "2.4.8-4ubuntu3.2",
+      "gpgv": "2.4.8-4ubuntu3.2"
+    },
+    "python_constraints_sha256": "57e0bd4e3440912891c86457880d079332d46761b2a26e0905afc26c82cc6df7"
   },
   "mapstore": {
     "commit": "e5c89bc9f510ab62662d4795c223d4ce4875c8c7",

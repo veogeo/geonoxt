@@ -3,6 +3,7 @@
 import argparse
 import ast
 import json
+import hashlib
 import re
 import subprocess
 from pathlib import Path
@@ -24,6 +25,10 @@ component = r"[a-z0-9]+(?:(?:[._]|__|-+)[a-z0-9]+)*"
 image_pattern = rf"{registry}(?:/{component})+@sha256:[0-9a-f]{{64}}"
 def digest(value):
     return isinstance(value, str) and bool(re.fullmatch(image_pattern, value))
+if "python_constraints" in lock["build"]:
+    constraints = root / lock["build"]["python_constraints"]
+    require(hashlib.sha256(constraints.read_bytes()).hexdigest() == lock["build"]["python_constraints_sha256"],
+            "Python constraints differ from the release lock")
 require(lock["build"]["platform"] in {"linux/amd64", "linux/arm64"}, "Unsupported build platform")
 gs = lock["geoserver_cloud"]
 require(sha(lock["geonoxt"]["base_commit"]) and sha(lock["geonoxt"]["overlay_commit"])
