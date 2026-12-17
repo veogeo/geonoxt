@@ -261,6 +261,7 @@ services:
       SPRING_PROFILES_INCLUDE: config-first
       SPRING_PROFILES_ACTIVE: "${GATEWAY_DEFAULT_PROFILES:-default},discovery-consul"
       SERVER_PORT: "9090"
+      NOXT_BROWSER_TILE_CACHE_SECONDS: "${NOXT_BROWSER_TILE_CACHE_SECONDS:-300}"
     ports: !override
       - "${GATEWAY_PORT:-9090}:9090"
     volumes: !override []

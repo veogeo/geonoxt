@@ -195,3 +195,15 @@ variable "labels" {
     managed-by  = "opentofu"
   }
 }
+
+
+variable "gwc_browser_tile_cache_seconds" {
+  description = "Private browser cache lifetime for GWC tile images, in seconds."
+  type        = number
+  default     = 300
+
+  validation {
+    condition     = var.gwc_browser_tile_cache_seconds >= 1 && var.gwc_browser_tile_cache_seconds <= 9999 && floor(var.gwc_browser_tile_cache_seconds) == var.gwc_browser_tile_cache_seconds
+    error_message = "The browser tile cache lifetime must be an integer from 1 to 9999 seconds."
+  }
+}
