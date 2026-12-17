@@ -1,8 +1,11 @@
 """Permission-aware delivery for GeoNode thumbnails in Django storage."""
 
+import hashlib
 import mimetypes
+from tempfile import SpooledTemporaryFile
 from django.http import FileResponse, Http404
 from django.shortcuts import get_object_or_404
+from django.utils.cache import get_conditional_response, patch_vary_headers
 from django.views.decorators.http import require_safe
 
 from geonode.base.models import ResourceBase
@@ -61,11 +64,30 @@ def _serve_thumbnail(request, resource, ref):
     except (InvalidStorageRef, StorageObjectNotFound, ValueError) as exc:
         raise Http404 from exc
 
-    response = FileResponse(
-        media_file,
-        content_type=mimetypes.guess_type(ref.name)[0] or "application/octet-stream",
-    )
-    # These files can belong to private resources; shared browser/proxy caches
-    # must not retain them after permissions change or a user signs out.
-    response["Cache-Control"] = "private, no-store"
-    return response
+    # Hash the actual stored bytes, so replacing a thumbnail at the same key
+    # invalidates its validator. Spool large images to disk while hashing.
+    content = SpooledTemporaryFile(max_size=1024 * 1024, mode="w+b")
+    digest = hashlib.sha256()
+    try:
+        with media_file:
+            for chunk in iter(lambda: media_file.read(64 * 1024), b""):
+                digest.update(chunk)
+                content.write(chunk)
+        etag = '"' + digest.hexdigest() + '"'
+        # Permission checks above also apply to conditional requests.
+        response = get_conditional_response(request, etag=etag)
+        if response is None:
+            content.seek(0)
+            response = FileResponse(
+                content,
+                content_type=mimetypes.guess_type(ref.name)[0] or "application/octet-stream",
+            )
+        else:
+            content.close()
+        response["ETag"] = etag
+        response["Cache-Control"] = "private, no-cache"
+        patch_vary_headers(response, ("Cookie", "Authorization"))
+        return response
+    except Exception:
+        content.close()
+        raise

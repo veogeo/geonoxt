@@ -57,9 +57,47 @@ class UploadedMediaServingTests(SimpleTestCase):
 
         self.assertEqual(b"".join(response.streaming_content), b"thumbnail")
         self.assertEqual(response["Content-Type"], "image/jpeg")
-        self.assertEqual(response["Cache-Control"], "private, no-store")
+        self.assertEqual(response["Cache-Control"], "private, no-cache")
+        self.assertIn("ETag", response)
+        self.assertIn("Cookie", response["Vary"])
+        response.close()
         has_perm.assert_called_once_with(request.user, resource, "view_resourcebase")
         open_storage.assert_called_once_with(StorageRef("media", "thumbs/probe.jpg"), "rb")
+
+    @patch("geonoxt.media.storage_access.open")
+    @patch("geonoxt.media.permissions_registry.user_has_perm", return_value=True)
+    @patch("geonoxt.media.get_object_or_404")
+    def test_conditional_thumbnail_checks_permissions_and_content(self, get_resource, has_perm, open_storage):
+        resource = type("Resource", (), {"thumbnail_path": "thumbs/probe.jpg"})()
+        get_resource.return_value = resource
+        factory = RequestFactory()
+
+        def request(etag=None):
+            headers = {"HTTP_IF_NONE_MATCH": etag} if etag else {}
+            result = factory.get("/api/v2/resources/5/thumbnail", **headers)
+            result.user = AnonymousUser()
+            return result
+
+        open_storage.side_effect = lambda *args: BytesIO(b"original")
+        first = resource_thumbnail(request(), "5")
+        etag = first["ETag"]
+        first.close()
+        unchanged = resource_thumbnail(request(etag), "5")
+        self.assertEqual(unchanged.status_code, 304)
+        self.assertEqual(unchanged["ETag"], etag)
+        self.assertEqual(unchanged["Cache-Control"], "private, no-cache")
+
+        open_storage.side_effect = lambda *args: BytesIO(b"replacement")
+        changed = resource_thumbnail(request(etag), "5")
+        self.assertEqual(changed.status_code, 200)
+        self.assertNotEqual(changed["ETag"], etag)
+        changed.close()
+
+        has_perm.return_value = False
+        open_storage.reset_mock()
+        with self.assertRaises(Http404):
+            resource_thumbnail(request(etag), "5")
+        open_storage.assert_not_called()
 
     @patch("geonoxt.media.storage_access.open")
     @patch("geonoxt.media.permissions_registry.user_has_perm", return_value=False)
