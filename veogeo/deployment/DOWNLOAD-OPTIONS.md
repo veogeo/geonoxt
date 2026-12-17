@@ -72,3 +72,13 @@ Fuentes 3D Tiles, nubes de puntos y archivos originales requieren su propio cont
 - [KML](https://docs.geoserver.org/main/en/user/extensions/kml/overview/)
 - [WCS](https://docs.geoserver.org/main/en/user/services/wcs/outputformats/)
 - [NetCDF](https://docs.geoserver.org/main/en/user/extensions/netcdf-out/)
+
+## COG de la vista
+
+El endpoint especial de GeoNoXT solicita una cobertura WCS con extensión,
+dimensiones y CRS de salida. GDAL convierte el GeoTIFF resultante a COG con
+DEFLATE y bloques de 512 y valida LAYOUT=COG. Requiere permisos de vista y
+descarga, autenticación y el controlador COG. El límite síncrono es 2048 por
+lado y 128 MiB de entrada. La reproyección y el remuestreo de WCS pueden
+cambiar valores. DEFLATE no introduce pérdida adicional. La exportación no
+entrega los bytes originales salvo coincidencia accidental.

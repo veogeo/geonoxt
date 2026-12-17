@@ -11,6 +11,7 @@ from .gsxt_rest import (
     GeoServerSLDServiceCapabilitiesView,
 )
 from .media import resource_thumbnail, uploaded_media
+from .cog_export import DatasetCOGExportView
 
 
 def _uploaded_media_patterns(media_serving_mode):
@@ -30,6 +31,11 @@ def _uploaded_media_patterns(media_serving_mode):
 
 
 urlpatterns = [
+    re_path(
+        r"^gsxt/datasets/(?P<dataset_id>[0-9]+)/cog/?$",
+        DatasetCOGExportView.as_view(),
+        name="gsxt_dataset_cog_export",
+    ),
     re_path(
         r"^api/v2/resources/(?P<resource_id>[0-9]+)/thumbnail/?$",
         resource_thumbnail,
