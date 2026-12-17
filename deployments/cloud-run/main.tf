@@ -1156,11 +1156,15 @@ resource "google_cloud_run_v2_service" "geoserver_cloud" {
           cpu_idle = true
         }
 
+        env {
+          name  = "NOXT_KEEPALIVE_KEY"
+          value = random_password.geoserver_keepalive[0].result
+        }
+
         dynamic "env" {
           for_each = merge(containers.value.env, {
             NOXT_BROWSER_TILE_CACHE_SECONDS = tostring(var.gwc_browser_tile_cache_seconds)
             NOXT_KEEPALIVE_ENABLED          = tostring(var.geoserver_keepalive_enabled)
-            NOXT_KEEPALIVE_KEY              = random_password.geoserver_keepalive[0].result
             NOXT_KEEPALIVE_TIME_ZONE        = var.geoserver_keepalive_time_zone
             NOXT_KEEPALIVE_START            = format("%02d:00", var.geoserver_keepalive_start_hour)
             NOXT_KEEPALIVE_END              = format("%02d:%02d", var.geoserver_keepalive_end_hour, var.geoserver_keepalive_end_minute)
