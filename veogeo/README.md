@@ -107,3 +107,17 @@ compositing. ArcGIS ImageServer and MapServer sources use their respective
 export endpoints with the registered authentication and safe HTTP client.
 
 Remote service resources receive a labelled preview with their name, type and host when no map thumbnail is available. Service creation schedules this through Taskferry.
+
+## Browser static cache
+
+The GSXT settings retain one year of freshness for public static files.
+Content-hashed MapStore chunks and release-versioned MapStore JS/CSS receive
+`immutable` for ten years. The versioned-entry middleware wraps WhiteNoise and
+leaves private responses, errors and unversioned URLs unchanged.
+
+Run `python3 -B -m unittest discover -s veogeo/tests -p test_static_cache.py`
+for the middleware checks. Against Cloud Run, Firefox resource timing showed
+zero transferred bytes for all 72 MapStore JS resources on two ordinary
+`location.reload()` calls. WebDriver's forced refresh sent `Cache-Control:
+no-cache` and still fetched parser-loaded resources. A forced refresh can
+override browser caching.
