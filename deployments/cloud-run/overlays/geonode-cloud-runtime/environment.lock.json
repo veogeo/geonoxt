@@ -3,7 +3,7 @@
   "geonoxt": {
     "repository": "https://github.com/veogeo/geonoxt",
     "base_commit": "802bc75b0729a25f80524478cecd766bf0ce5b44",
-    "overlay_commit": "bf99fb53ae964d3b9f15ceabf2c0ee3b6321d805"
+    "overlay_commit": "142d60c4e11b21f44c482b19b6d60e9b0fe8e8d0"
   },
   "build": {
     "base_image": "docker.io/geonode/geonode-base@sha256:9e4016861b222a064c504be0bccb09e5e478383a0ee0430aa8a7d05495f5f5e3",
@@ -29,13 +29,13 @@
       "gpgv": "2.4.8-4ubuntu3.2"
     },
     "python_constraints_sha256": "57e0bd4e3440912891c86457880d079332d46761b2a26e0905afc26c82cc6df7",
-    "source_commit": "0e20464e242896931c30297612df7a1359175b3a"
+    "source_commit": "142d60c4e11b21f44c482b19b6d60e9b0fe8e8d0"
   },
   "mapstore": {
-    "commit": "e5c89bc9f510ab62662d4795c223d4ce4875c8c7",
-    "release": "mapstore-client-5.1.0.dev0-e5c89bc9f510",
-    "wheel": "https://github.com/veogeo/geonoxt-mapstore-client/releases/download/mapstore-client-5.1.0.dev0-e5c89bc9f510/django_geonode_mapstore_client-5.1.0.dev0-py3-none-any.whl",
-    "sha256": "04c5d206e2644d8bf2ece4f1f89e950cf23ac2aa56dd9d21fd1d7f0534b628c7"
+    "commit": "43b2e24ff5fb3be99188bfc60f78053fa86e1c8a",
+    "release": "mapstore-client-5.1.0.dev0-43b2e24ff5fb",
+    "wheel": "https://github.com/veogeo/geonoxt-mapstore-client/releases/download/mapstore-client-5.1.0.dev0-43b2e24ff5fb/django_geonode_mapstore_client-5.1.0.dev0-py3-none-any.whl",
+    "sha256": "c3033ecd82d40a1a9dfa2b22aa8763d78e6437723d20e611350b43bb3d6d4ea2"
   },
   "geoserver_cloud": {
     "commit": "f34ae89be7fd601b87e7eca53ef4cd68f72d7d87",
@@ -54,14 +54,14 @@
   },
   "profiles": {
     "local": {
-      "geonode_image_tag": "browser-session-0e20464-20261217",
-      "geonode_image_digest": "sha256:65a578a17714b3881f8a41679e88b44f34c3129fcd6b5f63cd4f9563a9d9b076",
+      "geonode_image_tag": "stable-cache-dc9768a-20261217",
+      "geonode_image_digest": "sha256:be9b05be9a5f57d8b244cfa2ef628527edbc9fdf54cd8db0fe338f13c0fadf4b",
       "geoserver_cloud_tag": "cn-vg-f34ae89be7fd601b87e7eca53ef4cd68f72d7d87"
     },
     "cloud_run": {
       "geoserver_cloud_tag": "cn-vg-f34ae89be7fd601b87e7eca53ef4cd68f72d7d87",
-      "geonode_image_tag": "browser-session-0e20464-20261217",
-      "geonode_image_digest": "sha256:65a578a17714b3881f8a41679e88b44f34c3129fcd6b5f63cd4f9563a9d9b076",
+      "geonode_image_tag": "stable-cache-dc9768a-20261217",
+      "geonode_image_digest": "sha256:be9b05be9a5f57d8b244cfa2ef628527edbc9fdf54cd8db0fe338f13c0fadf4b",
       "project": "geonoxt-dev-1",
       "region": "us-central1",
       "repository": "geonoxt-dev-images",
