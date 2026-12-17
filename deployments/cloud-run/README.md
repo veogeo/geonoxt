@@ -22,3 +22,16 @@ The current service groups the GeoServer containers on localhost and scales
 them together. The medium profile caps the group at two instances, with
 separate container limits and shared PostgreSQL pools. Splitting WMS and WFS
 into independently scaled services requires a routing migration.
+
+### Independent GeoServer Cloud services
+
+The existing public GeoServer URL serves the gateway. ACL, REST, Web UI and the
+OGC services run as separate Cloud Run services with internal ingress. The
+gateway routes to their Cloud Run URLs through the runtime VPC. Internal ingress
+is the network boundary and GeoServer authentication remains enabled. Internal
+services allow invocation within that boundary without Cloud Run IAM tokens.
+
+Services scale to zero. The periodic Web UI keepalive is disabled. Cold starts
+and delivery of background catalog events depend on service lifecycle and
+Pub/Sub behavior. Monitor catalog synchronization and SQL connections when
+changing instance limits.
