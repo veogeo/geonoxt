@@ -1,30 +1,6 @@
 locals {
-  # Stagger requests by two minutes and repeat each service at the configured
-  # interval. Group identical minute lists across hours into valid cron jobs.
-  keepalive_services = ["acl", "restconfig", "wms", "wfs", "wps", "wcs", "gwc"]
-  keepalive_minutes = {
-    for index, service in local.keepalive_services : service => {
-      for hour in range(var.geoserver_keepalive_start_hour, var.geoserver_keepalive_end_hour + 1) : tostring(hour) => [
-        for minute in range(60) : minute if
-        hour * 60 + minute >= var.geoserver_keepalive_start_hour * 60 + index * 2 &&
-        hour * 60 + minute <= var.geoserver_keepalive_end_hour * 60 + var.geoserver_keepalive_end_minute &&
-        (hour * 60 + minute - var.geoserver_keepalive_start_hour * 60 - index * 2) % var.geoserver_keepalive_interval_minutes == 0
-      ]
-    }
-  }
-  keepalive_patterns = {
-    for service, hours in local.keepalive_minutes : service => {
-      for hour, minutes in hours : join(",", [for minute in minutes : tostring(minute)]) => hour... if length(minutes) > 0
-    }
-  }
-  keepalive_schedules = merge([
-    for service, patterns in local.keepalive_patterns : {
-      for index, minutes in sort(keys(patterns)) : "${service}-${index}" => {
-        service  = service
-        schedule = "${minutes} ${join(",", sort(patterns[minutes]))} * * *"
-      }
-    }
-  ]...)
+  # Cloud Scheduler cron steps restart at the hour boundary.
+  keepalive_schedule = "${join(",", [for minute in range(0, 60, var.geoserver_keepalive_interval_minutes) : tostring(minute)])} ${var.geoserver_keepalive_start_hour}-${var.geoserver_keepalive_end_hour} * * *"
 
   release              = jsondecode(file("${path.module}/overlays/geonode-cloud-runtime/environment.lock.json"))
   geonode_image_digest = local.release.profiles.cloud_run.geonode_image_digest
@@ -1180,9 +1156,18 @@ resource "google_cloud_run_v2_service" "geoserver_cloud" {
           cpu_idle = true
         }
 
+        env {
+          name  = "NOXT_KEEPALIVE_KEY"
+          value = random_password.geoserver_keepalive[0].result
+        }
+
         dynamic "env" {
           for_each = merge(containers.value.env, {
             NOXT_BROWSER_TILE_CACHE_SECONDS = tostring(var.gwc_browser_tile_cache_seconds)
+            NOXT_KEEPALIVE_ENABLED          = tostring(var.geoserver_keepalive_enabled)
+            NOXT_KEEPALIVE_TIME_ZONE        = var.geoserver_keepalive_time_zone
+            NOXT_KEEPALIVE_START            = format("%02d:00", var.geoserver_keepalive_start_hour)
+            NOXT_KEEPALIVE_END              = format("%02d:%02d", var.geoserver_keepalive_end_hour, var.geoserver_keepalive_end_minute)
             NOXT_SESSION_ENABLED            = "true"
             NOXT_SESSION_COOKIE_NAME        = "NOXT_GATEWAY_SESSION"
             PGCONFIG_HOST                   = google_sql_database_instance.postgres[0].private_ip_address
@@ -1479,27 +1464,30 @@ resource "google_cloud_run_v2_service" "geoserver_ogc" {
   ]
 }
 
+resource "random_password" "geoserver_keepalive" {
+  count   = var.enable_geoserver_cloud ? 1 : 0
+  length  = 48
+  special = false
+}
+
 resource "google_cloud_scheduler_job" "geoserver_keepalive" {
-  for_each = var.geoserver_keepalive_enabled ? local.keepalive_schedules : {}
+  count = var.geoserver_keepalive_enabled ? 1 : 0
 
-  project     = var.project_id
-  region      = var.region
-  name        = "${var.name_prefix}-geoserver-keepalive-${each.key}"
-  description = "Warm GeoServer ${each.value.service} during the configured local daytime window."
-  schedule    = each.value.schedule
-  time_zone   = var.geoserver_keepalive_time_zone
-
+  project          = var.project_id
+  region           = var.region
+  name             = "${var.name_prefix}-geoserver-keepalive"
+  description      = "Warm internal GeoServer services through the gateway."
+  schedule         = local.keepalive_schedule
+  time_zone        = var.geoserver_keepalive_time_zone
   attempt_deadline = "180s"
 
   http_target {
-    http_method = "GET"
-    uri         = each.value.service == "acl" ? "${google_cloud_run_v2_service.geoserver_acl[0].uri}/acl/actuator/health/liveness" : "${google_cloud_run_v2_service.geoserver_ogc[each.value.service].uri}/actuator/health/liveness"
+    http_method = "POST"
+    uri         = "${google_cloud_run_v2_service.geoserver_cloud[0].uri}/_noxt/keepalive"
+    headers     = { "X-Noxt-Keepalive-Key" = random_password.geoserver_keepalive[0].result }
   }
 
-  depends_on = [
-    google_project_service.cloud_scheduler_api,
-    google_cloud_run_v2_service.geoserver_cloud,
-  ]
+  depends_on = [google_project_service.cloud_scheduler_api]
 }
 
 resource "google_cloud_run_v2_service_iam_member" "public_invoker" {

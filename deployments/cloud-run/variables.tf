@@ -65,9 +65,9 @@ variable "geoserver_keepalive_enabled" {
 }
 
 variable "geoserver_keepalive_interval_minutes" {
-  description = "Minutes between keepalives for each service, with services staggered by two minutes."
+  description = "Minutes between gateway keepalive requests within each hour."
   type        = number
-  default     = 16
+  default     = 14
 
   validation {
     condition     = var.geoserver_keepalive_interval_minutes >= 14 && var.geoserver_keepalive_interval_minutes <= 60 && floor(var.geoserver_keepalive_interval_minutes) == var.geoserver_keepalive_interval_minutes
