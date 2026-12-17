@@ -32,8 +32,10 @@ is the network boundary and GeoServer authentication remains enabled. Internal
 services allow invocation within that boundary without Cloud Run IAM tokens.
 
 All services scale to zero. GeoServer clients allow up to 180 seconds for
-ACL to start. When enabled, separate Cloud Scheduler jobs request Web UI and
-WMS, WFS, WPS and WCS through the public gateway during the configured window.
+ACL to start. When enabled, separate Cloud Scheduler jobs request WMS, WFS, WPS
+and WCS through the public gateway and the internal REST service's liveness
+endpoint during the configured window. Scheduler can reach the default Cloud Run
+URL of an internal service in the same project.
 These requests reduce cold starts without setting minimum instances. Cold starts
 and delivery of background catalog events depend on service lifecycle and
 Pub/Sub behavior. Monitor catalog synchronization and SQL connections when

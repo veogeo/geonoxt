@@ -1415,7 +1415,7 @@ resource "google_cloud_run_v2_service" "geoserver_ogc" {
 }
 
 resource "google_cloud_scheduler_job" "geoserver_keepalive" {
-  for_each = var.geoserver_keepalive_enabled ? toset(["web", "wms", "wfs", "wps", "wcs"]) : toset([])
+  for_each = var.geoserver_keepalive_enabled ? toset(["restconfig", "wms", "wfs", "wps", "wcs"]) : toset([])
 
   project     = var.project_id
   region      = var.region
@@ -1428,7 +1428,7 @@ resource "google_cloud_scheduler_job" "geoserver_keepalive" {
 
   http_target {
     http_method = "GET"
-    uri         = each.key == "web" ? "${google_cloud_run_v2_service.geoserver_cloud[0].uri}/web/" : "${google_cloud_run_v2_service.geoserver_cloud[0].uri}/${each.key}?service=${upper(each.key)}&request=GetCapabilities"
+    uri         = each.key == "restconfig" ? "${google_cloud_run_v2_service.geoserver_ogc["restconfig"].uri}/actuator/health/liveness" : "${google_cloud_run_v2_service.geoserver_cloud[0].uri}/${each.key}?service=${upper(each.key)}&request=GetCapabilities"
   }
 
   depends_on = [
