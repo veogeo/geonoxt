@@ -39,7 +39,9 @@ locals {
     local.capacity.acl_max + 7 * local.capacity.active_datastores * local.capacity.datastore_max
   )
   capacity_geonode_connections = local.capacity.geonode_max_instances * local.capacity.geonode_processes * local.capacity.geonode_threads * 2
-  capacity_connections         = local.capacity_geoserver_connections + local.capacity_geonode_connections
+  # Gateway and WebUI each use a two-connection session pool per instance.
+  capacity_session_connections = 4 * local.capacity.geoserver_max_instances
+  capacity_connections         = local.capacity_geoserver_connections + local.capacity_geonode_connections + local.capacity_session_connections
 
   required_apis = toset([
     "artifactregistry.googleapis.com",
@@ -1181,6 +1183,12 @@ resource "google_cloud_run_v2_service" "geoserver_cloud" {
         dynamic "env" {
           for_each = merge(containers.value.env, {
             NOXT_BROWSER_TILE_CACHE_SECONDS = tostring(var.gwc_browser_tile_cache_seconds)
+            NOXT_SESSION_ENABLED            = "true"
+            NOXT_SESSION_COOKIE_NAME        = "NOXT_GATEWAY_SESSION"
+            PGCONFIG_HOST                   = google_sql_database_instance.postgres[0].private_ip_address
+            PGCONFIG_PORT                   = "5432"
+            PGCONFIG_DATABASE               = "geoserver"
+            PGCONFIG_USERNAME               = "geoserver"
             TARGETS_ACL                     = google_cloud_run_v2_service.geoserver_acl[0].uri
             TARGETS_REST                    = google_cloud_run_v2_service.geoserver_ogc["restconfig"].uri
             TARGETS_WEBUI                   = google_cloud_run_v2_service.geoserver_ogc["webui"].uri
@@ -1198,7 +1206,9 @@ resource "google_cloud_run_v2_service" "geoserver_cloud" {
         }
 
         dynamic "env" {
-          for_each = containers.value.secret_env
+          for_each = merge(containers.value.secret_env, {
+            PGCONFIG_PASSWORD = google_secret_manager_secret.application_password["geoserver"].secret_id
+          })
           content {
             name = env.key
             value_source {
@@ -1416,7 +1426,10 @@ resource "google_cloud_run_v2_service" "geoserver_ogc" {
         }
 
         dynamic "env" {
-          for_each = merge(containers.value.env, { ACL_URL = "${google_cloud_run_v2_service.geoserver_acl[0].uri}/acl/api" }, each.key == "gwc" ? { NOXT_STARTUP_REVISION = "acl-warm-1" } : {})
+          for_each = merge(containers.value.env, { ACL_URL = "${google_cloud_run_v2_service.geoserver_acl[0].uri}/acl/api" }, each.key == "gwc" ? { NOXT_STARTUP_REVISION = "acl-warm-1" } : {}, each.key == "webui" ? {
+            NOXT_SESSION_ENABLED     = "true"
+            NOXT_SESSION_COOKIE_NAME = "JSESSIONID_webui"
+          } : {})
           content {
             name  = env.key
             value = env.value

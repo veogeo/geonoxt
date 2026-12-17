@@ -1,6 +1,7 @@
 """Runtime settings wrapper for the isolated GSXT REST overlay."""
 
 import os
+import re
 
 from django.core.exceptions import ImproperlyConfigured
 
@@ -27,3 +28,17 @@ GSXT_PRINT_ALLOWED_HOSTS = tuple(
     if host.strip()
 )
 GSXT_PRINT_MAX_REQUEST_BYTES = int(os.getenv("GSXT_PRINT_MAX_REQUEST_BYTES", str(5 * 1024 * 1024)))
+
+# Webpack content hashes in MapStore filenames make these assets immutable.
+# Other static files remain revalidated after a short freshness window.
+_MAPSTORE_HASHED_ASSET = re.compile(
+    r"^/static/mapstore/dist/(?:js|css)/.*\.[0-9a-f]{8,64}\.(?:chunk\.)?(?:js|css)$"
+)
+
+
+def mapstore_immutable_asset(path, url):
+    return bool(_MAPSTORE_HASHED_ASSET.fullmatch(url))
+
+
+WHITENOISE_IMMUTABLE_FILE_TEST = mapstore_immutable_asset
+WHITENOISE_MAX_AGE = 300
