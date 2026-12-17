@@ -304,6 +304,7 @@ locals {
       ACL_INITTIMEOUT         = "180"
       ACL_USERNAME            = "geoserver"
       GEOWEBCACHE_CACHE_DIR   = "/tmp/geowebcache"
+      GWC_BLOBSTORES_GCS      = "true"
       # MaxRAMPercentage is unsafe in Cloud Run's multi-container service:
       # each JVM sees the 8 GiB instance total, so 40% yielded a 3.2 GiB
       # heap despite each service container having a 1 GiB limit. Give each
@@ -589,6 +590,29 @@ resource "google_storage_bucket" "application_data" {
   labels                      = var.labels
 
   depends_on = [google_project_service.required]
+}
+
+resource "google_storage_bucket" "geowebcache_tiles" {
+  count = var.enable_geoserver_cloud ? 1 : 0
+
+  project                     = var.project_id
+  name                        = "${var.project_id}-${var.name_prefix}-gwc-tiles"
+  location                    = var.region
+  storage_class               = "STANDARD"
+  uniform_bucket_level_access = true
+  public_access_prevention    = "enforced"
+  force_destroy               = false
+  labels                      = var.labels
+
+  depends_on = [google_project_service.required]
+}
+
+resource "google_storage_bucket_iam_member" "geowebcache_tiles" {
+  count = var.enable_geoserver_cloud ? 1 : 0
+
+  bucket = google_storage_bucket.geowebcache_tiles[0].name
+  role   = "roles/storage.objectUser"
+  member = "serviceAccount:${google_service_account.geoserver_cloud[0].email}"
 }
 
 # Published source datasets are isolated from uploaded media and user files.
@@ -1156,15 +1180,16 @@ resource "google_cloud_run_v2_service" "geoserver_cloud" {
 
         dynamic "env" {
           for_each = merge(containers.value.env, {
-            TARGETS_ACL        = google_cloud_run_v2_service.geoserver_acl[0].uri
-            TARGETS_REST       = google_cloud_run_v2_service.geoserver_ogc["restconfig"].uri
-            TARGETS_WEBUI      = google_cloud_run_v2_service.geoserver_ogc["webui"].uri
-            TARGETS_WEBUI_DEMO = google_cloud_run_v2_service.geoserver_ogc["webui"].uri
-            TARGETS_WFS        = google_cloud_run_v2_service.geoserver_ogc["wfs"].uri
-            TARGETS_WMS        = google_cloud_run_v2_service.geoserver_ogc["wms"].uri
-            TARGETS_WCS        = google_cloud_run_v2_service.geoserver_ogc["wcs"].uri
-            TARGETS_WPS        = google_cloud_run_v2_service.geoserver_ogc["wps"].uri
-            TARGETS_GWC        = google_cloud_run_v2_service.geoserver_ogc["gwc"].uri
+            NOXT_BROWSER_TILE_CACHE_SECONDS = tostring(var.gwc_browser_tile_cache_seconds)
+            TARGETS_ACL                     = google_cloud_run_v2_service.geoserver_acl[0].uri
+            TARGETS_REST                    = google_cloud_run_v2_service.geoserver_ogc["restconfig"].uri
+            TARGETS_WEBUI                   = google_cloud_run_v2_service.geoserver_ogc["webui"].uri
+            TARGETS_WEBUI_DEMO              = google_cloud_run_v2_service.geoserver_ogc["webui"].uri
+            TARGETS_WFS                     = google_cloud_run_v2_service.geoserver_ogc["wfs"].uri
+            TARGETS_WMS                     = google_cloud_run_v2_service.geoserver_ogc["wms"].uri
+            TARGETS_WCS                     = google_cloud_run_v2_service.geoserver_ogc["wcs"].uri
+            TARGETS_WPS                     = google_cloud_run_v2_service.geoserver_ogc["wps"].uri
+            TARGETS_GWC                     = google_cloud_run_v2_service.geoserver_ogc["gwc"].uri
           })
           content {
             name  = env.key
@@ -1920,4 +1945,32 @@ resource "google_cloud_run_v2_service_iam_member" "geoserver_internal_invoker" {
   name     = google_cloud_run_v2_service.geoserver_cloud[0].name
   role     = "roles/run.invoker"
   member   = "serviceAccount:${google_service_account.geonode[0].email}"
+}
+
+
+# Persist the GWC default through its shared configuration API after the gateway is ready.
+resource "terraform_data" "geowebcache_default" {
+  count = var.enable_geoserver_cloud ? 1 : 0
+
+  triggers_replace = [
+    google_storage_bucket.geowebcache_tiles[0].name,
+    local.geoserver_cloud_containers.gateway.image,
+    filesha256("${path.module}/overlays/geoserver-gwc/configure.py"),
+  ]
+
+  provisioner "local-exec" {
+    command = "python3 $GWC_CONFIG_SCRIPT"
+    environment = {
+      GWC_CONFIG_SCRIPT = "${path.module}/overlays/geoserver-gwc/configure.py"
+      GWC_PROJECT       = var.project_id
+      GWC_BUCKET        = google_storage_bucket.geowebcache_tiles[0].name
+      GWC_URL           = local.geoserver_cloud_url
+      GWC_ADMIN_SECRET  = google_secret_manager_secret.geoserver_admin_password[0].secret_id
+    }
+  }
+
+  depends_on = [
+    google_cloud_run_v2_service.geoserver_cloud,
+    google_storage_bucket_iam_member.geowebcache_tiles,
+  ]
 }
