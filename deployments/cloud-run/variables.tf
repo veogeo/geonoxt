@@ -53,7 +53,7 @@ variable "enable_geoserver_cloud" {
 }
 
 variable "geoserver_keepalive_enabled" {
-  description = "Sends a lightweight GET to the GeoServer Cloud WebUI on a schedule to reduce cold starts."
+  description = "Requests GeoServer Web UI and OGC capabilities on a schedule to reduce cold starts."
   type        = bool
   default     = false
 
@@ -64,7 +64,7 @@ variable "geoserver_keepalive_enabled" {
 
   validation {
     condition     = !var.geoserver_keepalive_enabled || var.geoserver_cloud_public
-    error_message = "The simple GeoServer keepalive GET requires a publicly reachable GeoServer Cloud service."
+    error_message = "The GeoServer keepalive requests require a publicly reachable gateway."
   }
 }
 

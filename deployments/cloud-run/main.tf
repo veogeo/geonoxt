@@ -1415,20 +1415,20 @@ resource "google_cloud_run_v2_service" "geoserver_ogc" {
 }
 
 resource "google_cloud_scheduler_job" "geoserver_keepalive" {
-  count = var.geoserver_keepalive_enabled ? 1 : 0
+  for_each = var.geoserver_keepalive_enabled ? toset(["web", "wms", "wfs", "wps", "wcs"]) : toset([])
 
   project     = var.project_id
   region      = var.region
-  name        = "${var.name_prefix}-geoserver-keepalive"
-  description = "GET the GeoServer WebUI during the configured local daytime window."
+  name        = "${var.name_prefix}-geoserver-keepalive-${each.key}"
+  description = "Warm GeoServer ${each.key} during the configured local daytime window."
   schedule    = "*/${var.geoserver_keepalive_interval_minutes} ${var.geoserver_keepalive_start_hour}-${var.geoserver_keepalive_end_hour - 1} * * *"
   time_zone   = var.geoserver_keepalive_time_zone
 
-  attempt_deadline = "30s"
+  attempt_deadline = "180s"
 
   http_target {
     http_method = "GET"
-    uri         = "${google_cloud_run_v2_service.geoserver_cloud[0].uri}/web/"
+    uri         = each.key == "web" ? "${google_cloud_run_v2_service.geoserver_cloud[0].uri}/web/" : "${google_cloud_run_v2_service.geoserver_cloud[0].uri}/${each.key}?service=${upper(each.key)}&request=GetCapabilities"
   }
 
   depends_on = [
