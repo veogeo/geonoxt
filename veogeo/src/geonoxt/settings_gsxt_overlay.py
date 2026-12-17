@@ -42,3 +42,13 @@ def mapstore_immutable_asset(path, url):
 
 WHITENOISE_IMMUTABLE_FILE_TEST = mapstore_immutable_asset
 WHITENOISE_MAX_AGE = 31536000
+
+# WhiteNoise serves files before reaching inner middleware. Wrap it so versioned
+# entry points receive the same immutable policy as content-hashed chunks.
+_whitenoise = "whitenoise.middleware.WhiteNoiseMiddleware"
+_middleware = list(MIDDLEWARE)
+_middleware.insert(
+    _middleware.index(_whitenoise),
+    "geonoxt.static_cache.VersionedStaticCacheMiddleware",
+)
+MIDDLEWARE = tuple(_middleware)
