@@ -3,7 +3,7 @@
   "geonoxt": {
     "repository": "https://github.com/veogeo/geonoxt",
     "base_commit": "802bc75b0729a25f80524478cecd766bf0ce5b44",
-    "overlay_commit": "f8677005b30900efb8deb96f77951ba8aa4d493b"
+    "overlay_commit": "9374de49aa6284ffdc04c701f9a384c50c521429"
   },
   "build": {
     "base_image": "docker.io/geonode/geonode-base@sha256:9e4016861b222a064c504be0bccb09e5e478383a0ee0430aa8a7d05495f5f5e3",
@@ -29,7 +29,7 @@
       "gpgv": "2.4.8-4ubuntu3.2"
     },
     "python_constraints_sha256": "57e0bd4e3440912891c86457880d079332d46761b2a26e0905afc26c82cc6df7",
-    "source_commit": "f8677005b30900efb8deb96f77951ba8aa4d493b"
+    "source_commit": "9374de49aa6284ffdc04c701f9a384c50c521429"
   },
   "mapstore": {
     "commit": "43b2e24ff5fb3be99188bfc60f78053fa86e1c8a",
@@ -54,14 +54,14 @@
   },
   "profiles": {
     "local": {
-      "geonode_image_tag": "annual-cache-f867700-20261217",
-      "geonode_image_digest": "sha256:624dad1d2e31d6092e3c9cb874d35a8a42314ba9d601f42ef25321459ed8e499",
+      "geonode_image_tag": "static-browser-cache-20261217",
+      "geonode_image_digest": "sha256:8022a121d5322b6ba5c70aa7cf74d46889a76549fd763bb36286653f93f42c7e",
       "geoserver_cloud_tag": "cn-vg-44ef1697e3d98348f76ee6a9a759658e83ac408d"
     },
     "cloud_run": {
       "geoserver_cloud_tag": "cn-vg-44ef1697e3d98348f76ee6a9a759658e83ac408d",
-      "geonode_image_tag": "annual-cache-f867700-20261217",
-      "geonode_image_digest": "sha256:624dad1d2e31d6092e3c9cb874d35a8a42314ba9d601f42ef25321459ed8e499",
+      "geonode_image_tag": "static-browser-cache-20261217",
+      "geonode_image_digest": "sha256:8022a121d5322b6ba5c70aa7cf74d46889a76549fd763bb36286653f93f42c7e",
       "project": "geonoxt-dev-1",
       "region": "us-central1",
       "repository": "geonoxt-dev-images",
