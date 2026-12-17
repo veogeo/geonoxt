@@ -58,7 +58,7 @@ locals {
       image       = local.release.profiles.cloud_run.acl_image
       port        = 8180
       health_path = "/acl/actuator/health/liveness"
-      cpu         = "0.5"
+      cpu         = "1"
       memory      = "512Mi"
       depends_on  = []
       env = {
@@ -146,7 +146,7 @@ locals {
     gwc = {
       image      = local.release.profiles.cloud_run.geoserver_images["gwc"]
       port       = 8107
-      cpu        = "0.5"
+      cpu        = "1"
       memory     = "1Gi"
       depends_on = ["acl", "restconfig"]
       env        = local.geoserver_service_environment[8107]
@@ -155,7 +155,7 @@ locals {
     gateway = {
       image      = local.release.profiles.cloud_run.geoserver_images["gateway"]
       port       = 8080
-      cpu        = "0.5"
+      cpu        = "1"
       memory     = "512Mi"
       depends_on = ["acl", "restconfig", "webui", "wfs", "wms", "wcs", "wps", "gwc"]
       env = {
@@ -1211,7 +1211,7 @@ resource "google_cloud_run_v2_service" "geoserver_acl" {
 
   template {
     service_account                  = google_service_account.geoserver_cloud[0].email
-    max_instance_request_concurrency = local.capacity.geoserver_concurrency
+    max_instance_request_concurrency = 1
     execution_environment            = "EXECUTION_ENVIRONMENT_GEN2"
 
     scaling {
@@ -1324,7 +1324,7 @@ resource "google_cloud_run_v2_service" "geoserver_ogc" {
 
   template {
     service_account                  = google_service_account.geoserver_cloud[0].email
-    max_instance_request_concurrency = local.capacity.geoserver_concurrency
+    max_instance_request_concurrency = each.key == "gwc" ? 1 : local.capacity.geoserver_concurrency
     execution_environment            = "EXECUTION_ENVIRONMENT_GEN2"
 
     scaling {
