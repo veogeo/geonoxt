@@ -1428,7 +1428,7 @@ resource "google_cloud_run_v2_service" "geoserver_ogc" {
         dynamic "env" {
           for_each = merge(containers.value.env, { ACL_URL = "${google_cloud_run_v2_service.geoserver_acl[0].uri}/acl/api" }, each.key == "gwc" ? { NOXT_STARTUP_REVISION = "acl-warm-1" } : {}, each.key == "webui" ? {
             NOXT_SESSION_ENABLED     = "true"
-            NOXT_SESSION_COOKIE_NAME = "JSESSIONID_webui"
+            NOXT_SESSION_COOKIE_NAME = "NOXT_WEBUI_SESSION"
           } : {})
           content {
             name  = env.key
