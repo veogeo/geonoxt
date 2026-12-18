@@ -12,7 +12,12 @@ jobs:
   build_images:
     name: Build and export Docker images
     runs-on: ubuntu-24.04
-    if: ${{ github.event_name != 'pull_request' || (github.event.pull_request.user.login != 'dependabot[bot]' && !github.event.pull_request.draft) }}
+    # Compose is temporarily excluded for cn-vg. The cloud workflow verifies
+    # the pinned overlays and builds the supported runtime without Compose.
+    if: >-
+      ${{ github.base_ref != 'cn-vg' && github.ref != 'refs/heads/cn-vg' &&
+      (github.event_name != 'pull_request' ||
+      (github.event.pull_request.user.login != 'dependabot[bot]' && !github.event.pull_request.draft)) }}
 
     steps:
       - name: Checkout repository

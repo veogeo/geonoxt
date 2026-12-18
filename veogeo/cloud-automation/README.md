@@ -47,3 +47,8 @@ and use PRs targeting cn-vg. Do not download datasets for menu verification.
 Use GitHub Actions for builds; avoid local Docker builds and Cloud Build.
 Read the repository's AGENTS.md and this document before changing release
 inputs. Never print .env files or secrets. Track issues through confirmation.
+
+Compose-based legacy tests are temporarily excluded for cn-vg. The cloud
+workflow verifies the pinned overlays and builds the Docker image without
+Compose. Other branches retain their existing tests. Restore the legacy
+workflow when the project explicitly resumes Compose testing.
