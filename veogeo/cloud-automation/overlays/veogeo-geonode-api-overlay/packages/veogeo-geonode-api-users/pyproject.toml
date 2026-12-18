@@ -1,0 +1,13 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "veogeo-geonode-api-users"
+version = "0.1.0"
+description = "User and owner API v4 resources for GeoNode"
+requires-python = ">=3.10"
+dependencies = ["veogeo-geonode-api>=0.1,<0.2"]
+
+[tool.setuptools.packages.find]
+where = ["src"]

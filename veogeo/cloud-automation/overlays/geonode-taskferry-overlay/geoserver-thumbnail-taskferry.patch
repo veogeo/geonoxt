@@ -1,0 +1,68 @@
+--- a/geonode/geoserver/signals.py
++++ b/geonode/geoserver/signals.py
+@@ -19,6 +19,8 @@
+ import errno
+ import logging
+ from requests.exceptions import ConnectionError
++
++from django.conf import settings
+ 
+ from deprecated import deprecated
+ from geoserver.layer import Layer as GsLayer
+@@ -42,6 +44,24 @@
+ geoserver_automatic_default_style_set = Signal()
+ 
+ acl_rule_assign = Signal()
++
++
++def _schedule_geoserver_thumbnail(instance_id, overwrite, check_bbox):
++    if getattr(settings, "GEONODE_TASKFERRY_ENABLED", False):
++        # The consumer overlay writes a durable job and dispatches it only
++        # after the current database transaction commits.
++        from geonode_taskferry_media.dispatch import enqueue_geoserver_thumbnail
++
++        enqueue_geoserver_thumbnail(
++            instance_id, overwrite=overwrite, check_bbox=check_bbox
++        )
++        return
++
++    # Keep the existing Celery route for the legacy VM profile.
++    geoserver_create_thumbnail.apply_async(
++        args=(instance_id, overwrite, check_bbox),
++        expiration=30,
++    )
+ 
+ 
+ def geoserver_delete(typename):
+@@ -129,14 +149,7 @@
+     if not created:
+         if not instance.thumbnail_url:
+             logger.debug(f"... Creating Thumbnail for Map [{instance.title}]")
+-            geoserver_create_thumbnail.apply_async(
+-                args=(
+-                    instance.id,
+-                    False,
+-                    True,
+-                ),
+-                expiration=30,
+-            )
++            _schedule_geoserver_thumbnail(instance.id, False, True)
+ 
+ 
+ @deprecated(version="3.2.1", reason="Use direct calls to the ReourceManager.")
+@@ -158,14 +171,7 @@
+         ):
+             _recreate_thumbnail = True
+         if _recreate_thumbnail:
+-            geoserver_create_thumbnail.apply_async(
+-                args=(
+-                    instance.id,
+-                    False,
+-                    True,
+-                ),
+-                expiration=30,
+-            )
++            _schedule_geoserver_thumbnail(instance.id, False, True)
+         else:
+             logger.debug(f"... Thumbnail for Dataset {instance.title} already exists: {instance.thumbnail_url}")
+     except Exception as e:

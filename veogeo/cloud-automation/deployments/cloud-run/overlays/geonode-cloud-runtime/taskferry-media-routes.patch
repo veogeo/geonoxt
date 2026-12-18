@@ -1,0 +1,12 @@
+--- a/geonoxt/urls_gsxt_overlay.py
++++ b/geonoxt/urls_gsxt_overlay.py
+@@ -10,7 +10,8 @@
+     GeoServerPrintOverlayView,
+     GeoServerSLDServiceCapabilitiesView,
+ )
+-from .media import resource_thumbnail, uploaded_media
++from .media import resource_thumbnail
++from geonode_taskferry_media.media import serve_uploaded_media as uploaded_media
+ from .cog_export import DatasetCOGExportView
+ 
+ 

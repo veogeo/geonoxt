@@ -1,0 +1,7 @@
+ARG GEONODE_BASE_IMAGE
+FROM ${GEONODE_BASE_IMAGE}
+
+COPY runtime/geonode/upload/handlers/common/raster.py /usr/src/geonode/geonode/upload/handlers/common/raster.py
+COPY source/veogeo_geonode_storage_overlay/task_files.py /usr/src/geonode/veogeo_geonode_storage_overlay/task_files.py
+
+RUN /usr/src/venv/bin/python -c 'from osgeo import gdal; assert gdal.GetDriverByName("COG") is not None; print("GDAL COG driver:", gdal.VersionInfo())'

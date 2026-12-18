@@ -1,0 +1,76 @@
+diff --git a/geonode/celery_app.py b/geonode/celery_app.py
+index 5f9b5e9..be7bdca 100644
+--- a/geonode/celery_app.py
++++ b/geonode/celery_app.py
+@@ -61,3 +61,21 @@ def test(arg):
+ def debug_task(self):
+     _log(f"Request: {self.request}")
+ """
++
++
++# Taskferry's Celery adapter keeps the existing broker and worker, but routes
++# Django Tasks through one allowlisted dispatcher. Legacy Celery tasks remain
++# registered by autodiscovery.
++from django.conf import settings
++
++if (
++    getattr(settings, "GEONODE_TASKFERRY_ENABLED", False)
++    and getattr(settings, "GEONODE_TASKFERRY_PROVIDER", "") == "celery"
++):
++    from taskferry import FunctionRegistry
++    from taskferry_celery import register_dispatcher
++
++    register_dispatcher(
++        app,
++        registry=FunctionRegistry(allowed_modules=["taskferry_django.execute"]),
++    )
+diff --git a/geonode/settings.py b/geonode/settings.py
+index c921c57..3ca4566 100644
+--- a/geonode/settings.py
++++ b/geonode/settings.py
+@@ -2399,2 +2399,30 @@ XLSX_UPLOAD_ENABLED = ast.literal_eval(os.getenv("XLSX_UPLOAD_ENABLED", "False"))
+ # Trusted hosts for bypassing the URL validation e.g internal networks. Use the format <domain>:<port>
+ SAFE_URL_TRUSTED_HOSTS = ast.literal_eval(os.getenv("NOXT_SAFE_URL_TRUSTED_HOSTS", os.getenv("SAFE_URL_TRUSTED_HOSTS", "[]")))
++
++# Optional Django Tasks + Taskferry profile, enabled only by deployment config.
++GEONODE_TASKFERRY_ENABLED = os.environ.get("GEONODE_TASKFERRY_ENABLED", "false").lower() in {
++    "1", "true", "yes", "on",
++}
++GEONODE_TASKFERRY_PROVIDER = os.environ.get("GEONODE_TASKFERRY_PROVIDER", "").strip().lower()
++if GEONODE_TASKFERRY_ENABLED:
++    import json
++
++    from django.core.exceptions import ImproperlyConfigured
++
++    if GEONODE_TASKFERRY_PROVIDER not in {"celery", "cloudtasks"}:
++        raise ImproperlyConfigured(
++            "GEONODE_TASKFERRY_PROVIDER must be 'celery' or 'cloudtasks' when Taskferry is enabled"
++        )
++    try:
++        TASKFERRY = json.loads(os.environ["TASKFERRY_CONFIG"])
++    except (KeyError, ValueError) as exc:
++        raise ImproperlyConfigured(
++            "GEONODE_TASKFERRY_ENABLED requires TASKFERRY_CONFIG to contain valid JSON"
++        ) from exc
++    INSTALLED_APPS += ("taskferry_django", "geonode_taskferry_media")
++    TASKS = {
++        "default": {
++            "BACKEND": "geonode_taskferry_media.taskferry_django_backend.GeoNodeTaskferryBackend"
++        }
++    }
+diff --git a/geonode/urls.py b/geonode/urls.py
+index 3c5e0d4..efd34c7 100644
+--- a/geonode/urls.py
++++ b/geonode/urls.py
+@@ -202,1 +202,11 @@ handler500 = "geonode.views.err500"
+ handler500 = "geonode.views.err500"
++
++# Cloud Tasks pushes use Google's signed OIDC identity and the allowlisted
++# Taskferry Django dispatcher. The endpoint is absent in VM/Celery mode.
++if (
++    getattr(settings, "GEONODE_TASKFERRY_ENABLED", False)
++    and getattr(settings, "GEONODE_TASKFERRY_PROVIDER", "") == "cloudtasks"
++):
++    from geonode_taskferry_media.webhook import task_webhook
++
++    urlpatterns += [path("_taskferry/execute", task_webhook, name="taskferry_execute")]

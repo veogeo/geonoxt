@@ -1,0 +1,364 @@
+name: veogeo-v4-integration
+
+x-app: &app
+  platform: ${V4_IT_PLATFORM:-linux/amd64}
+  image: ${V4_IT_IMAGE:-veogeo-api-v4-integration-local}
+  build:
+    context: .
+    args:
+      GEONODE_IMAGE: ${V4_IT_GEONODE_IMAGE:?set the GeoNoXT runtime image}
+    additional_contexts:
+      geonode_context: ${V4_IT_GEONODE_CONTEXT:?run integration/run.sh}
+      api_packages: ../packages
+      api_overlay: ..
+  environment:
+    V4_IT_DISPOSABLE: "1"
+    SITEURL: http://api:8000/
+    OAUTH2_API_KEY: fixture-v4-service-only
+    NOXT_GEONODE_OIDC_PRIVATE_KEY_FILE: /suite/oidc/private.pem
+    NOXT_GEOSERVER_CLOUD_ENABLED: "True"
+    NOXT_GEOSERVER_CLOUD_BEARER_AUTH_ENABLED: "true"
+    NOXT_GEOSERVER_CLOUD_ISSUER_URI: http://api:8000/o/
+    NOXT_GEOSERVER_CLOUD_DISCOVERY_URI: http://api:8000/o/.well-known/openid-configuration/
+    NOXT_GEOSERVER_CLOUD_JWK_SET_URI: http://api:8000/o/.well-known/jwks.json
+    NOXT_GEOSERVER_CLOUD_AUDIENCE: geoserver-cloud
+    NOXT_GEOSERVER_CLOUD_USERNAME_CLAIM: preferred_username
+    NOXT_GEOSERVER_CLOUD_USER_FIELD: username
+    NOXT_GEOSERVER_CLOUD_OIDC_CLIENT_ID: fixture-gsc-webui
+    NOXT_GEOSERVER_CLOUD_OIDC_CLIENT_SECRET: fixture-gsc-webui-secret
+    NOXT_GEOSERVER_CLOUD_OIDC_WEB_LOGIN_ENABLED: "true"
+    NOXT_GEOSERVER_CLOUD_OIDC_REDIRECT_URI: http://gateway:8080/web/login/oauth2/code/oidc__oidc
+    NOXT_MAPSTORE_OIDC_CLIENT_ID: fixture-mapstore
+    NOXT_MAPSTORE_OIDC_DISCOVERY_URI: http://api:8000/o/.well-known/openid-configuration/
+    NOXT_MAPSTORE_OIDC_REDIRECT_URI: http://api:8000/catalogue/
+    NOXT_PROXY_ALLOWED_HOSTS: '["gateway:8080"]'
+    NOXT_SAFE_URL_TRUSTED_HOSTS: '["gateway:8080"]'
+    NOXT_GEOSERVER_CLOUD_REST_URL: http://gateway:8080/rest
+    NOXT_GEOSERVER_CLOUD_WFS_URL: http://gateway:8080/wfs
+    NOXT_GEOSERVER_CLOUD_WMS_ENDPOINT: geonode/ows
+    GEOSERVER_SECURITY_BACKEND: acl
+    NOXT_GEOSERVER_ACL_ENABLED: "True"
+    GEOSERVER_ACL_ENABLED: "True"
+    GEOSERVER_ACL_URL: http://gateway:8080/acl/
+    NOXT_GEOSERVER_ACL_URL: http://gateway:8080/acl/
+    NOXT_GEOSERVER_ACL_USER: admin
+    GEOSERVER_ACL_USER: admin
+    GEOSERVER_ACL_PASSWORD: fixture-gsc-admin
+    NOXT_GEOSERVER_ACL_PASSWORD: fixture-gsc-admin
+    DATABASE_URL: postgis://v4_suite:v4_fixture_db@postgis:5432/geonode_v4_it
+    GEODATABASE_URL: postgis://v4_suite:v4_fixture_db@postgis:5432/spatial_v4_it
+    DEFAULT_BACKEND_DATASTORE: datastore
+    GEOSERVER_LOCATION: http://gateway:8080/
+    GEOSERVER_PUBLIC_LOCATION: http://gateway:8080/
+    GEOSERVER_ADMIN_USER: admin
+    GEOSERVER_ADMIN_PASSWORD: fixture-gsc-admin
+    GEOSERVER_CLOUD_ENABLED: "True"
+    GEOSERVER_WEB_UI_LOCATION: http://gateway:8080/
+    GEONODE_GEODATABASE: spatial_v4_it
+    GEONODE_DATABASE: geonode_v4_it
+    GEONODE_DB_USER: v4_suite
+    GEONODE_DB_PASSWORD: v4_fixture_db
+    GEONODE_GEODB_USER: v4_suite
+    GEONODE_GEODB_PASSWORD: v4_fixture_db
+    DATABASE_HOST: postgis
+    DATABASE_PORT: "5432"
+    DEFAULT_ANONYMOUS_PERMISSIONS: none
+    DEFAULT_REGISTERED_MEMBERS_PERMISSIONS: none
+    BROKER_URL: redis://redis:6379/0
+    CELERY_RESULT_BACKEND: redis://redis:6379/1
+    CELERY_TASK_ALWAYS_EAGER: "False"
+    GEONODE_TASKFERRY_ENABLED: "true"
+    GEONODE_TASKFERRY_PROVIDER: celery
+    TASKFERRY_CONFIG: >-
+      {"backends":{"geonode-vm":{"factory":"celery","options":{"app":"geonode.celery_app:app"}}},"routes":[{"kind":"task","queue":"geoserver.events","backend":"geonode-vm"},{"kind":"task","queue":"management_commands_http","backend":"geonode-vm"}],"defaults":{"task":"geonode-vm"}}
+    MEDIA_ROOT: /suite/media
+    ASSETS_ROOT: /suite/media/assets
+    TMPDIR: /suite/staging
+  volumes:
+    - fixtures-media:/suite/media
+    - fixtures-staging:/suite/staging
+    - fixtures-oidc:/suite/oidc
+  networks: [suite]
+
+x-pubsub: &pubsub
+  SPRING_CLOUD_GCP_PROJECT_ID: v4-fixture
+  SPRING_CLOUD_GCP_PUBSUB_ENABLED: "true"
+  SPRING_CLOUD_GCP_PUBSUB_EMULATOR_HOST: pubsub:8085
+  GEOSERVER_BUS_ENABLED: "true"
+
+x-health: &health
+  interval: 5s
+  timeout: 5s
+  retries: 50
+  start_period: 30s
+
+x-gs-env: &gs-env
+  <<: *pubsub
+  SPRING_PROFILES_ACTIVE: bootstrap-standalone,bus-pubsub,pgconfig,acl
+  SPRING_CLOUD_BUS_ENABLED: "true"
+  MANAGEMENT_ENDPOINT_HEALTH_PROBES_ENABLED: "true"
+  GEOSERVER_BASE_PATH: ""
+  GEOSERVER_SECURITY_GEONODE_ENABLED: "false"
+  GEOSERVER_EXTENSION_SECURITY_BEARER_AUTH_ENABLED: "true"
+  GEOSERVER_EXTENSION_SECURITY_BEARER_AUTH_ISSUER_URI: http://api:8000/o/
+  GEOSERVER_EXTENSION_SECURITY_BEARER_AUTH_JWK_SET_URI: http://api:8000/o/.well-known/jwks.json
+  GEOSERVER_EXTENSION_SECURITY_BEARER_AUTH_AUDIENCE: geoserver-cloud
+  GEOSERVER_EXTENSION_SECURITY_BEARER_AUTH_USERNAME_CLAIM: preferred_username
+  GEOSERVER_EXTENSION_SECURITY_BEARER_AUTH_ROLES_CLAIM: groups
+  GEOSERVER_EXTENSION_SECURITY_BEARER_AUTH_ROLE_PREFIX: ""
+  SPRING_APPLICATION_JSON: >-
+    {"geoserver":{"extension":{"security":{"bearer-auth":{"role-mappings":{
+    "admin":"ADMIN","authenticated":"ROLE_AUTHENTICATED","private_readers":"ROLE_PRIVATE_READERS"}}}}}}
+  GEOSERVER_ADMIN_USERNAME: admin
+  GEOSERVER_ADMIN_PASSWORD: fixture-gsc-admin
+  PGCONFIG_HOST: postgis
+  PGCONFIG_PORT: "5432"
+  PGCONFIG_DATABASE: geoserver_v4_it
+  PGCONFIG_SCHEMA: pgconfig
+  PGCONFIG_USERNAME: v4_suite
+  PGCONFIG_PASSWORD: v4_fixture_db
+  PGCONFIG_INITIALIZE: "false"
+  PGCONFIG_MAXCONNECTIONS: "2"
+  PGCONFIG_MINCONNECTIONS: "0"
+  ACL_URL: http://acl:8180/acl/api
+  ACL_USERNAME: geoserver
+  ACL_PASSWORD: fixture-gsc-admin
+  JAVA_OPTS: "-XX:MaxRAMPercentage=40 -XX:InitialRAMPercentage=8"
+  PROXY_BASE_URL: http://gateway:8080
+  SITEURL: http://api:8000/
+  GEOWEBCACHE_CACHE_DIR: /tmp/geowebcache
+
+x-gs-service: &gs-service
+  platform: ${V4_IT_PLATFORM:-linux/amd64}
+  networks: [suite]
+  mem_limit: 1g
+  depends_on:
+    restconfig: {condition: service_healthy}
+
+services:
+  postgis:
+    image: postgis/postgis:16-3.5
+    environment:
+      POSTGRES_DB: geonode_v4_it
+      POSTGRES_USER: v4_suite
+      POSTGRES_PASSWORD: v4_fixture_db
+    volumes:
+      - fixtures-postgis:/var/lib/postgresql/data
+      - ./spatial.sql:/docker-entrypoint-initdb.d/99-v4-spatial.sql:ro
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          pg_isready -h 127.0.0.1 -U v4_suite -d geonode_v4_it &&
+          for db in geonode_v4_it spatial_v4_it geoserver_v4_it; do
+            psql -v ON_ERROR_STOP=1 -U v4_suite -d "$$db" -Atqc 'SELECT postgis_version()' >/dev/null || exit 1;
+          done
+      interval: 3s
+      timeout: 4s
+      retries: 30
+    networks: [suite]
+  redis:
+    image: redis:8-alpine
+    command: [redis-server, --save, "", --appendonly, "no"]
+    healthcheck:
+      test: [CMD, redis-cli, ping]
+      interval: 3s
+      retries: 20
+    networks: [suite]
+  pubsub:
+    image: ${V4_IT_PUBSUB_IMAGE:-gcr.io/google.com/cloudsdktool/google-cloud-cli:emulators}
+    entrypoint: [gcloud, beta, emulators, pubsub, start, --host-port=0.0.0.0:8085, --project=v4-fixture]
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          bash -c 'echo > /dev/tcp/127.0.0.1/8085'
+      interval: 5s
+      timeout: 5s
+      retries: 30
+    networks: [suite]
+  acl:
+    platform: ${V4_IT_PLATFORM:-linux/amd64}
+    # ACL is published separately from the GeoServer Cloud workflow.
+    image: ${V4_IT_GSC_ACL_IMAGE:-${V4_IT_GSC_REGISTRY:?set the GeoServer Cloud overlay registry}/geoserver-cloud-acl:${V4_IT_GSC_TAG:?set the Cloud Run overlay tag}}
+    environment:
+      <<: *pubsub
+      SERVER_PORT: "8180"
+      MANAGEMENT_SERVER_PORT: "8180"
+      MANAGEMENT_ENDPOINT_HEALTH_PROBES_ENABLED: "true"
+      SPRING_CLOUD_STREAM_DEFAULT_BINDER: pubsub
+      PG_HOST: postgis
+      PG_PORT: "5432"
+      PG_DB: geoserver_v4_it
+      PG_SCHEMA: acl
+      PG_USERNAME: v4_suite
+      PG_PASSWORD: v4_fixture_db
+      ACL_USERS_ADMIN_PASSWORD: fixture-gsc-admin
+      ACL_USERS_GEOSERVER_PASSWORD: fixture-gsc-admin
+    depends_on:
+      postgis: {condition: service_healthy}
+      pubsub: {condition: service_healthy}
+    healthcheck:
+      test: [CMD, curl, -fsS, http://localhost:8180/acl/actuator/health/readiness]
+      <<: *health
+    networks: [suite]
+  restconfig:
+    <<: *gs-service
+    image: ${V4_IT_GSC_REGISTRY:?set Cloud registry}/geoserver-cloud-rest:${V4_IT_GSC_TAG:?set Cloud overlay tag}
+    environment:
+      <<: *gs-env
+      SERVER_PORT: "8101"
+      MANAGEMENT_SERVER_PORT: "8101"
+      PGCONFIG_INITIALIZE: "true"
+    depends_on:
+      acl: {condition: service_healthy}
+      api: {condition: service_healthy}
+    healthcheck:
+      test: [CMD, curl, -fsS, http://localhost:8101/actuator/health/readiness]
+      <<: *health
+  webui:
+    <<: *gs-service
+    image: ${V4_IT_GSC_REGISTRY:?set Cloud registry}/geoserver-cloud-webui:${V4_IT_GSC_TAG:?set Cloud overlay tag}
+    environment:
+      <<: *gs-env
+      SERVER_PORT: "8102"
+      MANAGEMENT_SERVER_PORT: "8102"
+      GEOSERVER_EXTENSION_SECURITY_OIDC_LOGIN_ENABLED: "true"
+      GEOSERVER_EXTENSION_SECURITY_OIDC_LOGIN_ISSUER_URI: http://api:8000/o/
+      GEOSERVER_EXTENSION_SECURITY_OIDC_LOGIN_DISCOVERY_URI: http://api:8000/o/.well-known/openid-configuration/
+      GEOSERVER_EXTENSION_SECURITY_OIDC_LOGIN_CLIENT_ID: fixture-gsc-webui
+      GEOSERVER_EXTENSION_SECURITY_OIDC_LOGIN_CLIENT_SECRET: fixture-gsc-webui-secret
+      GEOSERVER_EXTENSION_SECURITY_OIDC_LOGIN_ALLOW_ADMIN_LOGIN: "true"
+      GEOSERVER_EXTENSION_SECURITY_OIDC_LOGIN_PUBLIC_URL: http://gateway:8080
+      GEOSERVER_EXTENSION_SECURITY_OIDC_LOGIN_ROLE_CONVERTER: "admin=ROLE_ADMINISTRATOR;authenticated=ROLE_AUTHENTICATED;private_readers=ROLE_PRIVATE_READERS"
+      GEOSERVER_EXTENSION_SECURITY_OIDC_LOGIN_LOGOUT_URI: http://api:8000/o/logout/
+      GEOSERVER_EXTENSION_SECURITY_OIDC_LOGIN_POST_LOGOUT_REDIRECT_URI: http://gateway:8080/web/
+    healthcheck:
+      test: [CMD, curl, -fsS, http://localhost:8102/actuator/health/readiness]
+      <<: *health
+  wfs:
+    <<: *gs-service
+    image: ${V4_IT_GSC_REGISTRY:?set Cloud registry}/geoserver-cloud-wfs:${V4_IT_GSC_TAG:?set Cloud overlay tag}
+    environment:
+      <<: *gs-env
+      SERVER_PORT: "8103"
+      MANAGEMENT_SERVER_PORT: "8103"
+    healthcheck:
+      test: [CMD, curl, -fsS, http://localhost:8103/actuator/health/readiness]
+      <<: *health
+  wms:
+    <<: *gs-service
+    image: ${V4_IT_GSC_REGISTRY:?set Cloud registry}/geoserver-cloud-wms:${V4_IT_GSC_TAG:?set Cloud overlay tag}
+    environment:
+      <<: *gs-env
+      SERVER_PORT: "8104"
+      MANAGEMENT_SERVER_PORT: "8104"
+    healthcheck:
+      test: [CMD, curl, -fsS, http://localhost:8104/actuator/health/readiness]
+      <<: *health
+  wcs:
+    <<: *gs-service
+    image: ${V4_IT_GSC_REGISTRY:?set Cloud registry}/geoserver-cloud-wcs:${V4_IT_GSC_TAG:?set Cloud overlay tag}
+    environment:
+      <<: *gs-env
+      SERVER_PORT: "8105"
+      MANAGEMENT_SERVER_PORT: "8105"
+    healthcheck:
+      test: [CMD, curl, -fsS, http://localhost:8105/actuator/health/readiness]
+      <<: *health
+  wps:
+    <<: *gs-service
+    image: ${V4_IT_GSC_REGISTRY:?set Cloud registry}/geoserver-cloud-wps:${V4_IT_GSC_TAG:?set Cloud overlay tag}
+    environment:
+      <<: *gs-env
+      SERVER_PORT: "8106"
+      MANAGEMENT_SERVER_PORT: "8106"
+    healthcheck:
+      test: [CMD, curl, -fsS, http://localhost:8106/actuator/health/readiness]
+      <<: *health
+  gwc:
+    <<: *gs-service
+    image: ${V4_IT_GSC_REGISTRY:?set Cloud registry}/geoserver-cloud-gwc:${V4_IT_GSC_TAG:?set Cloud overlay tag}
+    environment:
+      <<: *gs-env
+      SERVER_PORT: "8107"
+      MANAGEMENT_SERVER_PORT: "8107"
+    healthcheck:
+      test: [CMD, curl, -fsS, http://localhost:8107/actuator/health/readiness]
+      <<: *health
+  gateway:
+    platform: ${V4_IT_PLATFORM:-linux/amd64}
+    image: ${V4_IT_GSC_REGISTRY:?set Cloud registry}/geoserver-cloud-gateway:${V4_IT_GSC_BASE_TAG:?set Cloud gateway tag}
+    environment:
+      <<: *pubsub
+      SERVER_PORT: "8080"
+      MANAGEMENT_SERVER_PORT: "8080"
+      MANAGEMENT_ENDPOINT_HEALTH_PROBES_ENABLED: "true"
+      SPRING_PROFILES_ACTIVE: bootstrap-standalone,bus-pubsub
+      GEOSERVER_BASE_PATH: ""
+      GEOSERVER_SECURITY_GATEWAY_SHARED_AUTH_ENABLED: "true"
+      TARGETS_ACL: http://acl:8180
+      TARGETS_REST: http://restconfig:8101
+      TARGETS_WEBUI: http://webui:8102
+      TARGETS_WEBUI_DEMO: http://webui:8102
+      TARGETS_WFS: http://wfs:8103
+      TARGETS_WMS: http://wms:8104
+      TARGETS_WCS: http://wcs:8105
+      TARGETS_WPS: http://wps:8106
+      TARGETS_GWC: http://gwc:8107
+    depends_on:
+      restconfig: {condition: service_healthy}
+      webui: {condition: service_healthy}
+      wfs: {condition: service_healthy}
+      wms: {condition: service_healthy}
+      wcs: {condition: service_healthy}
+      wps: {condition: service_healthy}
+      gwc: {condition: service_healthy}
+    healthcheck:
+      test: [CMD, curl, -fsS, http://localhost:8080/actuator/health/readiness]
+      <<: *health
+    networks: [suite]
+  init:
+    <<: *app
+    entrypoint: [python, /suite/integration/bootstrap.py]
+    depends_on:
+      postgis: {condition: service_healthy}
+      redis: {condition: service_healthy}
+  api:
+    <<: *app
+    entrypoint: [python, -m, django, runserver, "0.0.0.0:8000", --noreload]
+    depends_on:
+      init: {condition: service_completed_successfully}
+    healthcheck:
+      test: [CMD-SHELL, "curl -fsS http://localhost:8000/api/v4/resources/ >/dev/null"]
+      interval: 5s
+      timeout: 4s
+      retries: 24
+  worker:
+    <<: *app
+    entrypoint: [python, /suite/integration/worker.py]
+    depends_on:
+      init: {condition: service_completed_successfully}
+    healthcheck:
+      test: [CMD-SHELL, "celery -A geonode.celery_app:app inspect --timeout 3 ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 24
+  verify:
+    <<: *app
+    entrypoint: [python, /suite/integration/verify.py]
+    profiles: [check]
+    depends_on:
+      api: {condition: service_healthy}
+      worker: {condition: service_healthy}
+      gateway: {condition: service_healthy}
+
+networks:
+  suite:
+    internal: true
+
+volumes:
+  fixtures-postgis:
+  fixtures-oidc:
+  fixtures-media:
+  fixtures-staging:

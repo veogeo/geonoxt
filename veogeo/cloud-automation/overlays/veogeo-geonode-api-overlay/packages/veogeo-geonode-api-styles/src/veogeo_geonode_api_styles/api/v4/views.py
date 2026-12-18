@@ -1,0 +1,120 @@
+from urllib.parse import urlencode
+
+from django.conf import settings
+from django.http import Http404
+from django.urls import reverse
+from geonode.layers.models import Dataset, Style
+from geonode.security.utils import get_resources_with_perms
+from rest_framework.exceptions import ValidationError
+from rest_framework.permissions import AllowAny
+from rest_framework.response import Response
+from rest_framework.views import APIView
+from veogeo_geonode_api.http import JSONAPIErrorMixin, JSONAPIRenderer
+from veogeo_geonode_api.query import IDS_FILTER, filter_ids
+
+PAGE_SIZE = 25
+MAX_PAGE_SIZE = 100
+
+
+class StyleView(JSONAPIErrorMixin, APIView):
+    """Read-only style projection; visibility follows associated datasets."""
+
+    permission_classes = [AllowAny]
+    renderer_classes = [JSONAPIRenderer]
+
+    def get_queryset(self, request):
+        queryset = Style.objects.filter(
+            dataset_styles__in=Dataset.objects.filter(pk__in=request._api_v4_visible_dataset_ids)
+        )
+        if getattr(settings, "API_LOCKDOWN", False) and not request.user.is_authenticated:
+            queryset = queryset.none()
+        return queryset.select_related().prefetch_related("dataset_styles").distinct().order_by("name", "pk")
+
+    def serialize(self, request, style, include_body=False):
+        visible_ids = request._api_v4_visible_dataset_ids
+        datasets = [dataset for dataset in style.dataset_styles.all() if dataset.pk in visible_ids]
+        attributes = {
+            "name": style.name,
+            "title": style.sld_title,
+            "version": style.sld_version,
+            "style-url": style.sld_url,
+            "workspace": style.workspace,
+            "type": "sld",
+        }
+        # Match the old API's detail-only SLD body and keep collection payloads
+        # small for deployments with many large styles.
+        if include_body:
+            attributes["body"] = style.sld_body
+        return {
+            "type": "styles",
+            "id": str(style.pk),
+            "attributes": attributes,
+            "relationships": {
+                "datasets": {"data": [{"type": "datasets", "id": str(dataset.pk)} for dataset in datasets]},
+            },
+            "links": {"self": request.build_absolute_uri(reverse(
+                "veogeo_styles_v4:style-detail", kwargs={"pk": style.pk}
+            ))},
+        }
+
+    def get(self, request, pk=None):
+        request._api_v4_visible_dataset_ids = set(
+            get_resources_with_perms(request.user).filter(
+                polymorphic_ctype__model="dataset"
+            ).values_list("pk", flat=True)
+        )
+        queryset = filter_ids(self.get_queryset(request), request.query_params)
+        supported = {"id", "title", "name", "layer", "dataset"}
+        for key, value in request.query_params.items():
+            if key == IDS_FILTER:
+                continue
+            if key.startswith("filter"):
+                if not (key.startswith("filter[") and key.endswith("]")):
+                    raise ValidationError({key: "Use filter[field]=value."})
+                name = key[7:-1]
+                if name not in supported:
+                    raise ValidationError({key: "Unsupported style filter."})
+                if name == "id":
+                    queryset = queryset.filter(pk=value)
+                elif name == "title":
+                    queryset = queryset.filter(sld_title__icontains=value)
+                elif name == "name":
+                    queryset = queryset.filter(name__icontains=value)
+                else:
+                    try:
+                        dataset_id = int(value)
+                    except ValueError as error:
+                        raise ValidationError({key: "Layer/dataset must be a numeric dataset ID."}) from error
+                    queryset = queryset.filter(dataset_styles__pk=dataset_id)
+        if pk is not None:
+            try:
+                style = queryset.get(pk=pk)
+            except Style.DoesNotExist as error:
+                raise Http404 from error
+            return Response({"jsonapi": {"version": "1.1"}, "data": self.serialize(request, style, include_body=True)})
+
+        try:
+            number = int(request.query_params.get("page[number]", "1"))
+            size = int(request.query_params.get("page[size]", str(PAGE_SIZE)))
+        except ValueError as error:
+            raise ValidationError({"page": "page[number] and page[size] must be integers."}) from error
+        if number < 1 or size < 1 or size > MAX_PAGE_SIZE:
+            raise ValidationError({"page": f"page[number] must be positive and page[size] must be 1-{MAX_PAGE_SIZE}."})
+        total = queryset.count()
+        items = list(queryset[(number - 1) * size:number * size])
+        pages = max(1, (total + size - 1) // size)
+        query = {key: value for key, value in request.query_params.items() if key not in {"page[number]", "page[size]"}}
+
+        def link(page):
+            return request.build_absolute_uri(request.path + "?" + urlencode({
+                **query, "page[number]": page, "page[size]": size,
+            }))
+
+        return Response({
+            "jsonapi": {"version": "1.1"},
+            "links": {"self": request.build_absolute_uri(), "first": link(1), "last": link(pages),
+                      "prev": link(number - 1) if number > 1 else None,
+                      "next": link(number + 1) if number < pages else None},
+            "data": [self.serialize(request, item) for item in items],
+            "meta": {"page": {"number": number, "size": size, "total": total, "pages": pages}},
+        })

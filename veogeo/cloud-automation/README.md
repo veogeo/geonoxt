@@ -1,0 +1,49 @@
+# GeoNoXT cloud delivery
+
+The canonical build inputs for this workflow are the bundled runtime overlays
+and environment.lock.json. Changes go through pull requests into cn-vg.
+The push event checks that its SHA belongs to a merged PR before publishing
+or deploying. Direct pushes skip deployment. PRs verify provenance and
+materialize the overlay without cloud credentials.
+
+## Release order
+
+1. Merge MapStore changes into veogeo/geonoxt-mapstore-client:cn-vg. Wait
+   for its wheel release and record the commit, tag and SHA-256.
+2. Merge GeoServer Cloud changes into veogeo/geoserver-cloud:cn-vg. Wait
+   for the multi-architecture GHCR manifests. Record the immutable source
+   tag and independently managed ACL image.
+3. Open a GeoNoXT PR updating the lock, Dockerfile wheel checksum and
+   deployment-profile.tfvars together. Verify the source overlays and
+   Cloud Run settings. Merging into cn-vg builds GeoNoXT on GitHub,
+   promotes changed GeoServer pins, then deploys the GeoNoXT image by
+   digest. Unchanged GeoServer pins are left alone.
+
+The workflow uses the GitHub commit SHA as the image tag. Deployment
+summaries record the actual digest. The initial adoption retains the
+already deployed GeoServer pins. GeoServer service updates attempt to
+restore previously updated images on failure. Inspect Cloud Run revisions
+and logs if a rollback fails. Review Cloud Run readiness after deployment.
+
+## Access and secrets
+
+Google authentication uses Workload Identity Federation restricted to
+this repository, cn-vg, push events and cloud-run-on-merge.yml. The
+deployment identity has Artifact Registry write, Cloud Run developer on
+the existing services and service-account use on their runtime identities.
+No service account key is stored in GitHub.
+
+The repository secret NOXT_CLOUD_ENV contains the complete
+.env.geoserver-cloud profile. It is not printed, built into images, or
+automatically applied to Cloud Run. It contains local profile settings;
+review individual values before using them for a deployment. Cloud Run
+retains its existing environment and Secret Manager bindings.
+
+## Cloud sessions
+
+Select all three repositories in the Codex Cloud environment and allow
+GitHub write access. Work in the matching checkout, preserve user changes,
+and use PRs targeting cn-vg. Do not download datasets for menu verification.
+Use GitHub Actions for builds; avoid local Docker builds and Cloud Build.
+Read the repository's AGENTS.md and this document before changing release
+inputs. Never print .env files or secrets. Track issues through confirmation.

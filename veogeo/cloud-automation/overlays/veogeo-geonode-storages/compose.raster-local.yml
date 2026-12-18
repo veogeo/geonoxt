@@ -1,0 +1,8 @@
+services:
+  geonoxt-raster-cloud:
+    image: ${NOXT_GEONODE_RUNTIME_IMAGE:?Set NOXT_GEONODE_RUNTIME_IMAGE to the Artifact Registry tag}
+    build:
+      context: .
+      dockerfile: Dockerfile.raster-cloud
+      args:
+        GEONODE_BASE_IMAGE: ${GEONODE_BASE_IMAGE:?Set GEONODE_BASE_IMAGE to the current deployed GeoNoXT image}

@@ -1,0 +1,11 @@
+diff --git a/geonode/urls.py b/geonode/urls.py
+--- a/geonode/urls.py
++++ b/geonode/urls.py
+@@ -132,6 +132,7 @@ urlpatterns = [
+     re_path(r"^api/v2/facets", include("geonode.facets.urls")),
+     re_path(r"^api/v2/", include("geonode.assets.urls")),
+     re_path(r"^api/v2/metadata/", include("geonode.metadata.api.urls")),
++    re_path(r"^api/v4/", include("veogeo_geonode_api.urls")),
+     re_path(r"", include(api.urls)),
+     re_path(
+         r"uploads/upload",

@@ -1,0 +1,37 @@
+# Point the real VM Compose project at the same built GeoNoXT image used by
+# Cloud Run. Existing Compose environment still selects its Celery/Redis
+# provider and shared statics volume.
+services:
+  django:
+    image: ${NOXT_GEONODE_RUNTIME_IMAGE:?Set NOXT_GEONODE_RUNTIME_IMAGE to the built GeoNoXT image}
+    volumes: !override
+      - statics:/mnt/volumes/statics
+      - backup-restore:/backup_restore
+      - data:/data
+      - tmp:/tmp
+    environment:
+      <<: &taskferry-vm-env
+        GEONODE_TASKFERRY_ENABLED: ${GEONODE_TASKFERRY_ENABLED:-true}
+        GEONODE_TASKFERRY_PROVIDER: ${GEONODE_TASKFERRY_PROVIDER:-celery}
+        NOXT_MEDIA_SERVING_MODE: ${NOXT_MEDIA_SERVING_MODE:-nginx}
+        TASKFERRY_CONFIG: >-
+          {"backends":{"geonode-vm":{"factory":"celery","options":{"app":"geonode.celery_app:app"}}},"routes":[{"kind":"task","queue":"geoserver.events","backend":"geonode-vm"},{"kind":"task","queue":"management_commands_http","backend":"geonode-vm"}],"defaults":{"task":"geonode-vm"}}
+      NOXT_MAPSTORE_GEOSERVER_BEARER_ENABLED: ${NOXT_MAPSTORE_GEOSERVER_BEARER_ENABLED:-true}
+
+  celery:
+    image: ${NOXT_GEONODE_RUNTIME_IMAGE:?Set NOXT_GEONODE_RUNTIME_IMAGE to the built GeoNoXT image}
+    volumes: !override
+      - statics:/mnt/volumes/statics
+      - backup-restore:/backup_restore
+      - data:/data
+      - tmp:/tmp
+    environment:
+      <<: *taskferry-vm-env
+
+  taskferry-scheduler:
+    image: ${NOXT_GEONODE_RUNTIME_IMAGE:?Set NOXT_GEONODE_RUNTIME_IMAGE to the built GeoNoXT image}
+    volumes: !override
+      - statics:/mnt/volumes/statics
+      - data:/data
+    environment:
+      <<: *taskferry-vm-env

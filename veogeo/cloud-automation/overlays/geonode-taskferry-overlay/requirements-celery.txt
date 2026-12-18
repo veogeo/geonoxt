@@ -1,0 +1,3 @@
+# VM profile: preserve the current Celery + Redis transport behind Taskferry.
+-r requirements.txt
+taskferry-celery[redis]==0.4.0

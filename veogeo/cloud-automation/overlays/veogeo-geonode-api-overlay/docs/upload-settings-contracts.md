@@ -1,0 +1,20 @@
+# Upload settings API v4 contract
+
+The upload-settings plugin exposes size and parallelism limits at:
+
+| Route | Methods |
+| --- | --- |
+| `/api/v4/uploads/limits/sizes/` | `GET` collection, staff/superuser `POST` create |
+| `/api/v4/uploads/limits/sizes/{slug}/` | `GET` detail |
+| `/api/v4/uploads/limits/parallelism/` | `GET` collection, staff/superuser `POST` create |
+| `/api/v4/uploads/limits/parallelism/{slug}/` | `GET` detail |
+
+Create accepts only the model fields: `slug`, `description`, and `max-size` for
+size limits; `slug`, `description`, and `max-number` for parallelism limits.
+The server maps kebab-case v4 fields to Django model names and validates with
+`full_clean()`. Duplicate slugs return 409. Responses use the shared JSON:API
+resource envelope and return the detail URL in both `Location` and `links.self`.
+
+The pinned upstream viewsets permit GET and POST only. V4 intentionally does not
+add update or delete operations. Model defaults apply when the numeric limit is
+omitted. Reads preserve the existing `API_LOCKDOWN` behavior.

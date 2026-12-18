@@ -1,0 +1,10 @@
+diff --git a/geonode/taskferry_workflows.py b/geonode/taskferry_workflows.py
+--- a/geonode/taskferry_workflows.py
++++ b/geonode/taskferry_workflows.py
+@@ -33,3 +33,6 @@
+     """Describe a task and optional provider-enforced timeout intent."""
++    from veogeo_geonode_storage_overlay.task_files import persist_task_payload
++
++    args, kwargs = persist_task_payload(args or (), kwargs or {})
+     spec = {"name": name, "args": list(args or ()), "kwargs": dict(kwargs or {}), "expires": expires}
+     if timeout_seconds is not None:

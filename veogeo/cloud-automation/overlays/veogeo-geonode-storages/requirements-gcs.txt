@@ -1,0 +1,3 @@
+# Optional provider extra for the Cloud Run GCS profile. The reusable adapter
+# has no dependency on this provider and local profiles need not install it.
+django-storages[google]==1.14.3

@@ -1,0 +1,277 @@
+"""Request checks for v4 resources; run with the overlay mounted in GeoNode."""
+
+from types import SimpleNamespace
+from unittest.mock import MagicMock, patch
+
+from django.test import SimpleTestCase
+from django.urls import resolve, reverse
+from rest_framework.exceptions import ValidationError
+from rest_framework.test import APIRequestFactory, force_authenticate
+from geonode.base.models import ResourceBase
+from veogeo_geonode_api_resources import tasks
+from veogeo_geonode_api_resources.api.v4 import actions, grants, imports, subtype
+from veogeo_geonode_api_resources.api.v4.views import ResourceView
+
+NS = "veogeo_resources_v4"
+
+
+class ResourceRoutesTests(SimpleTestCase):
+    def setUp(self):
+        self.factory = APIRequestFactory()
+        self.user = MagicMock(is_authenticated=True, is_superuser=False)
+        self.user.has_perm.return_value = True
+
+    def endpoint(self, name, **kwargs):
+        url = reverse(f"{NS}:{name}", kwargs=kwargs)
+        match = resolve(url)
+        return url, match.func, match.kwargs
+
+    def test_legacy_importer_still_resolves(self):
+        self.assertEqual(resolve(reverse("importer_upload")).url_name, "importer_upload")
+        url, handler, _ = self.endpoint("importer_upload")
+        self.assertEqual(url, "/api/v4/uploads/upload/")
+        self.assertIs(handler.view_class, imports.ImportView)
+
+    def test_reject_copy_via_upload(self):
+        url, handler, kwargs = self.endpoint("importer_upload")
+        request = self.factory.post(url, {"action": "copy"}, format="json")
+        force_authenticate(request, user=self.user)
+        with patch.object(imports.Configuration, "load", return_value=SimpleNamespace(read_only=False, maintenance=False)):
+            response = handler(request, **kwargs)
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("copy endpoint", response.data["errors"][0]["detail"])
+
+    def test_document_import_uses_registered_serializer_and_dispatches_after_commit(self):
+        url, handler, kwargs = self.endpoint("importer_upload")
+        request = self.factory.post(url, {
+            "action": "document_upload", "url": "https://example.org/report.pdf", "title": "Report",
+        }, format="json")
+        force_authenticate(request, user=self.user)
+        execution_id = "a7de5768-1e7b-4d65-a49d-dcdfaa354a34"
+        with (
+            patch.object(imports.Configuration, "load", return_value=SimpleNamespace(read_only=False, maintenance=False)),
+            patch("geonode.upload.handlers.document.serializer.is_safe_url", return_value=True),
+            patch.object(imports, "is_safe_url", return_value=True),
+            patch.object(imports, "check_add_remote_resource_perm"),
+            patch.object(imports, "UploadLimitValidator"),
+            patch.object(imports.proxy_urls_registry, "register_host") as register,
+            patch.object(imports.orchestrator, "create_execution_request", return_value=execution_id) as create,
+            patch.object(imports.import_orchestrator, "s") as signature,
+            patch.object(imports.transaction, "atomic"),
+            patch.object(imports.transaction, "on_commit") as on_commit,
+        ):
+            response = handler(request, **kwargs)
+            self.assertEqual(response.status_code, 202, response.data)
+            register.assert_called_once_with("example.org")
+            self.assertEqual(create.call_args.kwargs["action"], "document_upload")
+            signature.return_value.apply_async.assert_not_called()
+            on_commit.call_args.args[0]()
+            signature.return_value.apply_async.assert_called_once()
+        self.assertEqual(response.data["data"]["id"], execution_id)
+
+    def test_timeseries_requires_explicit_boolean(self):
+        url, handler, kwargs = self.endpoint("dataset-timeseries", pk=21)
+        request = self.factory.put(url, {"data": {
+            "type": "dataset-timeseries", "id": "21", "attributes": {"has-time": "true"},
+        }}, format="json")
+        force_authenticate(request, user=self.user)
+        with patch.object(actions.DatasetTimeView, "_instance", return_value=SimpleNamespace(pk=21)):
+            response = handler(request, **kwargs)
+        self.assertEqual(response.status_code, 400)
+
+    def test_partial_resource_update_skips_untouched_legacy_choice_fields(self):
+        resource = ResourceBase(date_type="Creation", csw_type="document")
+        with patch.object(ResourceBase, "full_clean") as full_clean:
+            ResourceView._validate_metadata(resource, {"abstract": "updated"})
+        excluded = set(full_clean.call_args.kwargs["exclude"])
+        self.assertIn("date_type", excluded)
+        self.assertIn("csw_type", excluded)
+
+    def test_iso_download_has_xml_media_type(self):
+        url, handler, kwargs = self.endpoint("resource-iso-metadata", pk=21)
+        request = self.factory.get(url, HTTP_ACCEPT="application/xml")
+        with patch.object(actions.ResourceView, "_writable_resource", return_value=SimpleNamespace(metadata_xml="<iso/>")):
+            response = handler(request, **kwargs)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response["Content-Type"], "application/xml")
+        self.assertEqual(response.content, b"<iso/>")
+
+    def test_configuration_accepts_jsonapi_and_passes_blob_to_manager(self):
+        url, handler, kwargs = self.endpoint("geoapp-configuration", pk=21)
+        request = self.factory.put(
+            url,
+            b'{"data":{"id":"21","type":"resource-configurations","attributes":{"configuration":{"widgets":[]}}}}',
+            content_type="application/vnd.api+json",
+        )
+        force_authenticate(request, user=self.user)
+        app = MagicMock(pk=21, uuid="b3ea4c86-cd92-4d47-b9d2-24262b57c29a")
+        app.get_real_instance.return_value = app
+        with (
+            patch.object(subtype.ResourceView, "_writable_resource", return_value=app),
+            patch.object(subtype.resource_manager_registry, "get_for_instance") as manager,
+            patch.object(subtype.transaction, "atomic"),
+        ):
+            manager.return_value.update.return_value = SimpleNamespace(pk=21, blob={"widgets": []})
+            response = handler(request, **kwargs)
+            self.assertEqual(response.status_code, 200, response.data)
+            self.assertEqual(manager.return_value.update.call_args.kwargs["vals"], {"blob": {"widgets": []}})
+
+    def test_document_blob_has_a_generic_resource_configuration_route(self):
+        url, handler, kwargs = self.endpoint("resource-configuration", pk=38)
+        request = self.factory.put(url, {"data": {
+            "type": "resource-configurations", "id": "38",
+            "attributes": {"configuration": {"download": {"enabled": True}}},
+        }}, format="json")
+        force_authenticate(request, user=self.user)
+        document = MagicMock(pk=38, uuid="document-uuid", blob={"old": True})
+        document.get_real_instance.return_value = document
+        with (
+            patch.object(subtype.ResourceView, "_writable_resource", return_value=document),
+            patch.object(subtype.resource_manager_registry, "get_for_instance") as manager,
+            patch.object(subtype.transaction, "atomic"),
+        ):
+            manager.return_value.update.return_value = document
+            response = handler(request, **kwargs)
+        self.assertEqual(response.status_code, 200, response.data)
+        manager.return_value.update.assert_called_once_with(
+            "document-uuid", instance=document,
+            vals={"blob": {"download": {"enabled": True}}}, user=self.user,
+            dataset_names_before_changes=[],
+        )
+
+    def test_remote_import_does_not_store_or_queue_authentication_payload(self):
+        from geonode.upload.handlers.common.remote import BaseRemoteResourceHandler
+
+        class StubSerializer:
+            def __init__(self, data):
+                self.validated_data = dict(data)
+
+            def is_valid(self, raise_exception=False):
+                return True
+
+        class RemoteHandler(BaseRemoteResourceHandler):
+            @staticmethod
+            def has_serializer(data):
+                return StubSerializer
+
+            @staticmethod
+            def can_handle(data):
+                return True
+
+            def can_do(self, action):
+                return action == "upload"
+
+            def get_task_list(self, action=None):
+                return ("remote-step",)
+
+        handler_instance = RemoteHandler()
+        remote_data = {
+            "action": "upload", "url": "https://example.org/private.tif", "title": "Private",
+            "type": "cog", "authentication": {
+                "type": "basic", "payload": {"username": "worker", "password": "never-queue-this"},
+            },
+        }
+        url, view, kwargs = self.endpoint("importer_upload")
+        request = self.factory.post(url, remote_data, format="json")
+        force_authenticate(request, user=self.user)
+
+        def extract(data):
+            data.pop("authentication")
+            return {"action": "upload", "url": data["url"], "auth_config_id": 55}, {}
+
+        with (
+            patch.object(imports.Configuration, "load", return_value=SimpleNamespace(read_only=False, maintenance=False)),
+            patch.object(imports.orchestrator, "get_serializer", return_value=StubSerializer),
+            patch.object(imports.orchestrator, "get_handler", return_value=handler_instance),
+            patch.object(handler_instance, "extract_params_from_data", side_effect=extract),
+            patch.object(imports, "check_add_remote_resource_perm"),
+            patch.object(imports, "is_safe_url", return_value=True),
+            patch.object(imports, "UploadLimitValidator"),
+            patch.object(imports.proxy_urls_registry, "register_host"),
+            patch.object(
+                imports.orchestrator,
+                "create_execution_request",
+                return_value="55f9a329-f7e1-4b09-b506-3aa0eae9d486",
+            ) as create,
+            patch.object(imports.import_orchestrator, "s") as signature,
+            patch.object(imports.transaction, "atomic"),
+            patch.object(imports.transaction, "on_commit") as on_commit,
+        ):
+            response = view(request, **kwargs)
+            self.assertEqual(response.status_code, 202, response.data)
+            input_params = create.call_args.kwargs["input_params"]
+            self.assertNotIn("authentication", input_params)
+            self.assertNotIn("never-queue-this", repr(input_params))
+            self.assertNotIn("never-queue-this", repr(signature.call_args.args[0]))
+            on_commit.call_args.args[0]()
+            signature.return_value.apply_async.assert_called_once()
+
+    def test_grant_translates_profile_id_to_its_backing_group(self):
+        resource = SimpleNamespace(owner_id=42, resource_type="dataset", subtype="vector")
+        user_model = MagicMock()
+        user_model.objects.filter.return_value.in_bulk.return_value = {}
+        existing = {"users": {}, "groups": {}, "audiences": {"public": ["view_resourcebase"]}}
+        group_scope = MagicMock()
+        group_scope.filter.return_value.select_related.return_value.in_bulk.return_value = {
+            24: SimpleNamespace(pk=24, group_id=94, group=SimpleNamespace(pk=94, name="research")),
+        }
+        with (
+            patch.object(grants, "get_user_model", return_value=user_model),
+            patch.object(grants, "_group_scope", return_value=group_scope),
+            patch.object(grants.permissions_registry, "get_perms", return_value=[]),
+        ):
+            updated = grants._updated_state(resource, existing, {
+                "groups": [{"id": "24", "level": "view"}],
+            }, self.user, partial=True)
+        self.assertIn("view_resourcebase", updated["groups"][94])
+        self.assertEqual(updated["audiences"]["public"], ["view_resourcebase"])
+        with patch.object(grants, "GroupProfile") as profiles:
+            profiles.objects.filter.return_value.values_list.return_value = [(24, 94)]
+            payload = grants._execution_permissions(updated)
+        self.assertEqual(payload["groups"], {"24": updated["groups"][94]})
+
+    def test_permission_worker_uses_related_group_current_name(self):
+        with (
+            patch.object(tasks, "ExecutionRequest") as executions,
+            patch.object(tasks, "ResourceBase") as resources,
+            patch.object(tasks, "GroupProfile") as profiles,
+            patch.object(tasks, "resource_manager_registry") as managers,
+            patch.object(tasks.transaction, "atomic"),
+        ):
+            pending = executions.objects.filter.return_value
+            pending.filter.return_value.update.return_value = 1
+            pending.get.return_value = SimpleNamespace(
+                geonode_resource_id=8,
+                input_params={"permissions": {"groups": {"24": ["view_resourcebase"]}, "users": {}, "audiences": {}}},
+            )
+            resource = resources.objects.get.return_value
+            resource.get_all_level_info.return_value = {"groups": {}}
+            target = profiles.objects.filter.return_value
+            target.select_related.return_value.order_by.return_value.select_for_update.return_value.in_bulk.return_value = {
+                24: SimpleNamespace(group=SimpleNamespace(pk=94, name="renamed-research")),
+            }
+            tasks.apply_v4_resource_permissions.run("execution")
+            manager = managers.get_for_instance.return_value
+            self.assertEqual(
+                manager.set_permissions.call_args.kwargs["permissions"]["groups"],
+                {"renamed-research": ["view_resourcebase"]},
+            )
+            profiles.objects.filter.assert_any_call(pk__in={24: ["view_resourcebase"]})
+            self.assertEqual(pending.update.call_args.kwargs["status"], executions.STATUS_FINISHED)
+
+    def test_rejects_duplicate_grants_even_with_mixed_identifier_types(self):
+        with self.assertRaises(ValidationError):
+            grants._grants([{"id": "1", "level": "view"}, {"id": 1, "level": "edit"}])
+
+    def test_collection_rejects_detail_methods(self):
+        url, handler, kwargs = self.endpoint("resource-list")
+        request = self.factory.delete(url)
+        force_authenticate(request, user=self.user)
+        self.assertEqual(handler(request, **kwargs).status_code, 405)
+
+    def test_wrapped_bbox_builds_two_intersection_polygons(self):
+        boxes = ResourceView._bbox_query("170,-10,-170,10")
+        self.assertEqual([poly.srid for _, poly in boxes.children], [4326, 4326])
+        self.assertEqual([poly.extent for _, poly in boxes.children], [
+            (170.0, -10.0, 180.0, 10.0), (-180.0, -10.0, -170.0, 10.0),
+        ])

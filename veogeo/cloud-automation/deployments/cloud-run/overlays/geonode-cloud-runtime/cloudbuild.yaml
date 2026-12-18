@@ -1,0 +1,15 @@
+steps:
+  - name: gcr.io/cloud-builders/docker
+    args:
+      - build
+      - --build-arg
+      - BASE_IMAGE=$_BASE_IMAGE
+      - --tag
+      - $_IMAGE
+      - .
+  - name: gcr.io/cloud-builders/docker
+    args: [push, $_IMAGE]
+images:
+  - $_IMAGE
+options:
+  logging: CLOUD_LOGGING_ONLY

@@ -1,0 +1,17 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "veogeo-geonode-api"
+version = "0.1.0"
+description = "VeoGeo API v4 plugin host for GeoNode"
+requires-python = ">=3.10"
+dependencies = [
+    "Django>=5.2,<6.2",
+    "djangorestframework>=3.18,<3.19",
+    "drf-spectacular==0.30.0",
+]
+
+[tool.setuptools.packages.find]
+where = ["src"]

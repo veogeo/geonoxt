@@ -1,0 +1,13 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "veogeo-geonode-api-upload-settings"
+version = "0.1.0"
+description = "GeoNode API v4 upload-limit configuration plugin"
+requires-python = ">=3.10"
+dependencies = ["Django>=4.2", "djangorestframework>=3.14", "veogeo-geonode-api>=0.1.0"]
+
+[tool.setuptools.packages.find]
+where = ["src"]

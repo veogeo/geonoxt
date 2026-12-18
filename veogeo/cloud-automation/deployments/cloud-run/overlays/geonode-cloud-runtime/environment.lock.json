@@ -1,0 +1,94 @@
+{
+  "schema_version": 1,
+  "application": {
+    "repository": "https://github.com/veogeo/geonoxt.git",
+    "checkout": "active local checkout selected with NOXT_GEONODE_REPO_ROOT",
+    "build_input": "GeoNoXT HEAD archive plus tracked veogeo patches and veogeo/src overlays materialized by materialize_overlay.py"
+  },
+  "build": {
+    "method": "GitHub Actions Docker build; local build script remains supported",
+    "platform": "linux/amd64",
+    "cloud_build": false,
+    "compose_runtime": "existing geoserver-cloud-stack.yml plus overlays; no replacement stack",
+    "python_build_tools": {
+      "source": "PyPI",
+      "index": "https://pypi.org/simple",
+      "pip": "26.2.2",
+      "setuptools": "80.9.0",
+      "wheel": "0.38.1"
+    },
+    "apt_packages": {
+      "source": "Ubuntu archive.ubuntu.com, suite resolute/resolute-updates/resolute-security",
+      "packages": {
+        "curl": "8.18.0-1ubuntu2.8",
+        "wget": "1.25.0-2ubuntu4.4",
+        "unzip": "6.0-29ubuntu1",
+        "libc-bin": "2.43-2ubuntu2.8",
+        "locales": "2.43-2ubuntu2.8",
+        "netcat-openbsd": "1.234-1",
+        "dirmngr": "2.4.8-4ubuntu3.2",
+        "gnupg": "2.4.8-4ubuntu3.2",
+        "gnupg-l10n": "2.4.8-4ubuntu3.2",
+        "gnupg-utils": "2.4.8-4ubuntu3.2",
+        "gnupg2": "2.4.8-4ubuntu3.2",
+        "gpg": "2.4.8-4ubuntu3.2",
+        "gpg-agent": "2.4.8-4ubuntu3.2",
+        "gpgconf": "2.4.8-4ubuntu3.2",
+        "gpg-wks-client": "2.4.8-4ubuntu3.2",
+        "gpgsm": "2.4.8-4ubuntu3.2"
+      }
+    }
+  },
+  "geonode_base": {
+    "image": "geonode/geonode-base:latest-ubuntu-26.04",
+    "digest": "sha256:9e4016861b222a064c504be0bccb09e5e478383a0ee0430aa8a7d05495f5f5e3",
+    "source": "Docker Hub official GeoNode base image, pinned by OCI digest"
+  },
+  "mapstore": {
+    "package": "django-geonode-mapstore-client",
+    "version": "5.1.0.dev0",
+    "repository": "https://github.com/veogeo/geonoxt-mapstore-client",
+    "commit": "1ae6e2152f6cf0a86a740546306c9d8d52ec5e7e",
+    "artifact": "GitHub Actions workflow run 50389687189; release mapstore-client-5.1.0.dev0-1ae6e2152f6c",
+    "sha256": "a544026f9d373ce40fe66bfab0b55e25ad08f726958fd93f3817047db7b1f9b2",
+    "mapstore2_repository": "https://github.com/geosolutions-it/MapStore2",
+    "mapstore2_base": "de200ae0bce68bd24e146e84acd981d48115e5ea",
+    "mapstore2_commit": "de200ae0bce68bd24e146e84acd981d48115e5ea",
+    "wheel_filename": "django_geonode_mapstore_client-5.1.0.dev0-py3-none-any.whl"
+  },
+  "geoserver_cloud": {
+    "source_repository": "https://github.com/veogeo/geoserver-cloud",
+    "actions_run": "https://github.com/veogeo/geoserver-cloud/actions/runs/50244832675",
+    "actions_run_to_image_mapping_verified": true,
+    "source_commit": "bc9dfe032569d188be6f99f675fe4cc3f548c196",
+    "compose_tag": "cn-vg-bc9dfe032569d188be6f99f675fe4cc3f548c196",
+    "compose_config_image": "ghcr.io/veogeo/geoserver-cloud-config:cn-vg-bc9dfe032569d188be6f99f675fe4cc3f548c196",
+    "compose_gateway_image": "ghcr.io/veogeo/geoserver-cloud-gateway:cn-vg-bc9dfe032569d188be6f99f675fe4cc3f548c196",
+    "artifact_registry_image_digests": {
+      "geoserver-cloud-rest": "sha256:4ca775b9d51c7e77f2cd9167982d394c8e0f7ba785b7e8bf557c886be4baa29e",
+      "geoserver-cloud-webui": "sha256:199f04a5f4876b9c7b5b4b40fb0ec746bd521bf35755bba3bc961c5ebf4aa6da",
+      "geoserver-cloud-wfs": "sha256:bd23be7f014bd1b96a6c339cce1f8229f0812b5ddce8d4211fcc21a3798df6a3",
+      "geoserver-cloud-wms": "sha256:c25a1da98d5e01673da330fa3eda466d10c962cfa8ad8aa84091cc72d6d3522f",
+      "geoserver-cloud-wcs": "sha256:41a14359b8e1cba497b3da8fd0b16c03a0a67c959fc6c12ff3498182786ed4e1",
+      "geoserver-cloud-wps": "sha256:1618d35e12d068bb72885bb26100153202e5e30864e50d02eef3035c9b8c658f",
+      "geoserver-cloud-gwc": "sha256:519a2f07be77d42b96c01877a3283f570e6fbab29bd40d9b5638946ef5be630b",
+      "geoserver-cloud-gateway": "sha256:e5064fdfa703e8cc8427ec54a85df4eb3a62d75ae6ca760b700a5b6e6aa600f1"
+    },
+    "cloud_run_acl_image": "us-central1-docker.pkg.dev/geonoxt-dev-1/geonoxt-dev-images/geoserver-cloud-acl:cloudrun-cn-vg-dcbef624f17b6e7d6c09864f698503dc4670475a",
+    "classic_geoserver_allowed": false,
+    "veogeo_build_commit": "bc9dfe032569d188be6f99f675fe4cc3f548c196"
+  },
+  "geoxt_runtime_image": {
+    "local_default_tag": "geonoxt-local:git-{sha}",
+    "cloud_run_current_tag": "git-{sha}",
+    "supersedes_observed_live_tag": "thumbnail-persist-from-location-e78e8e5c-20261214",
+    "artifact_registry": "us-central1-docker.pkg.dev/geonoxt-dev-1/geonoxt-dev-images/geonoxt",
+    "artifact_registry_digest": null
+  },
+  "storage_profile": {
+    "local": "Django FileSystemStorage via overlays/veogeo-geonode-storages/local-storage.env.example",
+    "cloud_run": "Django GoogleCloudStorage; no bucket/FUSE volume mounted in GeoNoXT",
+    "geoserver_cloud": "existing read-only dataset source mount for Java consumers, separate from Django storage",
+    "task_dispatch": "Taskferry; local Celery is only its configured execution backend"
+  }
+}
