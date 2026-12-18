@@ -1,0 +1,99 @@
+diff --git a/geonode/base/models.py b/geonode/base/models.py
+--- a/geonode/base/models.py
++++ b/geonode/base/models.py
+@@ -1581,22 +1581,22 @@
+             return ows_link.url
+ 
+     def get_thumbnail_url(self):
+-        """Return a thumbnail url.
+-
+-        It could be a local one if it exists, a remote one (WMS GetImage) for example
+-        """
+-        _thumbnail_url = self.thumbnail_url
+-        local_thumbnails = self.link_set.filter(name="Thumbnail")
+-        remote_thumbnails = self.link_set.filter(name="Remote Thumbnail")
+-        if local_thumbnails.exists():
+-            _thumbnail_url = local_thumbnails.first().url
+-        elif remote_thumbnails.exists():
+-            _thumbnail_url = remote_thumbnails.first().url
+-        return _thumbnail_url
++        """Return the authorized endpoint for managed thumbnails."""
++        from veogeo_geonode_storage_overlay.thumbnails import thumbnail_endpoint, thumbnail_ref
++
++        ref = thumbnail_ref(self)
++        if ref and ref.storage == "media":
++            return thumbnail_endpoint(self)
++        remote = self.link_set.filter(name="Remote Thumbnail").first()
++        if remote:
++            return remote.url
++        local = self.link_set.filter(name="Thumbnail").first()
++        return local.url if local else self.thumbnail_url
+ 
+     def has_thumbnail(self):
+-        """Determine if the thumbnail object exists and an image exists"""
+-        return self.link_set.filter(name="Thumbnail").exists()
++        from veogeo_geonode_storage_overlay.thumbnails import thumbnail_ref
++
++        return bool(thumbnail_ref(self)) or self.link_set.filter(name="Thumbnail").exists()
+ 
+     # Note - you should probably broadcast layer#post_save() events to ensure
+     # that indexing (or other listeners) are notified
+diff --git a/geonode/base/api/serializers.py b/geonode/base/api/serializers.py
+--- a/geonode/base/api/serializers.py
++++ b/geonode/base/api/serializers.py
+@@ -300,7 +300,7 @@
+         super().__init__(**kwargs)
+ 
+     def get_attribute(self, instance):
+-        thumbnail_url = instance.thumbnail_url
++        thumbnail_url = instance.get_thumbnail_url()
+ 
+         return build_absolute_uri(thumbnail_url)
+ 
+diff --git a/geonode/base/api/views.py b/geonode/base/api/views.py
+--- a/geonode/base/api/views.py
++++ b/geonode/base/api/views.py
+@@ -720,7 +720,7 @@
+             resource.refresh_from_db()
+             if not resource.thumbnail_url or not resource.thumbnail_path:
+                 raise ThumbnailError("Thumbnail generation did not persist a thumbnail.")
+-            thumbnail_url = resource.thumbnail_url
++            thumbnail_url = request.build_absolute_uri(resource.get_thumbnail_url())
+             return Response(
+                 {"message": "Thumbnail correctly created.", "success": True, "thumbnail_url": thumbnail_url}, status=200
+             )
+@@ -1231,7 +1231,7 @@
+                         )
+                     resource.thumbnail_url = file_data
+                     resource.save()
+-                    return Response({"thumbnail_url": resource.thumbnail_url})
++                    return Response({"thumbnail_url": request.build_absolute_uri(resource.get_thumbnail_url())})
+                 except Exception:
+                     raise ValidationError(
+                         detail="file is either a file upload, ASCII byte string or a valid image url string"
+@@ -1251,7 +1251,7 @@
+             resource_manager_registry.get_for_instance(resource).set_thumbnail(
+                 resource.uuid, instance=resource, thumbnail=thumbnail
+             )
+-            return Response({"thumbnail_url": resource.thumbnail_url})
++            return Response({"thumbnail_url": request.build_absolute_uri(resource.get_thumbnail_url())})
+         return Response("Unable to set thumbnail", status=status.HTTP_400_BAD_REQUEST)
+ 
+     @action(
+diff --git a/geonode/geoserver/helpers.py b/geonode/geoserver/helpers.py
+--- a/geonode/geoserver/helpers.py
++++ b/geonode/geoserver/helpers.py
+@@ -569,8 +569,11 @@
+             if store.resource_type == "coverageStore" and store.type != "ImageMosaic":
+                 try:
+                     logger.debug(f" - Going to purge the {store.resource_type} : {store.href}")
+-                    cat.reset()  # this resets the coverage readers and unlocks the files
+-                    cat.delete(store, purge="all", recurse=True)
++                    if str(getattr(store, "url", "")).startswith("gs://"):
++                        cat.delete(store, purge="metadata", recurse=True)
++                    else:
++                        cat.reset()  # local coverage readers may hold filesystem locks
++                        cat.delete(store, purge="all", recurse=True)
+                     # cat.reload()  # this preservers the integrity of geoserver
+                 except Exception as e:
+                     # Trying to recursively purge a store may fail

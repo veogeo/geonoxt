@@ -1,0 +1,17 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "veogeo-geonode-api-oidc"
+version = "0.1.0"
+description = "External OIDC bearer authentication plugin for GeoNode APIs"
+requires-python = ">=3.10"
+dependencies = [
+    "Django>=5.2,<6.2",
+    "djangorestframework>=3.18,<3.19",
+    "PyJWT[crypto]>=2.15,<3",
+]
+
+[tool.setuptools.packages.find]
+where = ["src"]

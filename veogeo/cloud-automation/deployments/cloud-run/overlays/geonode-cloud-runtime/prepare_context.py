@@ -1,0 +1,198 @@
+#!/usr/bin/env python3
+"""Materialize the canonical Compose source plus Cloud Run runtime overlays."""
+
+from __future__ import annotations
+
+import argparse
+import os
+import shutil
+import subprocess
+import tempfile
+from pathlib import Path
+
+
+def apply_patch(tree: Path, patch: Path) -> None:
+    # Some pinned GeoNoXT sources already contain storage integration patches.
+    if patch.parent.name == "patches" and patch.name.startswith("geonoxt-"):
+        reverse = subprocess.run(
+            ["git", "apply", "--recount", "--reverse", "--check", str(patch)],
+            cwd=tree, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        )
+        if reverse.returncode == 0:
+            print(f"Already present {patch.name}")
+            return
+    subprocess.run(["git", "apply", "--recount", "--check", str(patch)], cwd=tree, check=True)
+    subprocess.run(["git", "apply", "--recount", str(patch)], cwd=tree, check=True)
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--repo-root", type=Path, required=True)
+    parser.add_argument("--output", type=Path)
+    args = parser.parse_args()
+
+    root = args.repo_root.resolve()
+    overlay_dir = Path(__file__).resolve().parent
+    workspace_root = Path(__file__).resolve().parents[4]
+    output = args.output.resolve() if args.output else Path(
+        tempfile.mkdtemp(prefix="geonoxt-shared-runtime-context-")
+    )
+    output.mkdir(parents=True, exist_ok=True)
+    source = output / "source"
+    if source.exists():
+        shutil.rmtree(source)
+
+    source_base_override = os.environ.get("NOXT_GEONODE_SOURCE_BASE")
+    base_source = (
+        Path(source_base_override).resolve()
+        if source_base_override
+        else root / "veogeo" / "target" / "shared-runtime-build" / "source-base"
+    )
+    materializer = root / "veogeo" / "deployment" / "materialize_overlay.py"
+    subprocess.run(
+        [
+            "python3",
+            str(materializer),
+            "--repo-root",
+            str(root),
+            "--output",
+            str(base_source),
+            "--exclude-local-env-files",
+        ],
+        check=True,
+    )
+
+    staging = Path(tempfile.mkdtemp(prefix="geonoxt-shared-runtime-source-"))
+    taskferry_overlay = workspace_root / "overlays" / "geonode-taskferry-overlay"
+    api_v4_overlay = workspace_root / "overlays" / "veogeo-geonode-api-overlay"
+    storage_overlay = workspace_root / "overlays" / "veogeo-geonode-storages"
+    geoserver_runtime_overlay = workspace_root / "overlays" / "geoserver-cloud-runtime-overlay"
+    try:
+        shutil.copytree(base_source, staging, dirs_exist_ok=True, symlinks=True)
+
+        shutil.copytree(
+            taskferry_overlay / "source" / "geonode_taskferry_media",
+            staging / "geonode_taskferry_media",
+            dirs_exist_ok=True,
+            ignore=shutil.ignore_patterns("__pycache__", "*.pyc"),
+        )
+        shutil.copytree(
+            geoserver_runtime_overlay / "source" / "geonoxt",
+            staging / "geonoxt",
+            dirs_exist_ok=True,
+            ignore=shutil.ignore_patterns("__pycache__", "*.pyc"),
+        )
+        storage_source = storage_overlay / "source" / "veogeo_geonode_storage_overlay"
+        shutil.copytree(
+            storage_source,
+            staging / "veogeo_geonode_storage_overlay",
+            dirs_exist_ok=True,
+            ignore=shutil.ignore_patterns("__pycache__", "*.pyc"),
+        )
+        shutil.copytree(
+            storage_overlay / "source" / "geonode",
+            staging / "geonode",
+            dirs_exist_ok=True,
+            ignore=shutil.ignore_patterns("__pycache__", "*.pyc"),
+        )
+
+        apply_patch(staging, overlay_dir / "gsxt-print-info-anonymous.patch")
+        apply_patch(staging, overlay_dir / "geoserver-datastore-pool-limits.patch")
+
+        apply_patch(
+            staging,
+            overlay_dir / "taskferry-media-routes.patch",
+        )
+        apply_patch(staging, overlay_dir / "api-v4-wiring.patch")
+
+        # The shared runtime replaces Celery with Taskferry, so its storage
+        # integration must patch that existing worker wrapper rather than use
+        # the generic Celery-based GeoNoXT patch.
+        apply_patch(staging, storage_overlay / "patches" / "geonoxt-cloud-taskferry-payload.patch")
+        # The pinned GeoNoXT source already contains the storage, COG and
+        # thumbnail error integrations. Fail if that baseline changes.
+        for relative, marker in (
+            ("geonode/assets/admin.py", "veogeo_geonode_storage_overlay.assets"),
+            ("geonode/base/models.py", "storage_ref = StorageRef"),
+            ("geonode/upload/publisher.py", 'store_type'),
+            ("geonode/base/models.py", "Preserve the last known good link"),
+            ("geonoxt/media.py", "def resource_thumbnail"),
+        ):
+            if marker not in (staging / relative).read_text():
+                raise RuntimeError(f"Missing integrated storage behavior: {relative}: {marker}")
+        apply_patch(staging, overlay_dir / "storage-current-source.patch")
+
+        extra_source = overlay_dir / "extra_source"
+        if extra_source.exists():
+            shutil.copytree(
+                extra_source,
+                staging,
+                dirs_exist_ok=True,
+                symlinks=True,
+                ignore=shutil.ignore_patterns("__pycache__", "*.pyc"),
+            )
+
+        cloud_run_patch = overlay_dir / "oidc-session.patch"
+        if cloud_run_patch.exists():
+            apply_patch(staging, cloud_run_patch)
+        apply_patch(staging, overlay_dir / "netcdf-route.patch")
+
+        shutil.rmtree(staging / "docker" / "geoserver-cloud-config", ignore_errors=True)
+        shutil.copy2(root / "veogeo" / "src" / "seed-cloud-demo.sh", staging)
+
+        for path in list(staging.rglob(".env*")):
+            if path.is_file() or path.is_symlink():
+                path.unlink()
+        shutil.rmtree(staging / ".git", ignore_errors=True)
+
+        shutil.copytree(staging, source, dirs_exist_ok=True, symlinks=True)
+
+        api_v4_packages = output / "api-v4-packages"
+        if api_v4_packages.exists():
+            shutil.rmtree(api_v4_packages)
+        api_v4_packages.mkdir()
+        for package in sorted((api_v4_overlay / "packages").iterdir()):
+            if package.name == "veogeo-geonode-api-oidc":
+                continue
+            shutil.copytree(
+                package,
+                api_v4_packages / package.name,
+                ignore=shutil.ignore_patterns(
+                    "build", "*.egg-info", "__pycache__", "*.pyc", ".pytest_cache", ".ruff_cache"
+                ),
+            )
+
+        storage_packages = output / "veogeo-storage-packages"
+        if storage_packages.exists():
+            shutil.rmtree(storage_packages)
+        storage_packages.mkdir()
+        shutil.copytree(
+            storage_overlay / "packages" / "veogeo-geonode-storages",
+            storage_packages / "veogeo-geonode-storages",
+            ignore=shutil.ignore_patterns(
+                "build", "*.egg-info", "__pycache__", "*.pyc", ".pytest_cache", ".ruff_cache"
+            ),
+        )
+
+        shutil.copy2(overlay_dir / "Dockerfile", output / "Dockerfile")
+        shutil.copy2(taskferry_overlay / "requirements.txt", output / "requirements.txt")
+        shutil.copy2(
+            taskferry_overlay / "requirements-cloudtasks.txt",
+            output / "taskferry-requirements.txt",
+        )
+        shutil.copy2(
+            taskferry_overlay / "requirements-celery.txt",
+            output / "taskferry-celery-requirements.txt",
+        )
+        shutil.copy2(storage_overlay / "requirements-gcs.txt", output / "veogeo-gcs-requirements.txt")
+        print(f"Clean shared runtime context ready: {output}")
+        print(
+            "Materialized application source size: "
+            f"{sum(p.stat().st_size for p in source.rglob('*') if p.is_file())} bytes"
+        )
+    finally:
+        shutil.rmtree(staging, ignore_errors=True)
+
+
+if __name__ == "__main__":
+    main()

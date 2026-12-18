@@ -1,0 +1,10 @@
+--- a/geonode/base/models.py
++++ b/geonode/base/models.py
+@@ -1648,6 +1648,7 @@
+                 Link.objects.filter(resource=self, name="Thumbnail").delete()
+             except Exception as e:
+                 logger.error(f"Error when generating the thumbnail for resource {self.id}. ({e})")
++            raise
+ 
+     def set_missing_info(self):
+         """Set default permissions and point of contacts.

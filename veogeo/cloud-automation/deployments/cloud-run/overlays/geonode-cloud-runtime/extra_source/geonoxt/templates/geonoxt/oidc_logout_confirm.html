@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Cerrar sesión de GeoNode</title>
+    <style>
+      body { font: 16px system-ui, sans-serif; margin: 4rem auto; max-width: 38rem; padding: 0 1.25rem; color: #222; }
+      button { background: #087eaa; border: 0; border-radius: .25rem; color: white; cursor: pointer; font: inherit; padding: .7rem 1rem; }
+      a { color: #087eaa; margin-left: 1rem; }
+    </style>
+  </head>
+  <body>
+    <h1>Cerrar sesión de GeoNode</h1>
+    <p>GeoServer solicitó cerrar tu sesión de GeoNode y de las aplicaciones conectadas.</p>
+    <form method="post">
+      {% csrf_token %}
+      <input type="hidden" name="post_logout_redirect_uri" value="{{ post_logout_redirect_uri }}">
+      <input type="hidden" name="state" value="{{ state }}">
+      <button type="submit">Cerrar sesión</button>
+      <a href="{{ post_logout_redirect_uri }}">Cancelar</a>
+    </form>
+  </body>
+</html>

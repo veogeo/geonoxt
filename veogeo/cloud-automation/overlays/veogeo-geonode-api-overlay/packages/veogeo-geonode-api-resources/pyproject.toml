@@ -1,0 +1,13 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "veogeo-geonode-api-resources"
+version = "0.1.0"
+description = "GeoNode API v4 resource catalog plugin"
+requires-python = ">=3.10"
+dependencies = ["Django>=4.2", "djangorestframework>=3.14", "veogeo-geonode-api>=0.1.0", "veogeo-geonode-api-executions>=0.1.0"]
+
+[tool.setuptools.packages.find]
+where = ["src"]

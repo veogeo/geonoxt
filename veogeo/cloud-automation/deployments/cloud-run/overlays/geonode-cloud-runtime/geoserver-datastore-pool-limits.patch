@@ -1,0 +1,19 @@
+--- a/geonode/geoserver/helpers.py
++++ b/geonode/geoserver/helpers.py
+@@ -1490,8 +1490,14 @@
+                 "create database": "false",
+                 "Batch insert size": 30,
+                 "preparedStatements": "true",
+-                "min connections": 10,
+-                "max connections": 100,
++                "min connections": int(os.getenv(
++                    "GEOSERVER_DATASTORE_MIN_CONNECTIONS",
++                    "0" if getattr(settings, "NOXT_GEOSERVER_CLOUD_ENABLED", False) else "10",
++                )),
++                "max connections": int(os.getenv(
++                    "GEOSERVER_DATASTORE_MAX_CONNECTIONS",
++                    "2" if getattr(settings, "NOXT_GEOSERVER_CLOUD_ENABLED", False) else "100",
++                )),
+                 "Evictor tests per run": 3,
+                 "Max connection idle time": 300,
+                 "Loose bbox": "true",

@@ -1,0 +1,40 @@
+diff --git a/geonode/upload/publisher.py b/geonode/upload/publisher.py
+--- a/geonode/upload/publisher.py
++++ b/geonode/upload/publisher.py
+@@ -163,6 +163,36 @@
+         that the resource is correctly set/created
+         """
+         for _resource in resources:
++            raster_path = _resource.get("raster_path")
++            if isinstance(raster_path, str) and raster_path.startswith("gs://"):
++                layer_name = _resource.get("name", "").split(":")[-1]
++                workspace_name = getattr(self.workspace, "name", self.workspace)
++                store_name = f"{layer_name}_cog"
++                coverage_url = build_url(
++                    self.cat.service_url,
++                    ["workspaces", workspace_name, "coveragestores", store_name, "coverages", f"{layer_name}.json"],
++                )
++                response = self.cat.http_request(url=coverage_url, method="GET")
++                declared_srs = str(_resource.get("crs") or "").strip().upper()
++                if declared_srs.isdigit():
++                    declared_srs = f"EPSG:{declared_srs}"
++                if (
++                    response.status_code != 200
++                    or not declared_srs.startswith("EPSG:")
++                    or not declared_srs[5:].isdigit()
++                ):
++                    raise PublishResourceException(
++                        f"GeoServer COG coverage {layer_name!r} was not confirmed with a valid declared CRS "
++                        f"(HTTP {response.status_code}, CRS {declared_srs!r})"
++                    )
++                reported_srs = response.json().get("srs")
++                if reported_srs and str(reported_srs).strip().upper() != declared_srs:
++                    raise PublishResourceException(
++                        f"GeoServer COG coverage {layer_name!r} reports {reported_srs!r}, "
++                        f"but the uploaded raster declares {declared_srs!r}"
++                    )
++                continue
++
+             res = self.cat.get_resource(_resource.get("name"), store=self.store, workspace=self.workspace)
+ 
+             if not res or (res and not res.projection):

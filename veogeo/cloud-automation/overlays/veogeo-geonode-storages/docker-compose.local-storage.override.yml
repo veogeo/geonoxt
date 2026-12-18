@@ -1,0 +1,226 @@
+# Local persistent-filesystem profile for GeoNoXT, its workers, and the existing
+# GeoServer Cloud Compose stack. Pair with local-storage.env.example.
+x-geonoxt-cloud-service-environment: &geonoxt-cloud-service-environment
+  SPRING_PROFILES_ACTIVE: bootstrap-standalone,bus-rabbitmq,pgconfig,acl,discovery-consul
+  # Match Cloud Run: use the pgconfig datasource and do not enable the
+  # development-only PostGIS JNDI datasource from the base Compose template.
+  JNDI_POSTGIS_ENABLED: "false"
+
+# Route every Django task through Taskferry. In the local VM profile Taskferry
+# uses the existing Celery/Redis runtime as its execution backend; application
+# code must not dispatch directly to Celery.
+x-geonoxt-taskferry-environment: &geonoxt-taskferry-environment
+  GEONODE_TASKFERRY_ENABLED: "true"
+  GEONODE_TASKFERRY_PROVIDER: celery
+  TASKFERRY_CONFIG: >-
+    {"backends":{"geonode-local":{"factory":"celery","options":{"app":"geonode.celery_app:app"}}},"defaults":{"task":"geonode-local"},"routes":[{"kind":"task","queue":"geoserver.events","backend":"geonode-local"},{"kind":"task","queue":"management_commands_http","backend":"geonode-local"}]}
+
+services:
+  config:
+    image: ${NOXT_GEOSERVER_CLOUD_CONFIG_IMAGE:?Set the Config Server image to the deployed GeoServer Cloud version}
+
+  acl:
+    image: ${NOXT_GEOSERVER_CLOUD_ACL_IMAGE:?Set the ACL image to the deployed GeoServer Cloud revision}
+
+  geonoxt-storage-init:
+    image: ${NOXT_GEONODE_RUNTIME_IMAGE:?Set the locally built GeoNoXT image}
+    user: "0:0"
+    restart: "no"
+    entrypoint: ["sh", "-ec"]
+    command:
+      - >-
+        mkdir -p /store/media /store/datasets /store/assets /store/temp
+        && chmod 0770 /store/media /store/datasets /store/assets
+        && chown ${GS_USER:-1000:1000} /store/datasets /store/assets
+        && chmod 0700 /store/temp
+    volumes:
+      - geonoxt-local-media:/store/media
+      - geonoxt-local-datasets:/store/datasets
+      - geonoxt-local-assets:/store/assets
+      - geonoxt-local-storage-temp:/store/temp
+
+  django:
+    image: ${NOXT_GEONODE_RUNTIME_IMAGE:?Set the locally built GeoNoXT image}
+    depends_on:
+      geonoxt-storage-init:
+        condition: service_completed_successfully
+    environment:
+      <<: *geonoxt-taskferry-environment
+      MEDIA_ROOT: /var/lib/geonoxt/media
+      ASSETS_ROOT: /var/lib/geonoxt/assets
+      DATABASE_URL: ${VEOGEO_LOCAL_DATABASE_URL:?Set a local PostgreSQL URL}
+      GEODATABASE_URL: ${VEOGEO_LOCAL_GEODATABASE_URL:?Set a local datastore PostgreSQL URL}
+      BROKER_URL: ${VEOGEO_LOCAL_BROKER_URL:-redis://redis:6379/0}
+      VEOGEO_DJANGO_STORAGES: ${VEOGEO_DJANGO_STORAGES:?Load local-storage.env.example}
+      VEOGEO_DATASETS_STORAGE_ALIAS: ${VEOGEO_DATASETS_STORAGE_ALIAS:-datasets}
+      VEOGEO_LEGACY_ASSETS_STORAGE_ALIAS: ${VEOGEO_LEGACY_ASSETS_STORAGE_ALIAS:-legacy_assets}
+      VEOGEO_STORAGES_TEMP_ROOT: ${VEOGEO_STORAGES_TEMP_ROOT:-/var/tmp/geonoxt-storage}
+      VEOGEO_STORAGES_MAX_MATERIALIZE_BYTES: ${VEOGEO_STORAGES_MAX_MATERIALIZE_BYTES:-21474836480}
+      VEOGEO_STORAGES_VSI: ${VEOGEO_STORAGES_VSI:-{}}
+      VEOGEO_STORAGES_GEOSERVER: ${VEOGEO_STORAGES_GEOSERVER:?Load local-storage.env.example}
+    # Use the exact built GeoNoXT image (the same storage code as Cloud Run).
+    # The source checkout bind mount from the base Cloud Compose file masks that
+    # image and can silently replace its Cloud-compatible settings.
+    volumes: !override
+      - statics:/mnt/volumes/statics
+      - backup-restore:/backup_restore
+      - data:/data
+      - tmp:/tmp
+      - geonoxt-local-media:/var/lib/geonoxt/media
+      - geonoxt-local-datasets:/var/lib/geonoxt/datasets
+      - geonoxt-local-assets:/var/lib/geonoxt/assets
+      - geonoxt-local-storage-temp:/var/tmp/geonoxt-storage
+
+  # Celery remains the configured Taskferry execution backend for this local
+  # VM profile. Dispatch from GeoNoXT goes through Taskferry's Django backend.
+  celery:
+    image: ${NOXT_GEONODE_RUNTIME_IMAGE:?Set the locally built GeoNoXT image}
+    depends_on:
+      geonoxt-storage-init:
+        condition: service_completed_successfully
+    environment:
+      <<: *geonoxt-taskferry-environment
+      MEDIA_ROOT: /var/lib/geonoxt/media
+      ASSETS_ROOT: /var/lib/geonoxt/assets
+      DATABASE_URL: ${VEOGEO_LOCAL_DATABASE_URL:?Set a local PostgreSQL URL}
+      GEODATABASE_URL: ${VEOGEO_LOCAL_GEODATABASE_URL:?Set a local datastore PostgreSQL URL}
+      BROKER_URL: ${VEOGEO_LOCAL_BROKER_URL:-redis://redis:6379/0}
+      VEOGEO_DJANGO_STORAGES: ${VEOGEO_DJANGO_STORAGES:?Load local-storage.env.example}
+      VEOGEO_DATASETS_STORAGE_ALIAS: ${VEOGEO_DATASETS_STORAGE_ALIAS:-datasets}
+      VEOGEO_LEGACY_ASSETS_STORAGE_ALIAS: ${VEOGEO_LEGACY_ASSETS_STORAGE_ALIAS:-legacy_assets}
+      VEOGEO_STORAGES_TEMP_ROOT: ${VEOGEO_STORAGES_TEMP_ROOT:-/var/tmp/geonoxt-storage}
+      VEOGEO_STORAGES_MAX_MATERIALIZE_BYTES: ${VEOGEO_STORAGES_MAX_MATERIALIZE_BYTES:-21474836480}
+      VEOGEO_STORAGES_VSI: ${VEOGEO_STORAGES_VSI:-{}}
+      VEOGEO_STORAGES_GEOSERVER: ${VEOGEO_STORAGES_GEOSERVER:?Load local-storage.env.example}
+    volumes: !override
+      - statics:/mnt/volumes/statics
+      - backup-restore:/backup_restore
+      - data:/data
+      - tmp:/tmp
+      - geonoxt-local-media:/var/lib/geonoxt/media
+      - geonoxt-local-datasets:/var/lib/geonoxt/datasets
+      - geonoxt-local-assets:/var/lib/geonoxt/assets
+      - geonoxt-local-storage-temp:/var/tmp/geonoxt-storage
+    healthcheck:
+      test: ["CMD-SHELL", "celery -A geonode.celery_app:app inspect ping --timeout=10 | grep -q pong"]
+
+  # The runtime compose marks these mounts !override, so repeat the complete
+  # GeoServer Cloud mount set here and add the local storage volumes read-only.
+  wfs: &geonoxt-cloud-volumes
+    environment: *geonoxt-cloud-service-environment
+    depends_on:
+      geonoxt-storage-init:
+        condition: service_completed_successfully
+    volumes: !override
+      - ${NOXT_GEONODE_REPO_PATH:?Set NOXT_GEONODE_REPO_PATH to the GeoNode checkout}/veogeo/src/docker/geoserver-cloud-layers.properties:/opt/app/data_directory/security/layers.properties:ro
+      - geoserver_data:/opt/geoserver_data
+      - geowebcache_data:/opt/geowebcache_data
+      - ${NOXT_GEOSERVER_CLOUD_REPO_PATH:?Set NOXT_GEOSERVER_CLOUD_REPO_PATH to the GeoServer Cloud checkout}/compose/secrets/aws:/opt/app/home/.aws
+      - type: volume
+        source: statics
+        target: /mnt/volumes/statics
+        read_only: true
+      - geonoxt-local-datasets:/var/lib/geonoxt/datasets:ro
+      - geonoxt-local-assets:/var/lib/geonoxt/assets:ro
+
+  wms:
+    environment: *geonoxt-cloud-service-environment
+    depends_on:
+      geonoxt-storage-init:
+        condition: service_completed_successfully
+    volumes: !override
+      - ${NOXT_GEONODE_REPO_PATH:?Set NOXT_GEONODE_REPO_PATH to the GeoNode checkout}/veogeo/src/docker/geoserver-cloud-layers.properties:/opt/app/data_directory/security/layers.properties:ro
+      - geoserver_data:/opt/geoserver_data
+      - geowebcache_data:/opt/geowebcache_data
+      - ${NOXT_GEOSERVER_CLOUD_REPO_PATH:?Set NOXT_GEOSERVER_CLOUD_REPO_PATH to the GeoServer Cloud checkout}/compose/secrets/aws:/opt/app/home/.aws
+      - ${NOXT_GEONODE_REPO_PATH:?Set NOXT_GEONODE_REPO_PATH to the GeoNode checkout}/veogeo/src/docker/geoserver-cloud-gwc-gs.xml:/opt/app/data_directory/gwc-gs.xml:ro
+      - type: volume
+        source: statics
+        target: /mnt/volumes/statics
+        read_only: true
+      - geonoxt-local-datasets:/var/lib/geonoxt/datasets:ro
+      - geonoxt-local-assets:/var/lib/geonoxt/assets:ro
+
+  wcs:
+    environment: *geonoxt-cloud-service-environment
+    depends_on:
+      geonoxt-storage-init:
+        condition: service_completed_successfully
+    volumes: !override
+      - ${NOXT_GEONODE_REPO_PATH:?Set NOXT_GEONODE_REPO_PATH to the GeoNode checkout}/veogeo/src/docker/geoserver-cloud-layers.properties:/opt/app/data_directory/security/layers.properties:ro
+      - geoserver_data:/opt/geoserver_data
+      - geowebcache_data:/opt/geowebcache_data
+      - ${NOXT_GEOSERVER_CLOUD_REPO_PATH:?Set NOXT_GEOSERVER_CLOUD_REPO_PATH to the GeoServer Cloud checkout}/compose/secrets/aws:/opt/app/home/.aws
+      - type: volume
+        source: statics
+        target: /mnt/volumes/statics
+        read_only: true
+      - geonoxt-local-datasets:/var/lib/geonoxt/datasets:ro
+      - geonoxt-local-assets:/var/lib/geonoxt/assets:ro
+
+  wps:
+    environment: *geonoxt-cloud-service-environment
+    depends_on:
+      geonoxt-storage-init:
+        condition: service_completed_successfully
+    volumes: !override
+      - ${NOXT_GEONODE_REPO_PATH:?Set NOXT_GEONODE_REPO_PATH to the GeoNode checkout}/veogeo/src/docker/geoserver-cloud-layers.properties:/opt/app/data_directory/security/layers.properties:ro
+      - geoserver_data:/opt/geoserver_data
+      - geowebcache_data:/opt/geowebcache_data
+      - ${NOXT_GEOSERVER_CLOUD_REPO_PATH:?Set NOXT_GEOSERVER_CLOUD_REPO_PATH to the GeoServer Cloud checkout}/compose/secrets/aws:/opt/app/home/.aws
+      - ${NOXT_GEONODE_REPO_PATH:?Set NOXT_GEONODE_REPO_PATH to the GeoNode checkout}/veogeo/src/docker/geoserver-cloud-wps-urlchecks.xml:/opt/app/data_directory/security/urlchecks.xml:ro
+      - type: volume
+        source: statics
+        target: /mnt/volumes/statics
+        read_only: true
+      - geonoxt-local-datasets:/var/lib/geonoxt/datasets:ro
+      - geonoxt-local-assets:/var/lib/geonoxt/assets:ro
+
+  restconfig:
+    environment: *geonoxt-cloud-service-environment
+    depends_on:
+      geonoxt-storage-init:
+        condition: service_completed_successfully
+    volumes: !override
+      - ${NOXT_GEONODE_REPO_PATH:?Set NOXT_GEONODE_REPO_PATH to the GeoNode checkout}/veogeo/src/docker/geoserver-cloud-layers.properties:/opt/app/data_directory/security/layers.properties:ro
+      - geoserver_data:/opt/geoserver_data
+      - geowebcache_data:/opt/geowebcache_data
+      - ${NOXT_GEOSERVER_CLOUD_REPO_PATH:?Set NOXT_GEOSERVER_CLOUD_REPO_PATH to the GeoServer Cloud checkout}/compose/secrets/aws:/opt/app/home/.aws
+      - type: volume
+        source: statics
+        target: /mnt/volumes/statics
+        read_only: true
+      - geonoxt-local-datasets:/var/lib/geonoxt/datasets:ro
+      - geonoxt-local-assets:/var/lib/geonoxt/assets:ro
+
+  gwc:
+    environment: *geonoxt-cloud-service-environment
+    depends_on:
+      geonoxt-storage-init:
+        condition: service_completed_successfully
+    volumes: !override
+      - ${NOXT_GEONODE_REPO_PATH:?Set NOXT_GEONODE_REPO_PATH to the GeoNode checkout}/veogeo/src/docker/geoserver-cloud-layers.properties:/opt/app/data_directory/security/layers.properties:ro
+      - geoserver_data:/opt/geoserver_data
+      - geowebcache_data:/opt/geowebcache_data
+      - ${NOXT_GEOSERVER_CLOUD_REPO_PATH:?Set NOXT_GEOSERVER_CLOUD_REPO_PATH to the GeoServer Cloud checkout}/compose/secrets/aws:/opt/app/home/.aws
+      - ${NOXT_GEONODE_REPO_PATH:?Set NOXT_GEONODE_REPO_PATH to the GeoNode checkout}/veogeo/src/docker/geoserver-cloud-gwc-gs.xml:/opt/app/data_directory/gwc-gs.xml:ro
+      - type: volume
+        source: statics
+        target: /mnt/volumes/statics
+        read_only: true
+      - geonoxt-local-datasets:/var/lib/geonoxt/datasets:ro
+      - geonoxt-local-assets:/var/lib/geonoxt/assets:ro
+
+volumes:
+  geonoxt-local-media:
+    external: true
+    name: geonoxt-local-media
+  geonoxt-local-datasets:
+    external: true
+    name: geonoxt-local-datasets
+  geonoxt-local-assets:
+    external: true
+    name: geonoxt-local-assets
+  geonoxt-local-storage-temp:
+    external: true
+    name: geonoxt-local-storage-temp

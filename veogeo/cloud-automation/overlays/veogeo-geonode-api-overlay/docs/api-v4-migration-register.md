@@ -1,0 +1,310 @@
+# API v4 migration register
+
+This is the working record for replacing GeoNode's Tastypie API and the
+Dynamic REST / API v2 surfaces with VeoGeo API v4. Update the register when a
+contract is inspected, implemented, corrected, verified, or retired. A route
+counts as migrated only when its behavior, authorization, consumer usage, and
+cutover status are recorded here.
+
+## Latest audit and handoff
+
+- [Endpoint crosswalk and gaps](endpoint-crosswalk.md): legacy action to v4 destination.
+- [Filter and query mapping](v4-query-mapping.md): names, values and semantics by collection.
+- [MapStore ownership and consumers](mapstore-consumers.md): separate work for the client.
+- [Disposable integration run](live-integration.md): real-service verifier and recorded execution limits.
+- Latest local integration: GeoNoXT `0b04b8d08e88deb531d801ef7df5a9a25c43caf0`, Django 6.1.3 and DAL 5.0.0; real-service flows passed and the overlay suite passed 31/31. This verifies the documented flows only; it does not complete legacy API migration or cutover. See [run evidence and limits](live-integration.md#evidencia-de-esta-sesion).
+- `GroupProfile.pk` is the canonical public group ID. Tastypie `group_profile` and Dynamic REST `/api/v2/groups/` use that identity. Tastypie `/api/groups/` uses `auth.Group.pk`; migrate it by the stored one-to-one relation and never pass it through as a GroupProfile ID.
+- The additive group lifecycle overlay hardens `GroupProfile.save()` and `delete()` without renaming models or adding a table. It is applied to materialized GeoNoXT Cloud Run source and to the disposable API integration context.
+
+## Baseline and scope
+
+- Audited source: GeoNoXT commit `3e6ffa003a21b340809e6723754f3655d605018e`.
+- API v3 is an independent official track and is outside this migration.
+- GeoNode core remains unmodified. URL wiring, old-route removal, and
+  dependency cleanup are applied as source-pinned overlay patches.
+- Current overlay implementation: plugin host, groups, people, resources,
+  reference-catalog, asset, style, metadata, facets, identity, harvesting, and
+  optional OIDC bearer authentication. Implemented reads cover groups, users/owners, resources,
+  datasets, maps, documents, GeoApps, categories, regions, hierarchical
+  keywords, thesaurus keywords, executions, upload configuration, styles, and
+  metadata schema/sparse fields, harvesters and sessions. Implemented writes
+  include group/user management, resource metadata and deletion, asset metadata
+  and deletion, upload-limit creation, metadata manager operations, and
+  harvestable-resource batch selection. Group/user read subresources and
+  resource favorites/association operations are also present. Facets route
+  through configured GeoNode providers using v4 resource filtering.
+- Current cutover state: **no old route has been removed**. The v4 plugins are
+  additive and currently include groups, users, resources, reference catalog,
+  executions, upload settings, assets, styles, identity, harvesting, and
+  optional OIDC.
+
+## Migration procedure and record
+
+Each API area follows this sequence:
+
+1. **Inventory:** identify every URL pattern, router registration, HTTP
+   method, serializer, model, custom action, query parameter, and response
+   shape in the pinned source.
+2. **Consumer trace:** locate frontend, MapStore, GeoServer, CLI, and external
+   calls; record which calls are still active and which are compatibility-only.
+3. **Contract comparison:** compare identity, fields, relationships, filters,
+   ordering, pagination, errors, authentication, authorization, and side
+   effects across Tastypie, Dynamic REST, and any existing DRF equivalent.
+4. **Canonical decision:** select one v4 resource/action and record explicit
+   old-to-new ID and parameter translations. Preserve distinct meanings;
+   do not merge endpoints merely because they use the same Django model.
+5. **External implementation:** add the v4 module as an installable app or
+   package. Keep endpoint code and its domain policy out of GeoNode core.
+6. **Correction:** reconcile differences found by contract and consumer review.
+   Record the issue, correction, and affected clients in the ledger below.
+7. **Verification:** verify response and error contracts, permission parity,
+   model side effects, pagination/filter behavior, auth modes, and supported
+   client flows. Record commands/results and source revision.
+8. **Client migration:** move first-party clients to v4 and observe remaining
+   old-route traffic where logging permits.
+9. **Overlay cutover:** remove only the completed route registrations and
+   imports from a disposable source tree. Make patch application fail on
+   revision/context drift.
+10. **Dependency cleanup:** remove Tastypie, Dynamic REST, settings, renderers,
+    and compatibility code only after a repository-wide import and runtime
+    audit shows no remaining consumer.
+
+### Current work log
+
+| Date | Step | Finding or change | Evidence / status |
+| --- | --- | --- | --- |
+| 2026-11-30 | Multi-database initialization and live integration | The disposable bootstrap migrated only `default`, while GeoNode routes dynamic models/importer tables to `datastore`; fresh vector imports therefore failed because `dynamic_models_modelschema` was absent. Bootstrap now migrates both aliases before API/worker startup, and the verifier checks the datastore schema before exercising imports. The live run also exposed and fixed the fixture's wrong GeoServer store name and partial metadata validation against unchanged legacy fields. | Clean GeoServer Cloud + GeoNoXT Compose integration passed: document and vector imports, worker/storage round trip, PostGIS, pgconfig, WFS through gateway, Bearer/ACL grant and revoke; 31/31 overlay tests passed. Details and limits in `live-integration.md`. |
+| 2026-11-27 | Baseline | Pinned the URL overlay to GeoNoXT `3e6ffa0`; added the v4 include ahead of the Tastypie catch-all. | `api-v4-routing.patch`; source context check passed. |
+| 2026-11-27 | Group comparison | Unified Tastypie `groups` (`auth.Group`), Tastypie `group_profile` (`GroupProfile`), and Dynamic REST `/api/v2/groups` onto one canonical `groups` resource backed by `GroupProfile`. | `groups-contract.md`; list/detail and read-only members/managers/resources subresources implemented. |
+| 2026-11-28 | Group CRUD | Added staff create/delete and manager PATCH/staff PUT for canonical GroupProfile resources; create joins the caller as manager, validates relations, and keeps slug immutable. | `groups-contract.md`; full permission/permission-cache integration verification pending. |
+| 2026-11-28 | User account CRUD and actions | Added staff account creation, owner/admin profile changes and permitted self-deletion, password validation, GeoNode deletion rules, group-manager demotion, and resource ownership transfer through the resource manager. Only superusers can grant staff/superuser flags. | `people-contracts.md`; JSON:API IDs are canonical; ORM/storage/signal integration verification pending. |
+| 2026-11-28 | Userinfo security correction | Added authenticated `/api/v4/userinfo/` identity claims with canonical GroupProfile slugs, GeoNode permission claims, and no-store headers; removed the old response's access-token disclosure from the v4 contract. | `veogeo-geonode-api-identity`; legacy route remains until GeoServer/MapStore callers migrate. |
+| 2026-11-28 | Map/resource association reads | Added dataset maps/maplayers and map datasets/maplayers routes, filtering nested resources through GeoNode publication, moderation, and private-group visibility policy. | `resource-contracts.md`; MapLayer response-shape changes are documented; verify ORM visibility under full GeoNode runtime. |
+| 2026-11-28 | Harvesting API | Added superuser-only v4 harvester CRUD, worker-configuration validation, explicit status-triggered workflows, stable-ID batch selection updates, and read-only harvesting sessions. Async tasks are scheduled after DB commit. | `harvesting-contracts.md`; validate worker/task behavior and cascade side effects in a full GeoNode deployment. |
+| 2026-11-28 | Asset metadata and deletion | Added permission-checked asset PUT/PATCH and handler-signal-backed DELETE with protected-asset conflict behavior. | `asset-contracts.md`; storage deletion must be exercised against configured handlers before cutover. |
+| 2026-11-28 | Resource-scoped assets | Added permission-checked GET/multipart POST at `/resources/{id}/assets/` and DELETE at `/resources/{id}/assets/{asset-id}/`; preserves extension/XML safety checks, reserved titles, configured byte limits, shared-asset unlink behavior, and handler cleanup. | `resource-contracts.md`; execute the pinned GeoNode asset upload and deletion flows against the full runtime before cutover. |
+| 2026-11-28 | Map-layer mutations | Added atomic `PATCH`/`PUT /maps/{id}/maplayers/` to create/update layer entries, optionally replace the map's full layer list, validate visible dataset relationships, and preserve visibility-filtered responses. | `resource-contracts.md`; map creation/data updates and dataset relationship mutations remain separate; exercise manager/database behavior in the deployment runtime. |
+| 2026-11-28 | Resource thumbnails | Added permission-checked `PUT` and storage-aware `DELETE /resources/{id}/thumbnail/`, PNG/JPEG upload and data URI validation, a 1 MB bound, and URL thumbnail support; responses use the canonical resource representation. | `resource-contracts.md`; validate thumbnail manager storage and URL display against a full GeoNode deployment. |
+| 2026-11-28 | Linked resources | Added visible-target `GET`, atomic idempotent `POST` and `DELETE` at `/resources/{id}/linked-resources/`, using canonical resource IDs and `change_resourcebase` for mutation. | `resource-contracts.md`; verify behavior against linked-resource hooks and first-party client expectations. |
+| 2026-11-28 | Dataset bbox recalculation | Added `PUT /datasets/{id}/recalc-bbox/` with edit permission checks, finite positive-area override validation, and delegation to GeoNode's dataset/GeoServer recalculation method. | `resource-contracts.md`; exercise GeoServer failures, CRS handling, and persisted extent updates in a deployed environment. |
+| 2026-11-28 | Resource permission management | Canonical GroupProfile IDs, explicit audience keys, visibility-scoped grants, row locking and after-commit dispatch. Preserve unchanged raw grants, including grants on hidden groups. | `resource-contracts.md`; request-level mapping checks pass; verify guardian writes, worker results and cache invalidation live. |
+| 2026-11-28 | Map creation | Added async `POST /maps/` and generic `/resources/` map creation using the registered map manager, caller ownership, narrow JSON:API attributes, and after-commit task dispatch. Dataset/document creation stays tied to import/upload workflows. | `resource-contracts.md`; verify manager thumbnail setup, map layer defaults, and task lifecycle with GeoServer and the deployment database. |
+| 2026-11-28 | Import and copy | Connected v4 to handler discovery, streaming validation, staging, execution records and after-commit dispatch for documents and datasets; copy selects either the stored importer handler or resource manager. | `resource-contracts.md`; request-level document import with stubbed storage/queue passes. |
+| 2026-11-28 | Subtype operations | Implemented GeoApp creation, map and GeoApp configuration, dataset time series, ISO XML, resource-type counts and thumbnail generation from extent. Added subtype fields, fieldsets and geospatial filters. | `resource-contracts.md`; compare client use and verify GIS side effects live. |
+| 2026-11-28 | HTTP contract repair | Resource writes referenced the wrong Configuration module. The inherited GeoNode error handler also raised on simple field errors; v4 now owns validation responses and preserves auth challenges through a shared host mixin. | Request checks for bad input, JSON:API body parsing and XML output. |
+| 2026-11-28 | Operations and identity | Optional jobs plugin with server-defined commands; service routes for GeoServer roles and local OAuth token inspection. | `operations-contract.md` and `identity-service-contract.md`; validate worker and GeoServer service clients live. |
+| 2026-11-28 | Resource metadata writes and deletion | Added a narrow JSON:API metadata update contract with field permission checks, metadata tracking, registered resource-manager updates, and manager-backed resource deletion. | `resource-contracts.md`; verify concrete managers, GeoServer hooks, and metadata history in the full runtime. |
+| 2026-11-27 | Group authorization correction | Private-group reads are visible to members and superusers; staff status alone is not enough in the audited Tastypie authorization class. | Compared `GroupProfileAuthorization` with the v4 queryset. |
+| 2026-11-27 | Group query correction | Use the prefetched category and keyword relations when serializing list results to avoid per-group relation queries. | Updated the v4 representation to consume the page queryset's prefetch cache. |
+| 2026-11-27 | Authentication | Added optional signed OIDC JWT validation and explicit issuer/subject-to-user links; retained GeoNode OAuth bearer fallback. | `veogeo-geonode-api-oidc`; syntax checked, not integration-tested. |
+| 2026-11-27 | Catalog implementation | Added read-only JSON:API collections/detail for categories, regions, hierarchical keywords, and thesaurus keywords; used permission-filtered resource counts and documented the old/new field mappings. | `veogeo-geonode-api-catalog`; `catalog-contracts.md`; syntax checked, no request-level integration tests yet. |
+| 2026-11-27 | People implementation | Added a read-only canonical `users` list/detail covering visible profiles and resource owners; field privacy, owner scopes, and count mappings are recorded. | `veogeo-geonode-api-users`; `people-contracts.md`; no old route removed. |
+| 2026-11-28 | Resource contract and initial implementation | Added a common permission-filtered read API for polymorphic resources and explicit dataset/map/document/GeoApp collection paths; documented field, filter, and legacy action gaps. | `veogeo-geonode-api-resources`; `resource-contracts.md`; AST parse and pinned routing patch check passed; Django integration runtime unavailable. |
+| 2026-11-29 | Group categories and resource blobs | Added visibility-aware group/resource counts and exact category filters; added generic permission-checked resource configuration reads/writes for dataset/document blobs through their resource managers. | Catalog and resource configuration routes; verify aggregate queries and manager side effects with the isolated stack. |
+| 2026-11-29 | Protected remote import credentials | Accepts only registered remote-handler auth envelopes over HTTPS, bounds payload size, persists credentials through GeoNode's encrypted AuthConfig inside the execution transaction, and keeps secrets out of queued task payloads and exception logs. | Import route and remote handler integration; validate Basic Auth against a protected test source in the isolated stack. |
+| 2026-11-28 | Reference catalog expansion | Added group-category, license, restriction-code, and spatial-representation read collections with shared filtering, ordering, pagination, and JSON:API errors. | Catalog plugin URLs and views; autocomplete consumer parity still needs client verification. |
+| 2026-11-27 | Group, user, and favorite actions | Added group member/manager/resource reads; user resource/group reads; favorites collection and idempotent add/remove; corrected resource group filtering and JSON:API group/relationship IDs. | `groups-contract.md`, `people-contracts.md`, `resource-contracts.md`; AST parse and pinned routing patch check passed; integration runtime unavailable. |
+| 2026-11-27 | Execution and upload-configuration reads | Added owner-scoped execution list/detail/status/delete and public upload size/parallelism reads. | `execution-contracts.md`, upload-settings package; full stack not installed in the venv. |
+| 2026-11-28 | Upload-limit creation | Ported the effective upstream POST-create operations for size and parallelism limits, restricted to staff/superusers, with field validation and duplicate conflict handling. | `upload-settings-contracts.md`; model/storage side effects and permissions require full GeoNode integration verification. |
+| 2026-11-27 | Asset reads and delivery | Added permission-checked asset list/detail plus handler-backed download and inline-link responses. | `veogeo-geonode-api-assets`, `asset-contracts.md`; CRUD and storage integration tests remain pending. |
+| 2026-11-28 | Style metadata reads | Added the old `/api/styles/` projection under `/api/v4/styles/`, preserving detail-only SLD bodies, explicit dataset filters, and permission inheritance from visible datasets. | `veogeo-geonode-api-styles`, `styles-contract.md`; full-stack permission and GeoServer integration tests pending. |
+| 2026-11-28 | Metadata schema and sparse values | Added schema discovery, permission-filtered instance reads, full/partial manager-backed updates with CSW refresh, and bounded sparse metadata get/upsert/delete operations. | `veogeo-geonode-api-metadata`, `metadata-contracts.md`; full handler side effects need full-stack integration verification. |
+| 2026-11-28 | Metadata autocomplete consolidation | Added one JSON:API option collection for users, resources, regions, hierarchical keywords, groups, categories, licenses, and localized thesaurus keywords; retained visibility and canonical GroupProfile IDs. | `metadata-contracts.md`; first-party clients must switch from Select2 `results` to `data[].id` / `attributes.label`; full GeoNode request/permission integration remains to verify. |
+| 2026-11-28 | Facets adapter | Added list/detail routes for configured GeoNode facet providers, using canonical v4 resource filters and a JSON:API envelope without invoking the old Dynamic REST viewset. | `veogeo-geonode-api-facets`, `facets-contract.md`; configured provider and full-stack permission parity verification pending. |
+| 2026-11-28 | Local verification environment | Created `.venv-api-v4-py312` with Python 3.12.15; installed GeoNode's 92 non-native requirements, the 14 v4 packages editable, GeoNode editable, psycopg2 2.9.13 (compiled against the existing libpq), PDOK validator, uWSGI 2.0.30, and Ruff. Reused QGIS's bundled GDAL 3.13.3/GEOS for local Django initialization. With a temporary v4 URLConf that preserves upstream routes and adds the overlay include, Django 5.2.19 system checks reported no issues (7 silenced); all 12 URL plugins loaded and route-collision validation passed. Ruff, Python compilation, and the additive routing-patch applicability check pass. | The only remaining declared dependency mismatch is GeoNode/PDOK's pinned GDAL distribution (GeoNode requires 3.12.2); local URL checks used QGIS's GDAL 3.13.3. This does not validate PostGIS, GeoServer, Celery execution, storage I/O, or request-level permissions. |
+| 2026-11-29 | Correct-version v4 verification and integration harness | Added an isolated Python 3.12.15 runtime with Django 6.1.3, DAL 5.0.0, and Taskferry-Celery 0.2.0. Enabled `django.contrib.postgres` in the integration settings. Updated the disposable build context to retain the production Cloud Tasks requirements while supplying a separate Celery profile for the local worker stack. | All 30 API v4 route/contract tests pass under Django 6.1.3/DAL 5.0.0; system checks pass with 7 upstream silenced checks. Compose preflight passes against GeoNoXT `c7cde4d21f84ab4b5bb9761d2d127d5942424fb3`. Real PostGIS, GeoServer Cloud, worker, storage, import, publication, and ACL integration remain unverified because the sandbox denies Docker socket access. |
+
+## Old-to-new route map
+
+The target paths below are canonical v4 destinations. “Initial read-only
+replacement” means a first v4 implementation exists; old routes remain
+available and that status does not claim full behavioral parity.
+
+### Tastypie (`Api(api_name="api")`, mounted at `/api/`)
+
+These resources inherit GET-only behavior in the audited snapshot unless noted
+otherwise. The old `resource_name` paths are listed as clients address them.
+
+| Old path | Old resource / model | Canonical v4 destination | v4 status / contract note |
+| --- | --- | --- | --- |
+| `/api/groups/` | `GroupResource`, Django `auth.Group` plus `group_profile` relation | `/api/v4/groups/` | **Partial projection, canonical identity implemented.** V4 exposes GroupProfile PKs; `filter[auth-group-ids]={id}` resolves a legacy ID through the stored relation. Never pass a Django Group ID as the v4 resource ID. |
+| `/api/group_profile/` | `GroupProfileResource` | `/api/v4/groups/` | **Partial projection.** GroupProfile PK remains canonical; `filter[category]={slug}` and `filter[category-ids]=1,2` are implemented. Field parity and database-backed counts remain to verify in the disposable stack. |
+| `/api/groupcategory/` | `GroupCategoryResource` | `/api/v4/group-categories/` | Read collection/detail and visibility-aware group/resource counts implemented. V4 reports `group-count` (visible GroupProfile rows) and per-type `resource-counts`; query shape has a contract test, SQL behavior still needs the disposable stack. |
+| `/api/owners/` | `OwnersResource`, privacy-limited user projection | `/api/v4/users/?filter[owners-only]=true` | Initial read-only mapping implemented. Old path still active; verify clients and URL-prefix handling before cutover. |
+| `/api/profiles/` | `ProfileResource`, `Profile` / user profile | `/api/v4/users/` | Initial read-only mapping implemented. Anonymous behavior and email privacy intentionally follow the documented unified v4 policy. |
+| `/api/regions/` | `RegionResource` | `/api/v4/regions/` | Initial read-only replacement implemented. Type/title filters constrain visible-resource counts. |
+| `/api/styles/` | `StyleResource` (GeoServer-backed when enabled) | `/api/v4/styles/` | Read-only list/detail implemented; detail-only SLD body, visible-dataset authorization, and dataset filters documented in `styles-contract.md`; permission parity still needs full-stack tests. |
+| `/api/keywords/` | `TagResource`, hierarchical keywords | `/api/v4/keywords/` | Initial read-only replacement implemented. Distinct from thesaurus keywords; v4 defaults to full vocabulary and supports `filter[with-resources]=true`. |
+| `/api/thesaurus/keywords/` | `ThesaurusKeywordResource` | `/api/v4/thesaurus-keywords/` | Initial read-only replacement implemented. Preserves active-language label, thesaurus identifiers, and visible-resource counts. |
+| `/api/categories/` | `TopicCategoryResource` | `/api/v4/categories/` | Initial read-only replacement implemented. Preserves identifier and permission-filtered resource counts. |
+| `/api/base/` | `ResourceBaseResource`, polymorphic resources | `/api/v4/resources/` | Resource projection, fieldsets, bbox, keyword AND and metadata-only filters implemented. See the query mapping for outstanding operators and fields. |
+| `/api/featured/` | Featured `ResourceBase` projection | `/api/v4/resources/?filter[featured]=true` | Filter implemented; compare response wrapper and pagination before marking complete. |
+| `/api/datasets/` | `LayerResource` / Dataset projection | `/api/v4/datasets/` | Initial read projection implemented; compare v2 dataset fields and mutation/import workflows. |
+| `/api/maps/` | `MapResource` | `/api/v4/maps/` | Initial read projection implemented; compare v2 map fields and map-layer actions. |
+| `/api/geoapps/` | `GeoAppResource` | `/api/v4/geoapps/` | Initial read projection implemented; dynamic subtype contract pending. |
+| `/api/documents/` | `DocumentResource` | `/api/v4/documents/` | Initial read projection implemented; compare v2 documents and linked-resource behavior. |
+
+### API v2: Dynamic REST and other DRF routes
+
+The shared `DynamicRouter` collects Dynamic REST registrations as domain URL
+modules are imported. The project mounts its final router at `/api/v2/` after
+those imports. API v2 also includes separate DRF routers and APIViews, listed
+below; they are not all Dynamic REST endpoints.
+
+| Old path / resource | Important behavior to compare | Canonical v4 destination | Status |
+| --- | --- | --- | --- |
+| `/api/v2/groups/` (`GroupViewSet`) | CRUD permissions; `members`, `managers`, `resources` detail actions | `/api/v4/groups/` plus `/{id}/members`, `/{id}/managers`, `/{id}/resources` subresources | Group CRUD implemented with canonical GroupProfile IDs; read actions retain membership gating and visibility filtering; explicit membership mutations do not exist on the old API. |
+| `/api/v2/resources/` (`ResourceBaseViewSet`) | Polymorphic search, presets, favorites, resource types, permissions, metadata, assets, linked resources, resource-service create/update/delete/copy | `/api/v4/resources/` plus explicit subresources/actions | Read slice, favorites, association reads/writes, metadata PUT/PATCH slice, manager-backed DELETE/copy, resource-scoped assets, thumbnails, linked resources, permission management, and map skeleton creation implemented. Subtype/import and XML routes are mapped in resource-contracts.md. Named visual fieldsets are available; remaining metadata fields and advanced filters still need review. |
+| `/api/v2/datasets/` | Dataset CRUD/partial update, metadata, maps/maplayers, timeseries, bbox recalculation | `/api/v4/datasets/` | Reads, maps/maplayers associations, time series, and bbox recalculation implemented. Create/replace/upsert use the v4 import endpoint. Generic metadata writes have a narrower field set. |
+| `/api/v2/maps/` | Map CRUD, maplayers, datasets | `/api/v4/maps/` | Read/create, configuration changes, and atomic map-layer list patch/replacement implemented. Layers are the writable path for dataset associations. |
+| `/api/v2/documents/` | Document CRUD and linked resources | `/api/v4/documents/` | Upload and replace reuse the v4 import endpoint; generic metadata writes and outgoing/incoming links available. |
+| `/api/v2/geoapps/` | GeoApp CRUD | `/api/v4/geoapps/` | Read/create, generic metadata writes and configuration updates implemented for configured GeoApp types. |
+| `/api/v2/users/` (`UserViewSet`) | User CRUD plus resources, groups, remove-from-manager, resource transfer | `/api/v4/users/` with separately authorized actions | Account create/patch/delete and resources/groups subresources implemented; manager demotion and ownership transfer are named POST actions. Full-stack side-effect parity and consumer migration remain pending. |
+| `/api/v2/owners/` | Lightweight owner collection from base router | `/api/v4/users/?filter[owners-only]=true` | Initial read-only mapping implemented; old route still active and field privacy intentionally tightened. |
+| `/api/v2/categories/` | Topic category list/detail | `/api/v4/categories/` | Initial read replacement; old count/with-resources semantics recorded in `catalog-contracts.md`. |
+| `/api/v2/keywords/` | Hierarchical keyword list/detail and href behavior | `/api/v4/keywords/` | Initial read replacement; v4 exposes tree path/depth and explicit with-resources filter. |
+| `/api/v2/tkeywords/` | Thesaurus keyword list/detail | `/api/v4/thesaurus-keywords/` | Initial read replacement; old serializer differences are recorded in `catalog-contracts.md`. |
+| `/api/v2/regions/` | Region list/detail | `/api/v4/regions/` | Initial read replacement; response and consumer parity remain to verify. |
+| `/api/v2/executionrequest/` | List/retrieve/delete execution requests | `/api/v4/executions/` | Initial list/detail/delete implementation; owner scope, response fields, and pagination need runtime parity verification. |
+| `/api/v2/harvesters/` | Harvester operations | `/api/v4/harvesters/` | CRUD implemented in the harvesting plugin; preserve worker validation and async transitions; integration verification pending. |
+| `/api/v2/harvesters/{id}/harvestable-resources/` | Nested harvester resources | `/api/v4/harvesters/{id}/harvestable-resources/` | List and atomic batch selection updates implemented using stable remote identifiers. |
+| `/api/v2/harvesting-sessions/` | Asynchronous session reads | `/api/v4/harvesting-sessions/` | Read-only list/detail implemented; v4 requires superuser authorization. |
+| `/api/v2/metadata/` | Metadata ViewSet and schema/sparse-field actions | `/api/v4/metadata/` | Schema, permission-checked instance read, full/partial manager-backed update, and sparse get/upsert/delete implemented; full-stack handler/CSW side-effect verification pending. |
+| `/api/v2/metadata/autocomplete/thesaurus/{id}/keywords` | Localized thesaurus keyword autocomplete | `/api/v4/metadata/options/thesaurus-keywords/?thesaurus={id}` | Implemented; stable `about` URI IDs and common JSON:API option envelope; client shape update required. |
+| `/api/v2/metadata/autocomplete/users` | Visible-user autocomplete | `/api/v4/metadata/options/users/` | Implemented with existing `get_available_users` scope and minimal labels; client shape update required. |
+| `/api/v2/metadata/autocomplete/resources` | Visible linked-resource autocomplete and exclusion parameter | `/api/v4/metadata/options/resources/` | Implemented with GeoNode visibility, type label, and `exclude`; client shape update required. |
+| `/api/v2/metadata/autocomplete/regions` | Region autocomplete | `/api/v4/metadata/options/regions/` | Implemented; client shape update required. |
+| `/api/v2/metadata/autocomplete/hkeywords` | Hierarchical keyword autocomplete | `/api/v4/metadata/options/keywords/` | Implemented; new contract returns stable IDs plus labels; client shape update required. |
+| `/api/v2/metadata/autocomplete/groups` | Group autocomplete | `/api/v4/metadata/options/groups/` | Implemented using canonical `GroupProfile` IDs and private-group visibility; client shape update required. |
+| `/api/v2/metadata/autocomplete/categories` | Topic category autocomplete | `/api/v4/metadata/options/categories/` | Implemented; category identifier remains the option ID; client shape update required. |
+| `/api/v2/metadata/autocomplete/licenses` | License autocomplete | `/api/v4/metadata/options/licenses/` | Implemented; client shape update required. |
+| `/api/v2/assets/` | Asset CRUD, download and link actions | `/api/v4/assets/` | Read, download/link, metadata PUT/PATCH, and handler-signal-backed DELETE implemented; storage lifecycle verification remains pending. Resource-scoped upload and unlink actions are under `/api/v4/resources/{id}/assets/`. |
+| `/api/v2/upload-size-limits/` | Upload configuration; effective upstream methods GET/POST | `/api/v4/uploads/limits/sizes/` | Collection/detail reads and staff/superuser create implemented; update/delete intentionally absent because the pinned viewset does not enable those methods. |
+| `/api/v2/upload-parallelism-limits/` | Upload concurrency configuration; effective upstream methods GET/POST | `/api/v4/uploads/limits/parallelism/` | Collection/detail reads and staff/superuser create implemented; update/delete intentionally absent because the pinned viewset does not enable those methods. |
+
+### Other routes that must be retired or explicitly retained
+
+| Old path | Current surface | Target decision | Status |
+| --- | --- | --- | --- |
+| `/api/v2/userinfo/` | DRF `UserInfoView`, returns identity, groups, access token, and permissions | `/api/v4/userinfo/` | Implemented as authenticated claims with no-store caching and without bearer-token echo; client migration and permission-claim parity remain. |
+| `/api/v2/facets/` and facet detail | DRF facet views, configured `FACET_PROVIDERS`, cross-facet filters, topic pagination | `/api/v4/facets/` and `/api/v4/facets/{name}/` | Provider adapter and topic pagination implemented; first-party clients must switch from `filter{field.in}`, zero-based `page`, and snake-case flags to v4 `filter[field]`, one-based `page[number]`, and hyphenated flags. Full provider parity pending. |
+| `/api/v2/resource-service/execution-status/{id}` | Resource service status view | `/api/v4/executions/{id}/status/` | Implemented owner/superuser-scoped alias; verify exact old response shape and status codes. |
+| `/uploads/upload` | Registered importer handles upload, replacement, attachments and remote resources | `POST /api/v4/uploads/upload/` | Implemented for configured handlers; verified request dispatch with stubs. Protected remote credentials and live worker verification remain. |
+| `/api/v2/resources/{id}/copy` | Separate PUT importer route | `POST /api/v4/resources/{id}/copy/` | Implemented for both importer and resource managers; workers need live verification. |
+| `/api/v2/management/commands/` and `.../jobs/` | Command discovery, job creation, start/stop/status | `/api/v4/management/commands/` and `/jobs/` | Optional superuser plugin; server-defined commands only. See operations-contract.md. |
+| `/api/v2/api-auth/` | DRF browsable-auth login | Session login through GeoNode's account routes | Retained protocol entry point for the legacy browsable API; v4 accepts existing session authentication. |
+| `/api/roles`, `/api/adminRole`, `/api/users[/<identifier>]` | Custom GeoServer/authorization compatibility views | Service adapters under `/api/v4/identity/` | Implemented with GeoServer role shapes and restricted access. See identity-service-contract.md. |
+| `/api/o/v4/tokeninfo` | Custom OAuth token inspection; optional introspection-key gate | `POST /api/v4/identity/token-info/` | Restricted adapter for local OAuth tokens; issuer validation for external OIDC. Client wiring remains. |
+| `/o/` OAuth2/OIDC provider endpoints | OAuth toolkit protocol endpoints, not Tastypie/Dynamic REST | Preserve and manage as the identity-provider protocol surface; do not remove as API cleanup | Retained by design unless the IdP architecture changes. |
+
+## Contract decisions and corrections to carry forward
+
+1. **Groups are one resource.** `GroupProfile` is the public entity;
+   `auth.Group` is the internal one-to-one authorization backing record.
+   Never equate their IDs, names, or slugs. The v4 public `id` is the
+   `GroupProfile` primary key.
+2. **Group visibility follows the audited code.** Anonymous users can see
+   non-private groups unless API lockdown is enabled. Private groups are
+   visible to members and superusers; staff status alone does not grant access
+   in the current `GroupProfileAuthorization` implementation.
+3. **The group v4 endpoint has explicit relational filters.** It exposes
+   `filter[category]=slug` and bounded `filter[category-ids]=1,2` after the
+   visibility boundary. Member/resource count logic is implemented for group
+   categories; consumer and aggregate-query parity still needs runtime proof.
+4. **OIDC is authentication, not authorization.** The optional plugin verifies
+   configured JWT issuers and maps `(iss, sub)` explicitly to a local user;
+   GeoNode permissions remain authoritative. Existing Basic, session, and
+   GeoNode OAuth bearer authenticators stay configured alongside it.
+5. **Tastypie, Dynamic REST, and DRF v2 are separate surfaces.** Removing the
+   Tastypie include does not remove the shared DynamicRouter; removing Dynamic
+   REST does not migrate the other v2 DRF views. Cutover patches must account
+   for each independently.
+6. **Catalog comparison detail** for the four implemented reference resources
+   is in `catalog-contracts.md`; implementation there is read-only and does not
+   imply the matching old routes are safe to remove.
+7. **People routes are not interchangeable.** Profiles, Tastypie owners,
+   Dynamic REST owners, and Dynamic REST users have different scopes and
+   privacy. V4 consolidates their reads and implements account and named
+   management actions; `perms`, userinfo, and legacy consumer parity remain.
+
+## Per-endpoint comparison card
+
+Copy this card into the work log for each resource before marking it complete:
+
+```text
+Area and source revision:
+Old URLs and methods:
+Old serializer / fields / relationships:
+Old query syntax, sorting, pagination, errors:
+Old authentication and authorization, including object filtering:
+Old writes, side effects, signals, transactions:
+Consumers and call sites:
+Overlapping Tastypie / Dynamic REST / DRF contracts:
+Chosen canonical v4 URL, method, schema, and ID semantics:
+Field / filter / ID translations:
+Intentional behavior changes and client update:
+Implementation package and files:
+Corrections discovered and applied:
+Verification performed and source revision:
+Client migration evidence:
+Overlay removal patch and dependency cleanup:
+Cutover date / rollback route:
+```
+
+### Group field translation recorded so far
+
+| Old contract | Current v4 representation | Remaining difference |
+| --- | --- | --- |
+| Tastypie `GroupProfile.id` | JSON:API `data.id` (string form of GroupProfile PK) | None for canonical GroupProfile identity. |
+| Tastypie `GroupResource.id` (`auth.Group` PK) | No direct v4 ID; `filter[auth-group-ids]={id}` resolves to the linked `GroupProfile` | Resolve through the stored one-to-one `GroupProfile.group` relation; never pass through as v4 `id`. |
+| Tastypie `GroupResource.name` (`auth.Group.name`) | `attributes.slug` is the intended public lookup key | V4 currently does not accept `filter[name]`; add an explicit legacy translation only if a live consumer needs it. |
+| `title`, `slug`, `description`, `email`, `access` | Same-named group attributes | Present in the current GET representation. |
+| `categories` nested GroupCategory resources | `relationships.categories` linkage to canonical group-category IDs | Included-resource behavior and sparse fields remain out of scope. |
+| `member_count`, `manager_count` | `member-count`, `manager-count` attributes | Values are present; verify count visibility/serialization parity. |
+| `logo_url`, `detail_url` | `logo-url`, `detail-url` attributes | v4 computes logo URL without Tastypie's serializer; compare absolute/relative URL behavior in deployment. |
+| Tastypie `resource_counts` | `resource-counts` per group category | Aggregates visible resources by type and status; group-category output has a unit contract test and still needs database-backed verification. |
+| Dynamic REST `members`, `managers`, `resources` actions | `/api/v4/groups/{id}/members/`, `/managers/`, `/resources/` | Read actions implemented; verify output parity and pagination with clients. |
+
+## Completion gate
+
+Do not remove a legacy route until its comparison card is complete, the v4
+replacement and client change are available, permission/side-effect parity is
+verified, monitoring shows no unhandled consumer, and the overlay patch can be
+applied repeatably to the pinned source. Do not remove a dependency while any
+import, serializer, filter backend, renderer, setting, test, or app still uses
+it. Keep API v3 untouched throughout.
+
+## Additional API and client migrations
+
+| Legacy action / client use | Canonical v4 destination | State |
+| --- | --- | --- |
+| Resource `keywords`, `tkeywords`, `regions` relationship endpoints | Relationship IDs on `GET /api/v4/resources/{id}/`; resolve through reference catalog | Resource linkage and catalog lookup are available. No duplicate relationship payloads. |
+| Resource `executions` relationship | `GET /api/v4/executions/?filter[resource]={id}` | Implemented for the caller's visible execution records. |
+| Dataset `attribute_set` | `GET /api/v4/datasets/{id}/attributes/` | Attribute descriptors implemented. Hidden attributes require metadata edit access. Raw distribution statistics are not in the projection. |
+| Dataset `styles` | `GET /api/v4/styles/?filter[dataset]={id}` | Use the style catalog with the dataset filter. |
+| Dataset `metadata` XML upload | `POST /api/v4/uploads/upload/` | `action=resource_metadata_upload`, `base_file`, `resource_pk`. |
+| Resource `extra_metadata` | `/api/v4/metadata/` schema, instance, and sparse-field endpoints | Uses the metadata manager; migrate client payloads by schema field rather than copying obsolete wrappers. |
+| Resource create/update/delete service actions | Resource collection creation, import actions, or detail writes by operation | V4 uses async creation/import with progress when needed. Ordinary metadata writes and delete on the resource detail run synchronously. |
+| Dynamic REST `api_preset=bare/basic` | `preset=bare/basic` or `fields[resources]` | Configurable named fieldsets. MapStore viewer presets that included the blob use the configuration routes. |
+| MapStore `GET /api/v2/reqrules` | Retain as a client-owned configuration route until the MapStore deployment changes | Registered by `geonode_mapstore_client`, not by GeoNode's shared Dynamic REST router. |
+| Dynamic REST collection writes | `/resources/bulk/`, `/maps/bulk/`, `/geoapps/bulk/`, `/groups/bulk/`, `/users/bulk/`, `/assets/bulk/` | POST by supported creation type. PATCH and DELETE require explicit IDs and authorization per object. See [batch contracts](v4-query-mapping.md#mutaciones-por-lote). |
+
+## Reproduce the route inventory
+
+With the overlay installed and the additive URLConf active:
+
+```sh
+python scripts/list_api_routes.py --scope legacy
+python scripts/list_api_routes.py --scope v4
+python -m django test tests
+```
+
+The checked-in `api-route-inventory.jsonl` captures the audited deployment,
+including the optional operations plugin and MapStore: 103 v4 patterns and 554
+legacy registrations (339 distinct patterns, including Tastypie routes). This
+is an inventory of URL registrations, not a measure of behavioral parity. The
+inventory includes framework-generated aliases and marks function-based
+callbacks with unknown methods rather than guessing. The tests exercise
+requests, payload handling and dispatch preparation with external systems
+stubbed. They do not write to a live GIS, storage, database, or worker.
+The local run used the QGIS GDAL available in the workspace.

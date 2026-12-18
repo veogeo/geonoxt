@@ -1,0 +1,423 @@
+from urllib.parse import urlencode
+
+from django.conf import settings
+from django.db.models import Count, Q, Subquery
+from django.http import Http404
+from django.utils.translation import get_language
+from geonode.base.models import (
+    HierarchicalKeyword,
+    License,
+    Region,
+    ResourceBase,
+    RestrictionCodeType,
+    SpatialRepresentationType,
+    ThesaurusKeyword,
+    TopicCategory,
+)
+from geonode.groups.models import GroupCategory, GroupProfile
+from geonode.security.utils import get_resources_with_perms, get_visible_resources
+from rest_framework.exceptions import ValidationError
+from rest_framework.permissions import AllowAny
+from rest_framework.response import Response
+from rest_framework.views import APIView
+from veogeo_geonode_api.http import JSONAPIErrorMixin, JSONAPIRenderer
+from veogeo_geonode_api.query import IDS_FILTER, filter_ids
+
+DEFAULT_PAGE_SIZE = 50
+MAX_PAGE_SIZE = 200
+
+
+class CatalogReadView(JSONAPIErrorMixin, APIView):
+    permission_classes = [AllowAny]
+    renderer_classes = [JSONAPIRenderer]
+    model = None
+    resource_type = None
+    count_relation = None
+    filter_fields = {}
+    search_fields = ()
+    ordering_fields = ()
+    default_ordering = ()
+
+    def get_queryset(self):
+        return self.model.objects.all()
+
+    def resource_counts(self, request, object_ids):
+        if not self.count_relation or not object_ids:
+            return {}
+        filter_options = {
+            "type_filter": request.query_params.get("filter[resource-type]"),
+            "title_filter": request.query_params.get("filter[resource-title]"),
+        }
+        resources = get_resources_with_perms(request.user, filter_options)
+        counts = (
+            resources.filter(**{f"{self.count_relation}__in": object_ids})
+            .values(self.count_relation)
+            .annotate(total=Count("pk", distinct=True))
+        )
+        return {row[self.count_relation]: row["total"] for row in counts}
+
+    def filtered_queryset(self, request):
+        queryset = self.get_queryset()
+        if getattr(settings, "API_LOCKDOWN", False) and not request.user.is_authenticated:
+            queryset = queryset.none()
+        filters = {}
+        resource_filters = {"filter[resource-type]", "filter[resource-title]"}
+        for key, value in request.query_params.items():
+            if not (key.startswith("filter[") and key.endswith("]")):
+                if key.startswith("filter"):
+                    raise ValidationError({key: "Use filter[field]=value."})
+                continue
+            if key in resource_filters or key == IDS_FILTER:
+                continue
+            name = key[7:-1]
+            if name == "search":
+                if self.search_fields:
+                    condition = Q()
+                    for field in self.search_fields:
+                        condition |= Q(**{f"{field}__icontains": value})
+                    queryset = queryset.filter(condition)
+                elif value:
+                    raise ValidationError({key: "Search is not supported for this resource."})
+            elif name == "with-resources":
+                continue
+            elif name in self.filter_fields:
+                field, lookup = self.filter_fields[name]
+                filters[f"{field}__{lookup}" if lookup else field] = value
+            else:
+                raise ValidationError({key: "Unsupported filter for this resource."})
+
+        queryset = filter_ids(queryset, request.query_params)
+        if filters:
+            queryset = queryset.filter(**filters)
+
+        resource_type = request.query_params.get("filter[resource-type]")
+        if resource_type and resource_type not in {"dataset", "map", "document", "geoapp"}:
+            raise ValidationError({"filter[resource-type]": "Supported values: dataset, map, document, geoapp."})
+
+        with_resources = request.query_params.get("filter[with-resources]")
+        if with_resources is not None:
+            if with_resources.lower() not in {"true", "false"}:
+                raise ValidationError({"filter[with-resources]": "Use true or false."})
+            if not self.count_relation:
+                raise ValidationError({"filter[with-resources]": "This resource does not have resource counts."})
+            resource_filter_options = {
+                "type_filter": resource_type,
+                "title_filter": request.query_params.get("filter[resource-title]"),
+            }
+            resources = get_resources_with_perms(request.user, resource_filter_options)
+            related_ids = Subquery(
+                resources.filter(**{f"{self.count_relation}__isnull": False})
+                .values(self.count_relation)
+                .distinct()
+            )
+            queryset = queryset.filter(pk__in=related_ids) if with_resources.lower() == "true" else queryset.exclude(pk__in=related_ids)
+
+        ordering = request.query_params.get("sort")
+        fields = ordering.split(",") if ordering else list(self.default_ordering)
+        if not fields:
+            fields = ["pk"]
+        validated = []
+        for field in fields:
+            descending = field.startswith("-")
+            name = field[1:] if descending else field
+            if name not in self.ordering_fields:
+                raise ValidationError({"sort": f"Unsupported sort field: {name}."})
+            validated.append(("-" if descending else "") + name)
+        return queryset.order_by(*validated, "pk").distinct()
+
+    def serialize_resource(self, instance, count):
+        raise NotImplementedError
+
+    def get(self, request, pk=None):
+        queryset = self.filtered_queryset(request)
+        if pk is not None:
+            try:
+                instance = queryset.get(pk=pk)
+            except self.model.DoesNotExist as error:
+                raise Http404 from error
+            counts = self.resource_counts(request, [instance.pk])
+            return Response({"jsonapi": {"version": "1.1"}, "data": self.serialize_resource(instance, counts.get(instance.pk, 0))})
+
+        try:
+            page = int(request.query_params.get("page[number]", "1"))
+            page_size = int(request.query_params.get("page[size]", str(DEFAULT_PAGE_SIZE)))
+        except ValueError as error:
+            raise ValidationError({"page": "page[number] and page[size] must be integers."}) from error
+        if page < 1 or page_size < 1 or page_size > MAX_PAGE_SIZE:
+            raise ValidationError({"page": f"page[number] must be positive and page[size] must be between 1 and {MAX_PAGE_SIZE}."})
+
+        total = queryset.count()
+        start = (page - 1) * page_size
+        instances = list(queryset[start : start + page_size])
+        count_map = self.resource_counts(request, [item.pk for item in instances])
+        base_query = {key: value for key, value in request.query_params.items() if key not in {"page[number]", "page[size]"}}
+
+        def page_link(number):
+            query = {**base_query, "page[number]": number, "page[size]": page_size}
+            return request.build_absolute_uri(request.path + "?" + urlencode(query))
+
+        last_page = max(1, (total + page_size - 1) // page_size)
+        links = {
+            "self": request.build_absolute_uri(),
+            "first": page_link(1),
+            "last": page_link(last_page),
+            "prev": page_link(page - 1) if page > 1 else None,
+            "next": page_link(page + 1) if page < last_page else None,
+        }
+        return Response({
+            "jsonapi": {"version": "1.1"},
+            "links": links,
+            "data": [self.serialize_resource(item, count_map.get(item.pk, 0)) for item in instances],
+            "meta": {"page": {"number": page, "size": page_size, "total": total, "pages": last_page}},
+        })
+
+
+class CategoryView(CatalogReadView):
+    model = TopicCategory
+    resource_type = "categories"
+    count_relation = "category"
+    filter_fields = {"identifier": ("identifier", ""), "is-choice": ("is_choice", "")}
+    search_fields = ("identifier", "gn_description", "description")
+    ordering_fields = ("identifier", "gn_description")
+    default_ordering = ("identifier",)
+
+    def serialize_resource(self, instance, count):
+        return {
+            "type": self.resource_type,
+            "id": str(instance.pk),
+            "attributes": {
+                "identifier": instance.identifier,
+                "description": instance.description,
+                "gn-description": instance.gn_description,
+                "is-choice": instance.is_choice,
+                "fa-class": instance.fa_class,
+                "count": count,
+            },
+        }
+
+
+class RegionView(CatalogReadView):
+    model = Region
+    resource_type = "regions"
+    count_relation = "regions"
+    filter_fields = {"code": ("code", ""), "name": ("name", "icontains"), "parent": ("parent_id", "")}
+    search_fields = ("name", "code")
+    ordering_fields = ("name", "code")
+    default_ordering = ("name",)
+
+    def serialize_resource(self, instance, count):
+        return {
+            "type": self.resource_type,
+            "id": str(instance.pk),
+            "attributes": {
+                "code": instance.code,
+                "name": instance.name,
+                "parent-id": instance.parent_id,
+                "bbox-x0": instance.bbox_x0,
+                "bbox-x1": instance.bbox_x1,
+                "bbox-y0": instance.bbox_y0,
+                "bbox-y1": instance.bbox_y1,
+                "srid": instance.srid,
+                "count": count,
+            },
+        }
+
+
+class HierarchicalKeywordView(CatalogReadView):
+    model = HierarchicalKeyword
+    resource_type = "keywords"
+    count_relation = "keywords"
+    filter_fields = {"slug": ("slug", ""), "name": ("name", "icontains")}
+    search_fields = ("name", "slug")
+    ordering_fields = ("name", "slug", "path")
+    default_ordering = ("path",)
+
+    def serialize_resource(self, instance, count):
+        return {
+            "type": self.resource_type,
+            "id": str(instance.pk),
+            "attributes": {
+                "name": instance.name,
+                "slug": instance.slug,
+                "path": instance.path,
+                "depth": instance.depth,
+                "numchild": instance.numchild,
+                "count": count,
+            },
+        }
+
+
+class ThesaurusKeywordView(CatalogReadView):
+    model = ThesaurusKeyword
+    resource_type = "thesaurus-keywords"
+    count_relation = "tkeywords"
+    filter_fields = {
+        "id": ("pk", ""),
+        "alt-label": ("alt_label", "icontains"),
+        "thesaurus": ("thesaurus__identifier", ""),
+    }
+    search_fields = ("alt_label", "thesaurus__title", "thesaurus__identifier")
+    ordering_fields = ("alt_label", "id")
+    default_ordering = ("alt_label",)
+
+    def get_queryset(self):
+        return self.model.objects.select_related("thesaurus").prefetch_related("keyword")
+
+    def serialize_resource(self, instance, count):
+        labels = {label.lang: label for label in instance.keyword.all()}
+        current_label = labels.get(get_language())
+        display_label = current_label.label if current_label else instance.alt_label
+        return {
+            "type": self.resource_type,
+            "id": str(instance.pk),
+            "attributes": {
+                "about": instance.about,
+                "alt-label": instance.alt_label,
+                "label": display_label,
+                "label-id": current_label.pk if current_label else instance.pk,
+                "image": instance.image,
+                "thesaurus-identifier": instance.thesaurus.identifier,
+                "thesaurus-title": instance.thesaurus.title,
+                "thesaurus-uri": instance.thesaurus.about,
+                "i18n": {language: label.label for language, label in labels.items()},
+                "count": count,
+            },
+        }
+
+
+class GroupCategoryView(CatalogReadView):
+    model = GroupCategory
+    resource_type = "group-categories"
+    count_relation = "group__groupprofile__categories"
+    filter_fields = {"slug": ("slug", ""), "name": ("name", "icontains")}
+    search_fields = ("name", "slug", "description")
+    ordering_fields = ("name", "slug")
+    default_ordering = ("name",)
+
+    def resource_counts(self, request, object_ids):
+        if not object_ids:
+            return {}
+        visible_groups = GroupProfile.objects.exclude(group__name="anonymous")
+        if getattr(settings, "API_LOCKDOWN", False) and not request.user.is_authenticated:
+            visible_groups = visible_groups.none()
+        elif not request.user.is_authenticated:
+            visible_groups = visible_groups.exclude(access="private")
+        elif not request.user.is_superuser:
+            visible_groups = visible_groups.filter(Q(groupmember__user=request.user) | ~Q(access="private")).distinct()
+
+        group_counts = dict(
+            visible_groups.filter(categories__pk__in=object_ids)
+            .values_list("categories__pk")
+            .annotate(count=Count("pk", distinct=True))
+        )
+
+        options = {
+            "type_filter": request.query_params.get("filter[resource-type]"),
+            "title_filter": request.query_params.get("filter[resource-title]"),
+        }
+        related = ResourceBase.objects.filter(group__groupprofile__categories__pk__in=object_ids)
+        resources = get_visible_resources(
+            related,
+            request.user,
+            request=request,
+            admin_approval_required=settings.ADMIN_MODERATE_UPLOADS,
+            unpublished_not_visible=settings.RESOURCE_PUBLISHING,
+            private_groups_not_visibile=settings.GROUP_PRIVATE_RESOURCES,
+        )
+        if options["type_filter"]:
+            resources = resources.filter(polymorphic_ctype__model=options["type_filter"])
+        if options["title_filter"]:
+            resources = resources.filter(title__icontains=options["title_filter"])
+        rows = resources.values(
+            "group__groupprofile__categories__pk", "polymorphic_ctype__model", "is_approved", "is_published"
+        ).annotate(count=Count("pk", distinct=True))
+        counts = {pk: {} for pk in object_ids}
+        for pk in object_ids:
+            counts[pk] = {
+                name: {"total": 0, "visible": 0, "approved": 0, "published": 0}
+                for name in ("all", "dataset", "document", "map", "geoapp")
+            }
+        for row in rows:
+            pk = row["group__groupprofile__categories__pk"]
+            kind = row["polymorphic_ctype__model"]
+            count = row["count"]
+            approved, published = row["is_approved"], row["is_published"]
+            target = counts[pk]
+            for label in ("all", kind):
+                if label not in target:
+                    target[label] = {"total": 0, "visible": 0, "approved": 0, "published": 0}
+                target[label]["total"] += count
+                target[label]["approved"] += count if approved else 0
+                target[label]["published"] += count if published else 0
+                target[label]["visible"] += count if approved and published else 0
+        return {
+            pk: {"group-count": group_counts.get(pk, 0), "resource-counts": resource_counts}
+            for pk, resource_counts in counts.items()
+        }
+
+    def serialize_resource(self, instance, count):
+        return {
+            "type": self.resource_type,
+            "id": str(instance.pk),
+            "attributes": {
+                "name": instance.name,
+                "slug": instance.slug,
+                "description": instance.description,
+                "group-count": count["group-count"],
+                "resource-counts": count["resource-counts"],
+                "detail-url": instance.get_absolute_url(),
+            },
+        }
+
+
+class LicenseView(CatalogReadView):
+    model = License
+    resource_type = "licenses"
+    filter_fields = {"identifier": ("identifier", ""), "name": ("name", "icontains")}
+    search_fields = ("identifier", "name", "abbreviation", "description")
+    ordering_fields = ("identifier", "name", "abbreviation")
+    default_ordering = ("name",)
+
+    def serialize_resource(self, instance, count):
+        return {
+            "type": self.resource_type,
+            "id": str(instance.pk),
+            "attributes": {
+                "identifier": instance.identifier,
+                "name": instance.name,
+                "name-long": instance.name_long,
+                "abbreviation": instance.abbreviation,
+                "description": instance.description,
+                "url": instance.url,
+            },
+        }
+
+
+class RestrictionCodeTypeView(CatalogReadView):
+    model = RestrictionCodeType
+    resource_type = "restriction-code-types"
+    filter_fields = {"identifier": ("identifier", ""), "is-choice": ("is_choice", "")}
+    search_fields = ("identifier", "gn_description", "description")
+    ordering_fields = ("identifier", "gn_description")
+    default_ordering = ("identifier",)
+
+    def serialize_resource(self, instance, count):
+        return {"type": self.resource_type, "id": str(instance.pk), "attributes": {
+            "identifier": instance.identifier, "description": instance.description,
+            "gn-description": instance.gn_description, "is-choice": instance.is_choice,
+        }}
+
+
+class SpatialRepresentationTypeView(CatalogReadView):
+    model = SpatialRepresentationType
+    resource_type = "spatial-representation-types"
+    filter_fields = {"identifier": ("identifier", ""), "is-choice": ("is_choice", "")}
+    search_fields = ("identifier", "gn_description", "description")
+    ordering_fields = ("identifier", "gn_description")
+    default_ordering = ("identifier",)
+
+    def serialize_resource(self, instance, count):
+        return {"type": self.resource_type, "id": str(instance.pk), "attributes": {
+            "identifier": instance.identifier, "description": instance.description,
+            "gn-description": instance.gn_description, "is-choice": instance.is_choice,
+        }}

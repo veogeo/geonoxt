@@ -1,0 +1,657 @@
+{"handler": "veogeo_geonode_api.schema.ApiDiscoveryView", "methods": ["GET", "HEAD", "OPTIONS"], "name": "api-v4-root", "pattern": "/api/v4/"}
+{"handler": "veogeo_geonode_api.schema.ApiDiscoveryView", "methods": ["GET", "HEAD", "OPTIONS"], "name": "api-v4-schema", "pattern": "/api/v4/schema/"}
+{"handler": "veogeo_geonode_api.schema.ApiDiscoveryView", "methods": ["GET", "HEAD", "OPTIONS"], "name": "api-v4-collection-schema", "pattern": "/api/v4/schema/<slug:collection>/"}
+{"handler": "veogeo_geonode_api_groups.api.v4.bulk.GroupBulkView", "methods": ["DELETE", "OPTIONS", "PATCH", "POST"], "name": "veogeo_groups_v4:group-bulk", "pattern": "/api/v4/groups/bulk/"}
+{"handler": "veogeo_geonode_api_groups.api.v4.views.GroupListView", "methods": ["GET", "HEAD", "OPTIONS", "POST"], "name": "veogeo_groups_v4:group-list", "pattern": "/api/v4/groups/"}
+{"handler": "veogeo_geonode_api_groups.api.v4.views.GroupDetailView", "methods": ["DELETE", "GET", "HEAD", "OPTIONS", "PATCH", "PUT"], "name": "veogeo_groups_v4:group-detail", "pattern": "/api/v4/groups/<int:pk>/"}
+{"handler": "veogeo_geonode_api_groups.api.v4.views.GroupRelationshipView", "methods": ["GET", "HEAD", "OPTIONS"], "name": "veogeo_groups_v4:group-relationship", "pattern": "/api/v4/groups/<int:pk>/<str:relation>/"}
+{"handler": "veogeo_geonode_api_users.api.v4.views.UserView", "methods": ["DELETE", "GET", "HEAD", "OPTIONS", "PATCH", "POST"], "name": "veogeo_users_v4:user-list", "pattern": "/api/v4/users/"}
+{"handler": "veogeo_geonode_api_users.api.v4.bulk.UserBulkView", "methods": ["OPTIONS", "POST"], "name": "veogeo_users_v4:user-bulk", "pattern": "/api/v4/users/bulk/"}
+{"handler": "veogeo_geonode_api_users.api.v4.views.UserView", "methods": ["DELETE", "GET", "HEAD", "OPTIONS", "PATCH", "POST"], "name": "veogeo_users_v4:user-detail", "pattern": "/api/v4/users/<int:pk>/"}
+{"handler": "veogeo_geonode_api_users.api.v4.views.UserRelationshipView", "methods": ["GET", "HEAD", "OPTIONS"], "name": "veogeo_users_v4:user-relationship", "pattern": "/api/v4/users/<int:pk>/<str:relation>/"}
+{"handler": "veogeo_geonode_api_users.api.v4.views.UserActionView", "methods": ["OPTIONS", "POST"], "name": "veogeo_users_v4:user-action", "pattern": "/api/v4/users/<int:pk>/actions/<str:action>/"}
+{"handler": "veogeo_geonode_api_upload_settings.api.v4.views.SizeLimitView", "methods": ["GET", "HEAD", "OPTIONS", "POST"], "name": "veogeo_upload_settings_v4:size-limit-list", "pattern": "/api/v4/uploads/limits/sizes/"}
+{"handler": "veogeo_geonode_api_upload_settings.api.v4.views.SizeLimitView", "methods": ["GET", "HEAD", "OPTIONS", "POST"], "name": "veogeo_upload_settings_v4:size-limit-detail", "pattern": "/api/v4/uploads/limits/sizes/<slug:pk>/"}
+{"handler": "veogeo_geonode_api_upload_settings.api.v4.views.ParallelismLimitView", "methods": ["GET", "HEAD", "OPTIONS", "POST"], "name": "veogeo_upload_settings_v4:parallelism-limit-list", "pattern": "/api/v4/uploads/limits/parallelism/"}
+{"handler": "veogeo_geonode_api_upload_settings.api.v4.views.ParallelismLimitView", "methods": ["GET", "HEAD", "OPTIONS", "POST"], "name": "veogeo_upload_settings_v4:parallelism-limit-detail", "pattern": "/api/v4/uploads/limits/parallelism/<slug:pk>/"}
+{"handler": "veogeo_geonode_api_executions.api.v4.views.ExecutionListView", "methods": ["GET", "HEAD", "OPTIONS"], "name": "veogeo_executions_v4:execution-list", "pattern": "/api/v4/executions/"}
+{"handler": "veogeo_geonode_api_executions.api.v4.views.ExecutionView", "methods": ["DELETE", "GET", "HEAD", "OPTIONS"], "name": "veogeo_executions_v4:execution-detail", "pattern": "/api/v4/executions/<uuid:pk>/"}
+{"handler": "veogeo_geonode_api_executions.api.v4.views.ExecutionStatusView", "methods": ["GET", "HEAD", "OPTIONS"], "name": "veogeo_executions_v4:execution-status", "pattern": "/api/v4/executions/<uuid:pk>/status/"}
+{"handler": "veogeo_geonode_api_assets.api.v4.bulk.AssetBulkView", "methods": ["DELETE", "OPTIONS", "PATCH"], "name": "veogeo_assets_v4:asset-bulk", "pattern": "/api/v4/assets/bulk/"}
+{"handler": "veogeo_geonode_api_assets.api.v4.views.AssetListView", "methods": ["GET", "HEAD", "OPTIONS"], "name": "veogeo_assets_v4:asset-list", "pattern": "/api/v4/assets/"}
+{"handler": "veogeo_geonode_api_assets.api.v4.views.AssetDownloadView", "methods": ["GET", "HEAD", "OPTIONS"], "name": "veogeo_assets_v4:asset-download", "pattern": "/api/v4/assets/(?P<pk>\\d+)/download(?:/(?P<path>.*))?"}
+{"handler": "veogeo_geonode_api_assets.api.v4.views.AssetDownloadView", "methods": ["GET", "HEAD", "OPTIONS"], "name": "veogeo_assets_v4:asset-link", "pattern": "/api/v4/assets/(?P<pk>\\d+)/link(?:/(?P<path>.*))?"}
+{"handler": "veogeo_geonode_api_assets.api.v4.views.AssetDetailView", "methods": ["DELETE", "GET", "HEAD", "OPTIONS", "PATCH", "PUT"], "name": "veogeo_assets_v4:asset-detail", "pattern": "/api/v4/assets/<int:pk>/"}
+{"handler": "veogeo_geonode_api_styles.api.v4.views.StyleView", "methods": ["GET", "HEAD", "OPTIONS"], "name": "veogeo_styles_v4:style-list", "pattern": "/api/v4/styles/"}
+{"handler": "veogeo_geonode_api_styles.api.v4.views.StyleView", "methods": ["GET", "HEAD", "OPTIONS"], "name": "veogeo_styles_v4:style-detail", "pattern": "/api/v4/styles/<int:pk>/"}
+{"handler": "veogeo_geonode_api_metadata.api.v4.views.MetadataView", "methods": ["GET", "HEAD", "OPTIONS"], "name": "veogeo_metadata_v4:metadata-root", "pattern": "/api/v4/metadata/"}
+{"handler": "veogeo_geonode_api_metadata.api.v4.views.MetadataSchemaView", "methods": ["GET", "HEAD", "OPTIONS"], "name": "veogeo_metadata_v4:metadata-schema", "pattern": "/api/v4/metadata/schema/"}
+{"handler": "veogeo_geonode_api_metadata.api.v4.views.MetadataOptionsView", "methods": ["GET", "HEAD", "OPTIONS"], "name": "veogeo_metadata_v4:metadata-options", "pattern": "/api/v4/metadata/options/<str:kind>/"}
+{"handler": "veogeo_geonode_api_metadata.api.v4.views.MetadataSchemaView", "methods": ["GET", "HEAD", "OPTIONS"], "name": "veogeo_metadata_v4:metadata-resource-schema", "pattern": "/api/v4/metadata/instances/<int:pk>/schema/"}
+{"handler": "veogeo_geonode_api_metadata.api.v4.views.MetadataInstanceView", "methods": ["GET", "HEAD", "OPTIONS", "PATCH", "PUT"], "name": "veogeo_metadata_v4:metadata-instance", "pattern": "/api/v4/metadata/instances/<int:pk>/"}
+{"handler": "veogeo_geonode_api_metadata.api.v4.views.SparseMetadataView", "methods": ["DELETE", "GET", "HEAD", "OPTIONS", "PUT"], "name": "veogeo_metadata_v4:metadata-sparse", "pattern": "/api/v4/metadata/instances/<int:pk>/sparse/<str:sparse_key>/"}
+{"handler": "veogeo_geonode_api_facets.api.v4.views.FacetCollectionView", "methods": ["GET", "HEAD", "OPTIONS"], "name": "veogeo_facets_v4:facet-list", "pattern": "/api/v4/facets/"}
+{"handler": "veogeo_geonode_api_facets.api.v4.views.FacetDetailView", "methods": ["GET", "HEAD", "OPTIONS"], "name": "veogeo_facets_v4:facet-detail", "pattern": "/api/v4/facets/<str:facet>/"}
+{"handler": "veogeo_geonode_api_operations.api.v4.views.CommandView", "methods": ["GET", "HEAD", "OPTIONS"], "name": "veogeo_operations_v4:commands", "pattern": "/api/v4/management/commands/"}
+{"handler": "veogeo_geonode_api_operations.api.v4.views.CommandView", "methods": ["GET", "HEAD", "OPTIONS"], "name": "veogeo_operations_v4:command-detail", "pattern": "/api/v4/management/commands/<slug:command>/"}
+{"handler": "veogeo_geonode_api_operations.api.v4.views.JobsView", "methods": ["GET", "HEAD", "OPTIONS", "POST"], "name": "veogeo_operations_v4:jobs", "pattern": "/api/v4/management/jobs/"}
+{"handler": "veogeo_geonode_api_operations.api.v4.views.JobDetailView", "methods": ["GET", "HEAD", "OPTIONS"], "name": "veogeo_operations_v4:job-detail", "pattern": "/api/v4/management/jobs/<int:pk>/"}
+{"handler": "veogeo_geonode_api_operations.api.v4.views.JobDetailView", "methods": ["GET", "HEAD", "OPTIONS"], "name": "veogeo_operations_v4:job-status", "pattern": "/api/v4/management/jobs/<int:pk>/status/"}
+{"handler": "veogeo_geonode_api_operations.api.v4.views.JobActionView", "methods": ["OPTIONS", "POST"], "name": "veogeo_operations_v4:job-start", "pattern": "/api/v4/management/jobs/<int:pk>/start/"}
+{"handler": "veogeo_geonode_api_operations.api.v4.views.JobActionView", "methods": ["OPTIONS", "POST"], "name": "veogeo_operations_v4:job-stop", "pattern": "/api/v4/management/jobs/<int:pk>/stop/"}
+{"handler": "veogeo_geonode_api_identity.api.v4.views.UserInfoView", "methods": ["GET", "HEAD", "OPTIONS"], "name": "veogeo_identity_v4:userinfo", "pattern": "/api/v4/userinfo/"}
+{"handler": "veogeo_geonode_api_identity.api.v4.service.RolesView", "methods": ["GET", "HEAD", "OPTIONS"], "name": "veogeo_identity_v4:service-roles", "pattern": "/api/v4/identity/roles/"}
+{"handler": "veogeo_geonode_api_identity.api.v4.service.AdminRoleView", "methods": ["GET", "HEAD", "OPTIONS"], "name": "veogeo_identity_v4:service-admin-role", "pattern": "/api/v4/identity/admin-role/"}
+{"handler": "veogeo_geonode_api_identity.api.v4.service.ServiceUsersView", "methods": ["GET", "HEAD", "OPTIONS"], "name": "veogeo_identity_v4:service-users", "pattern": "/api/v4/identity/users/"}
+{"handler": "veogeo_geonode_api_identity.api.v4.service.ServiceUsersView", "methods": ["GET", "HEAD", "OPTIONS"], "name": "veogeo_identity_v4:service-user-detail", "pattern": "/api/v4/identity/users/<str:identifier>/"}
+{"handler": "veogeo_geonode_api_identity.api.v4.service.TokenInfoView", "methods": ["OPTIONS", "POST"], "name": "veogeo_identity_v4:service-token-info", "pattern": "/api/v4/identity/token-info/"}
+{"handler": "veogeo_geonode_api_harvesting.api.v4.views.HarvesterView", "methods": ["DELETE", "GET", "HEAD", "OPTIONS", "PATCH", "POST", "PUT"], "name": "veogeo_harvesting_v4:harvester-list", "pattern": "/api/v4/harvesters/"}
+{"handler": "veogeo_geonode_api_harvesting.api.v4.views.HarvesterView", "methods": ["DELETE", "GET", "HEAD", "OPTIONS", "PATCH", "POST", "PUT"], "name": "veogeo_harvesting_v4:harvester-detail", "pattern": "/api/v4/harvesters/<int:pk>/"}
+{"handler": "veogeo_geonode_api_harvesting.api.v4.views.HarvestableResourceView", "methods": ["GET", "HEAD", "OPTIONS", "PATCH"], "name": "veogeo_harvesting_v4:harvestable-resources", "pattern": "/api/v4/harvesters/<int:pk>/harvestable-resources/"}
+{"handler": "veogeo_geonode_api_harvesting.api.v4.views.HarvestingSessionView", "methods": ["GET", "HEAD", "OPTIONS"], "name": "veogeo_harvesting_v4:harvesting-session-list", "pattern": "/api/v4/harvesting-sessions/"}
+{"handler": "veogeo_geonode_api_harvesting.api.v4.views.HarvestingSessionView", "methods": ["GET", "HEAD", "OPTIONS"], "name": "veogeo_harvesting_v4:harvesting-session-detail", "pattern": "/api/v4/harvesting-sessions/<int:pk>/"}
+{"handler": "veogeo_geonode_api_resources.api.v4.imports.ImportView", "methods": ["OPTIONS", "POST"], "name": "veogeo_resources_v4:importer_upload", "pattern": "/api/v4/uploads/upload/"}
+{"handler": "veogeo_geonode_api_resources.api.v4.actions.ResourceTypesView", "methods": ["GET", "HEAD", "OPTIONS"], "name": "veogeo_resources_v4:resource-type-list", "pattern": "/api/v4/resource-types/"}
+{"handler": "veogeo_geonode_api_resources.api.v4.discovery.OWSEndpointsView", "methods": ["GET", "HEAD", "OPTIONS"], "name": "veogeo_resources_v4:ows-endpoints", "pattern": "/api/v4/ows-endpoints/"}
+{"handler": "veogeo_geonode_api_resources.api.v4.views.ResourceView", "methods": ["GET", "HEAD", "OPTIONS", "POST"], "name": "veogeo_resources_v4:resource-list", "pattern": "/api/v4/resources/"}
+{"handler": "veogeo_geonode_api_resources.api.v4.bulk.ResourceBulkView", "methods": ["DELETE", "OPTIONS", "PATCH", "POST"], "name": "veogeo_resources_v4:resource-bulk", "pattern": "/api/v4/resources/bulk/"}
+{"handler": "veogeo_geonode_api_resources.api.v4.views.ResourceView", "methods": ["DELETE", "GET", "HEAD", "OPTIONS", "PATCH", "PUT"], "name": "veogeo_resources_v4:resource-detail", "pattern": "/api/v4/resources/<str:pk>/"}
+{"handler": "veogeo_geonode_api_resources.api.v4.views.ResourceFavoriteView", "methods": ["DELETE", "OPTIONS", "POST"], "name": "veogeo_resources_v4:resource-favorite", "pattern": "/api/v4/resources/<str:pk>/favorite/"}
+{"handler": "veogeo_geonode_api_resources.api.v4.grants.ResourcePermissionsView", "methods": ["DELETE", "GET", "HEAD", "OPTIONS", "PATCH", "PUT"], "name": "veogeo_resources_v4:resource-permissions", "pattern": "/api/v4/resources/<str:pk>/permissions/"}
+{"handler": "veogeo_geonode_api_resources.api.v4.views.ResourceCopyView", "methods": ["OPTIONS", "POST"], "name": "veogeo_resources_v4:resource-copy", "pattern": "/api/v4/resources/<str:pk>/copy/"}
+{"handler": "veogeo_geonode_api_resources.api.v4.actions.ResourceISOView", "methods": ["GET", "HEAD", "OPTIONS"], "name": "veogeo_resources_v4:resource-iso-metadata", "pattern": "/api/v4/resources/<str:pk>/iso-metadata/"}
+{"handler": "veogeo_geonode_api_resources.api.v4.actions.ThumbnailFromExtentView", "methods": ["OPTIONS", "POST"], "name": "veogeo_resources_v4:resource-thumbnail-from-extent", "pattern": "/api/v4/resources/<str:pk>/thumbnail/from-extent/"}
+{"handler": "veogeo_geonode_api_resources.api.v4.views.ResourceThumbnailView", "methods": ["DELETE", "OPTIONS", "PUT"], "name": "veogeo_resources_v4:resource-thumbnail", "pattern": "/api/v4/resources/<str:pk>/thumbnail/"}
+{"handler": "veogeo_geonode_api_resources.api.v4.views.LinkedResourcesView", "methods": ["DELETE", "GET", "HEAD", "OPTIONS", "POST"], "name": "veogeo_resources_v4:resource-linked-resources", "pattern": "/api/v4/resources/<str:pk>/linked-resources/"}
+{"handler": "veogeo_geonode_api_resources.api.v4.views.ResourceAssetsView", "methods": ["GET", "HEAD", "OPTIONS", "POST"], "name": "veogeo_resources_v4:resource-assets", "pattern": "/api/v4/resources/<str:pk>/assets/"}
+{"handler": "veogeo_geonode_api_resources.api.v4.views.ResourceAssetDeleteView", "methods": ["DELETE", "OPTIONS"], "name": "veogeo_resources_v4:resource-asset-delete", "pattern": "/api/v4/resources/<str:pk>/assets/<int:asset_id>/"}
+{"handler": "veogeo_geonode_api_resources.api.v4.views.FavoriteListView", "methods": ["GET", "HEAD", "OPTIONS"], "name": "veogeo_resources_v4:favorite-list", "pattern": "/api/v4/favorites/"}
+{"handler": "veogeo_geonode_api_resources.api.v4.views.ResourceView", "methods": ["GET", "HEAD", "OPTIONS"], "name": "veogeo_resources_v4:dataset-list", "pattern": "/api/v4/datasets/"}
+{"handler": "veogeo_geonode_api_resources.api.v4.views.ResourceView", "methods": ["DELETE", "GET", "HEAD", "OPTIONS", "PATCH", "PUT"], "name": "veogeo_resources_v4:dataset-detail", "pattern": "/api/v4/datasets/<str:pk>/"}
+{"handler": "veogeo_geonode_api_resources.api.v4.views.ResourceRelationshipView", "methods": ["GET", "HEAD", "OPTIONS"], "name": "veogeo_resources_v4:dataset-maps", "pattern": "/api/v4/datasets/<str:pk>/maps/"}
+{"handler": "veogeo_geonode_api_resources.api.v4.views.ResourceRelationshipView", "methods": ["GET", "HEAD", "OPTIONS"], "name": "veogeo_resources_v4:dataset-maplayers", "pattern": "/api/v4/datasets/<str:pk>/maplayers/"}
+{"handler": "veogeo_geonode_api_resources.api.v4.actions.DatasetAttributesView", "methods": ["GET", "HEAD", "OPTIONS"], "name": "veogeo_resources_v4:dataset-attributes", "pattern": "/api/v4/datasets/<str:pk>/attributes/"}
+{"handler": "veogeo_geonode_api_resources.api.v4.actions.DatasetTimeView", "methods": ["GET", "HEAD", "OPTIONS", "PUT"], "name": "veogeo_resources_v4:dataset-timeseries", "pattern": "/api/v4/datasets/<str:pk>/timeseries/"}
+{"handler": "veogeo_geonode_api_resources.api.v4.views.DatasetBboxRecalculationView", "methods": ["OPTIONS", "PUT"], "name": "veogeo_resources_v4:dataset-recalc-bbox", "pattern": "/api/v4/datasets/<str:pk>/recalc-bbox/"}
+{"handler": "veogeo_geonode_api_resources.api.v4.views.ResourceView", "methods": ["GET", "HEAD", "OPTIONS", "POST"], "name": "veogeo_resources_v4:map-list", "pattern": "/api/v4/maps/"}
+{"handler": "veogeo_geonode_api_resources.api.v4.bulk.ResourceBulkView", "methods": ["OPTIONS", "POST"], "name": "veogeo_resources_v4:map-bulk", "pattern": "/api/v4/maps/bulk/"}
+{"handler": "veogeo_geonode_api_resources.api.v4.views.ResourceView", "methods": ["DELETE", "GET", "HEAD", "OPTIONS", "PATCH", "PUT"], "name": "veogeo_resources_v4:map-detail", "pattern": "/api/v4/maps/<str:pk>/"}
+{"handler": "veogeo_geonode_api_resources.api.v4.subtype.ResourceConfigurationView", "methods": ["GET", "HEAD", "OPTIONS", "PUT"], "name": "veogeo_resources_v4:map-configuration", "pattern": "/api/v4/maps/<str:pk>/configuration/"}
+{"handler": "veogeo_geonode_api_resources.api.v4.views.ResourceRelationshipView", "methods": ["GET", "HEAD", "OPTIONS"], "name": "veogeo_resources_v4:map-datasets", "pattern": "/api/v4/maps/<str:pk>/datasets/"}
+{"handler": "veogeo_geonode_api_resources.api.v4.views.ResourceRelationshipView", "methods": ["GET", "HEAD", "OPTIONS", "PATCH", "PUT"], "name": "veogeo_resources_v4:map-maplayers", "pattern": "/api/v4/maps/<str:pk>/maplayers/"}
+{"handler": "veogeo_geonode_api_resources.api.v4.views.ResourceView", "methods": ["GET", "HEAD", "OPTIONS"], "name": "veogeo_resources_v4:document-list", "pattern": "/api/v4/documents/"}
+{"handler": "veogeo_geonode_api_resources.api.v4.views.ResourceView", "methods": ["DELETE", "GET", "HEAD", "OPTIONS", "PATCH", "PUT"], "name": "veogeo_resources_v4:document-detail", "pattern": "/api/v4/documents/<str:pk>/"}
+{"handler": "veogeo_geonode_api_resources.api.v4.views.ResourceView", "methods": ["GET", "HEAD", "OPTIONS", "POST"], "name": "veogeo_resources_v4:geoapp-list", "pattern": "/api/v4/geoapps/"}
+{"handler": "veogeo_geonode_api_resources.api.v4.bulk.ResourceBulkView", "methods": ["OPTIONS", "POST"], "name": "veogeo_resources_v4:geoapp-bulk", "pattern": "/api/v4/geoapps/bulk/"}
+{"handler": "veogeo_geonode_api_resources.api.v4.views.ResourceView", "methods": ["DELETE", "GET", "HEAD", "OPTIONS", "PATCH", "PUT"], "name": "veogeo_resources_v4:geoapp-detail", "pattern": "/api/v4/geoapps/<str:pk>/"}
+{"handler": "veogeo_geonode_api_resources.api.v4.subtype.ResourceConfigurationView", "methods": ["GET", "HEAD", "OPTIONS", "PUT"], "name": "veogeo_resources_v4:geoapp-configuration", "pattern": "/api/v4/geoapps/<str:pk>/configuration/"}
+{"handler": "veogeo_geonode_api_catalog.api.v4.views.CategoryView", "methods": ["GET", "HEAD", "OPTIONS"], "name": "veogeo_catalog_v4:category-list", "pattern": "/api/v4/categories/"}
+{"handler": "veogeo_geonode_api_catalog.api.v4.views.CategoryView", "methods": ["GET", "HEAD", "OPTIONS"], "name": "veogeo_catalog_v4:category-detail", "pattern": "/api/v4/categories/<int:pk>/"}
+{"handler": "veogeo_geonode_api_catalog.api.v4.views.RegionView", "methods": ["GET", "HEAD", "OPTIONS"], "name": "veogeo_catalog_v4:region-list", "pattern": "/api/v4/regions/"}
+{"handler": "veogeo_geonode_api_catalog.api.v4.views.RegionView", "methods": ["GET", "HEAD", "OPTIONS"], "name": "veogeo_catalog_v4:region-detail", "pattern": "/api/v4/regions/<int:pk>/"}
+{"handler": "veogeo_geonode_api_catalog.api.v4.views.HierarchicalKeywordView", "methods": ["GET", "HEAD", "OPTIONS"], "name": "veogeo_catalog_v4:keyword-list", "pattern": "/api/v4/keywords/"}
+{"handler": "veogeo_geonode_api_catalog.api.v4.views.HierarchicalKeywordView", "methods": ["GET", "HEAD", "OPTIONS"], "name": "veogeo_catalog_v4:keyword-detail", "pattern": "/api/v4/keywords/<int:pk>/"}
+{"handler": "veogeo_geonode_api_catalog.api.v4.views.ThesaurusKeywordView", "methods": ["GET", "HEAD", "OPTIONS"], "name": "veogeo_catalog_v4:thesaurus-keyword-list", "pattern": "/api/v4/thesaurus-keywords/"}
+{"handler": "veogeo_geonode_api_catalog.api.v4.views.ThesaurusKeywordView", "methods": ["GET", "HEAD", "OPTIONS"], "name": "veogeo_catalog_v4:thesaurus-keyword-detail", "pattern": "/api/v4/thesaurus-keywords/<int:pk>/"}
+{"handler": "veogeo_geonode_api_catalog.api.v4.views.GroupCategoryView", "methods": ["GET", "HEAD", "OPTIONS"], "name": "veogeo_catalog_v4:group-category-list", "pattern": "/api/v4/group-categories/"}
+{"handler": "veogeo_geonode_api_catalog.api.v4.views.GroupCategoryView", "methods": ["GET", "HEAD", "OPTIONS"], "name": "veogeo_catalog_v4:group-category-detail", "pattern": "/api/v4/group-categories/<int:pk>/"}
+{"handler": "veogeo_geonode_api_catalog.api.v4.views.LicenseView", "methods": ["GET", "HEAD", "OPTIONS"], "name": "veogeo_catalog_v4:license-list", "pattern": "/api/v4/licenses/"}
+{"handler": "veogeo_geonode_api_catalog.api.v4.views.LicenseView", "methods": ["GET", "HEAD", "OPTIONS"], "name": "veogeo_catalog_v4:license-detail", "pattern": "/api/v4/licenses/<int:pk>/"}
+{"handler": "veogeo_geonode_api_catalog.api.v4.views.RestrictionCodeTypeView", "methods": ["GET", "HEAD", "OPTIONS"], "name": "veogeo_catalog_v4:restriction-code-type-list", "pattern": "/api/v4/restriction-code-types/"}
+{"handler": "veogeo_geonode_api_catalog.api.v4.views.RestrictionCodeTypeView", "methods": ["GET", "HEAD", "OPTIONS"], "name": "veogeo_catalog_v4:restriction-code-type-detail", "pattern": "/api/v4/restriction-code-types/<int:pk>/"}
+{"handler": "veogeo_geonode_api_catalog.api.v4.views.SpatialRepresentationTypeView", "methods": ["GET", "HEAD", "OPTIONS"], "name": "veogeo_catalog_v4:spatial-representation-type-list", "pattern": "/api/v4/spatial-representation-types/"}
+{"handler": "veogeo_geonode_api_catalog.api.v4.views.SpatialRepresentationTypeView", "methods": ["GET", "HEAD", "OPTIONS"], "name": "veogeo_catalog_v4:spatial-representation-type-detail", "pattern": "/api/v4/spatial-representation-types/<int:pk>/"}
+{"handler": "oauth2_provider.views.base.AuthorizationView", "methods": ["GET", "HEAD", "OPTIONS", "POST", "PUT"], "name": "oauth2_provider:authorize", "pattern": "/o/authorize/"}
+{"handler": "oauth2_provider.views.base.TokenView", "methods": ["OPTIONS", "POST"], "name": "oauth2_provider:token", "pattern": "/o/token/"}
+{"handler": "oauth2_provider.views.base.RevokeTokenView", "methods": ["OPTIONS", "POST"], "name": "oauth2_provider:revoke-token", "pattern": "/o/revoke_token/"}
+{"handler": "oauth2_provider.views.introspect.IntrospectTokenView", "methods": ["GET", "HEAD", "OPTIONS", "POST"], "name": "oauth2_provider:introspect", "pattern": "/o/introspect/"}
+{"handler": "oauth2_provider.views.oidc.ConnectDiscoveryInfoView", "methods": ["GET", "HEAD", "OPTIONS"], "name": "oauth2_provider:oidc-connect-discovery-info", "pattern": "/o/\\.well-known/openid-configuration/"}
+{"handler": "oauth2_provider.views.oidc.JwksInfoView", "methods": ["GET", "HEAD", "OPTIONS"], "name": "oauth2_provider:jwks-info", "pattern": "/o/\\.well-known/jwks.json"}
+{"handler": "oauth2_provider.views.oidc.UserInfoView", "methods": ["GET", "HEAD", "OPTIONS", "POST"], "name": "oauth2_provider:user-info", "pattern": "/o/userinfo/"}
+{"handler": "geonode.api.views.verify_token", "methods": null, "name": "tokeninfo", "pattern": "/api/o/v4/tokeninfo"}
+{"handler": "geonode.decorators.superuser_or_apiauth.<locals>.view_decorator.<locals>.wrapper", "methods": null, "name": "roles", "pattern": "/api/roles"}
+{"handler": "geonode.decorators.superuser_or_apiauth.<locals>.view_decorator.<locals>.wrapper", "methods": null, "name": "adminRole", "pattern": "/api/adminRole"}
+{"handler": "geonode.decorators.superuser_or_apiauth.<locals>.view_decorator.<locals>.wrapper", "methods": null, "name": "users", "pattern": "/api/users"}
+{"handler": "geonode.upload.api.views.ResourceImporter", "methods": ["PUT"], "name": "importer_resource_copy", "pattern": "/api/v2/resources/(?P<pk>\\w+)/copy"}
+{"handler": "geonode.resource.api.views.WrappedAPIView", "methods": ["GET", "OPTIONS"], "name": "rs-execution-status", "pattern": "/api/v2/resource-service/execution-status/<str:execution_id>"}
+{"handler": "geonode.harvesting.api.views.HarvesterViewSet", "methods": ["GET", "POST"], "name": "harvester-list", "pattern": "/api/v2/harvesters/"}
+{"handler": "geonode.harvesting.api.views.HarvesterViewSet", "methods": ["DELETE", "GET", "PATCH", "PUT"], "name": "harvester-detail", "pattern": "/api/v2/harvesters/(?P<pk>[^/.]+)/"}
+{"handler": "geonode.harvesting.api.views.HarvestableResourceViewSet", "methods": ["GET", "PATCH"], "name": "harvestable-resources-list", "pattern": "/api/v2/harvesters/(?P<harvester_id>[^/.]+)/harvestable-resources/"}
+{"handler": "geonode.harvesting.api.views.AsynchronousHarvestingSessionViewSet", "methods": ["GET"], "name": "asynchronousharvestingsession-list", "pattern": "/api/v2/harvesting-sessions/"}
+{"handler": "geonode.harvesting.api.views.AsynchronousHarvestingSessionViewSet", "methods": ["GET"], "name": "asynchronousharvestingsession-detail", "pattern": "/api/v2/harvesting-sessions/(?P<pk>[^/.]+)/"}
+{"handler": "geonode.api.views.UserInfoView", "methods": ["GET", "HEAD", "OPTIONS"], "name": "userinfo", "pattern": "/api/v2/userinfo/"}
+{"handler": "geonode.management_commands_http.views.ManagementCommandView", "methods": ["GET", "HEAD", "OPTIONS", "POST"], "name": null, "pattern": "/api/v2/management/commands/"}
+{"handler": "geonode.management_commands_http.views.ManagementCommandView", "methods": ["GET", "HEAD", "OPTIONS", "POST"], "name": null, "pattern": "/api/v2/management/commands/(?P<cmd_name>\\w+)/"}
+{"handler": "geonode.management_commands_http.views.ManagementCommandJobViewSet", "methods": ["GET", "POST"], "name": "job-list", "pattern": "/api/v2/management/commands/(?P<cmd_name>\\w+)/jobs/"}
+{"handler": "geonode.management_commands_http.views.ManagementCommandJobViewSet", "methods": ["GET", "POST"], "name": "job-list", "pattern": "/api/v2/management/commands/(?P<cmd_name>\\w+)/jobs\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.management_commands_http.views.ManagementCommandJobViewSet", "methods": ["GET"], "name": "job-detail", "pattern": "/api/v2/management/commands/(?P<cmd_name>\\w+)/jobs/(?P<pk>[^/.]+)/"}
+{"handler": "geonode.management_commands_http.views.ManagementCommandJobViewSet", "methods": ["GET"], "name": "job-detail", "pattern": "/api/v2/management/commands/(?P<cmd_name>\\w+)/jobs/(?P<pk>[^/.]+)\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.management_commands_http.views.ManagementCommandJobViewSet", "methods": ["PATCH"], "name": "job-start", "pattern": "/api/v2/management/commands/(?P<cmd_name>\\w+)/jobs/(?P<pk>[^/.]+)/start/"}
+{"handler": "geonode.management_commands_http.views.ManagementCommandJobViewSet", "methods": ["PATCH"], "name": "job-start", "pattern": "/api/v2/management/commands/(?P<cmd_name>\\w+)/jobs/(?P<pk>[^/.]+)/start\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.management_commands_http.views.ManagementCommandJobViewSet", "methods": ["GET"], "name": "job-status", "pattern": "/api/v2/management/commands/(?P<cmd_name>\\w+)/jobs/(?P<pk>[^/.]+)/status/"}
+{"handler": "geonode.management_commands_http.views.ManagementCommandJobViewSet", "methods": ["GET"], "name": "job-status", "pattern": "/api/v2/management/commands/(?P<cmd_name>\\w+)/jobs/(?P<pk>[^/.]+)/status\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.management_commands_http.views.ManagementCommandJobViewSet", "methods": ["PATCH"], "name": "job-stop", "pattern": "/api/v2/management/commands/(?P<cmd_name>\\w+)/jobs/(?P<pk>[^/.]+)/stop/"}
+{"handler": "geonode.management_commands_http.views.ManagementCommandJobViewSet", "methods": ["PATCH"], "name": "job-stop", "pattern": "/api/v2/management/commands/(?P<cmd_name>\\w+)/jobs/(?P<pk>[^/.]+)/stop\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "rest_framework.routers.APIRootView", "methods": ["GET", "HEAD", "OPTIONS"], "name": "api-root", "pattern": "/api/v2/management/commands/(?P<cmd_name>\\w+)/"}
+{"handler": "rest_framework.routers.APIRootView", "methods": ["GET", "HEAD", "OPTIONS"], "name": "api-root", "pattern": "/api/v2/management/commands/(?P<cmd_name>\\w+)/<drf_format_suffix:format>"}
+{"handler": "geonode.management_commands_http.views.ManagementCommandJobViewSet", "methods": ["GET", "POST"], "name": "job-list", "pattern": "/api/v2/management/jobs/"}
+{"handler": "geonode.management_commands_http.views.ManagementCommandJobViewSet", "methods": ["GET", "POST"], "name": "job-list", "pattern": "/api/v2/management/jobs\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.management_commands_http.views.ManagementCommandJobViewSet", "methods": ["GET"], "name": "job-detail", "pattern": "/api/v2/management/jobs/(?P<pk>[^/.]+)/"}
+{"handler": "geonode.management_commands_http.views.ManagementCommandJobViewSet", "methods": ["GET"], "name": "job-detail", "pattern": "/api/v2/management/jobs/(?P<pk>[^/.]+)\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.management_commands_http.views.ManagementCommandJobViewSet", "methods": ["PATCH"], "name": "job-start", "pattern": "/api/v2/management/jobs/(?P<pk>[^/.]+)/start/"}
+{"handler": "geonode.management_commands_http.views.ManagementCommandJobViewSet", "methods": ["PATCH"], "name": "job-start", "pattern": "/api/v2/management/jobs/(?P<pk>[^/.]+)/start\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.management_commands_http.views.ManagementCommandJobViewSet", "methods": ["GET"], "name": "job-status", "pattern": "/api/v2/management/jobs/(?P<pk>[^/.]+)/status/"}
+{"handler": "geonode.management_commands_http.views.ManagementCommandJobViewSet", "methods": ["GET"], "name": "job-status", "pattern": "/api/v2/management/jobs/(?P<pk>[^/.]+)/status\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.management_commands_http.views.ManagementCommandJobViewSet", "methods": ["PATCH"], "name": "job-stop", "pattern": "/api/v2/management/jobs/(?P<pk>[^/.]+)/stop/"}
+{"handler": "geonode.management_commands_http.views.ManagementCommandJobViewSet", "methods": ["PATCH"], "name": "job-stop", "pattern": "/api/v2/management/jobs/(?P<pk>[^/.]+)/stop\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "rest_framework.routers.APIRootView", "methods": ["GET", "HEAD", "OPTIONS"], "name": "api-root", "pattern": "/api/v2/management/"}
+{"handler": "rest_framework.routers.APIRootView", "methods": ["GET", "HEAD", "OPTIONS"], "name": "api-root", "pattern": "/api/v2/management/<drf_format_suffix:format>"}
+{"handler": "django.contrib.auth.views.LoginView", "methods": ["GET", "HEAD", "OPTIONS", "POST", "PUT"], "name": "geonode_rest_framework:login", "pattern": "/api/v2/api-auth/login/"}
+{"handler": "django.contrib.auth.views.LogoutView", "methods": ["OPTIONS", "POST"], "name": "geonode_rest_framework:logout", "pattern": "/api/v2/api-auth/logout/"}
+{"handler": "geonode.facets.views.ListFacetsView", "methods": ["GET", "HEAD", "OPTIONS"], "name": "list_facets", "pattern": "/api/v2/facets"}
+{"handler": "geonode.facets.views.GetFacetView", "methods": ["GET", "HEAD", "OPTIONS"], "name": "get_facet", "pattern": "/api/v2/facets/<facet>"}
+{"handler": "geonode.metadata.api.views.tkeywords_autocomplete", "methods": null, "name": "metadata_autocomplete_tkeywords", "pattern": "/api/v2/metadata/autocomplete/thesaurus/<thesaurusid>/keywords"}
+{"handler": "geonode.metadata.api.views.ProfileAutocomplete", "methods": ["GET", "HEAD", "OPTIONS", "POST"], "name": "metadata_autocomplete_users", "pattern": "/api/v2/metadata/autocomplete/users"}
+{"handler": "geonode.metadata.api.views.MetadataLinkedResourcesAutocomplete", "methods": ["GET", "HEAD", "OPTIONS", "POST"], "name": "metadata_autocomplete_resources", "pattern": "/api/v2/metadata/autocomplete/resources"}
+{"handler": "geonode.metadata.api.views.MetadataRegionsAutocomplete", "methods": ["GET", "HEAD", "OPTIONS", "POST"], "name": "metadata_autocomplete_regions", "pattern": "/api/v2/metadata/autocomplete/regions"}
+{"handler": "geonode.metadata.api.views.MetadataHKeywordAutocomplete", "methods": ["GET", "HEAD", "OPTIONS", "POST"], "name": "metadata_autocomplete_hkeywords", "pattern": "/api/v2/metadata/autocomplete/hkeywords"}
+{"handler": "geonode.metadata.api.views.MetadataGroupAutocomplete", "methods": ["GET", "HEAD", "OPTIONS", "POST"], "name": "metadata_autocomplete_groups", "pattern": "/api/v2/metadata/autocomplete/groups"}
+{"handler": "geonode.metadata.api.views.categories_autocomplete", "methods": null, "name": "metadata_autocomplete_categories", "pattern": "/api/v2/metadata/autocomplete/categories"}
+{"handler": "geonode.metadata.api.views.licenses_autocomplete", "methods": null, "name": "metadata_autocomplete_licenses", "pattern": "/api/v2/metadata/autocomplete/licenses"}
+{"handler": "tastypie.api.Api.wrap_view.<locals>.wrapper", "methods": null, "name": "api_api_top_level", "pattern": "/api/"}
+{"handler": "tastypie.resources.Resource.wrap_view.<locals>.wrapper", "methods": null, "name": "api_dispatch_list", "pattern": "/api/base/"}
+{"handler": "tastypie.resources.Resource.wrap_view.<locals>.wrapper", "methods": null, "name": "api_get_schema", "pattern": "/api/base/schema/"}
+{"handler": "tastypie.resources.Resource.wrap_view.<locals>.wrapper", "methods": null, "name": "api_get_multiple", "pattern": "/api/base/set/(?P<pk_list>.*?)/"}
+{"handler": "tastypie.resources.Resource.wrap_view.<locals>.wrapper", "methods": null, "name": "api_dispatch_detail", "pattern": "/api/base/(?P<pk>.*?)/"}
+{"handler": "tastypie.resources.Resource.wrap_view.<locals>.wrapper", "methods": null, "name": "api_dispatch_list", "pattern": "/api/categories/"}
+{"handler": "tastypie.resources.Resource.wrap_view.<locals>.wrapper", "methods": null, "name": "api_get_schema", "pattern": "/api/categories/schema/"}
+{"handler": "tastypie.resources.Resource.wrap_view.<locals>.wrapper", "methods": null, "name": "api_get_multiple", "pattern": "/api/categories/set/(?P<pk_list>.*?)/"}
+{"handler": "tastypie.resources.Resource.wrap_view.<locals>.wrapper", "methods": null, "name": "api_dispatch_detail", "pattern": "/api/categories/(?P<pk>.*?)/"}
+{"handler": "tastypie.resources.Resource.wrap_view.<locals>.wrapper", "methods": null, "name": "api_dispatch_list", "pattern": "/api/datasets/"}
+{"handler": "tastypie.resources.Resource.wrap_view.<locals>.wrapper", "methods": null, "name": "api_get_schema", "pattern": "/api/datasets/schema/"}
+{"handler": "tastypie.resources.Resource.wrap_view.<locals>.wrapper", "methods": null, "name": "api_get_multiple", "pattern": "/api/datasets/set/(?P<id_list>.*?)/"}
+{"handler": "tastypie.resources.Resource.wrap_view.<locals>.wrapper", "methods": null, "name": "api_dispatch_detail", "pattern": "/api/datasets/(?P<id>.*?)/"}
+{"handler": "tastypie.resources.Resource.wrap_view.<locals>.wrapper", "methods": null, "name": "api_dispatch_list", "pattern": "/api/documents/"}
+{"handler": "tastypie.resources.Resource.wrap_view.<locals>.wrapper", "methods": null, "name": "api_get_schema", "pattern": "/api/documents/schema/"}
+{"handler": "tastypie.resources.Resource.wrap_view.<locals>.wrapper", "methods": null, "name": "api_get_multiple", "pattern": "/api/documents/set/(?P<pk_list>.*?)/"}
+{"handler": "tastypie.resources.Resource.wrap_view.<locals>.wrapper", "methods": null, "name": "api_dispatch_detail", "pattern": "/api/documents/(?P<pk>.*?)/"}
+{"handler": "tastypie.resources.Resource.wrap_view.<locals>.wrapper", "methods": null, "name": "api_dispatch_list", "pattern": "/api/featured/"}
+{"handler": "tastypie.resources.Resource.wrap_view.<locals>.wrapper", "methods": null, "name": "api_get_schema", "pattern": "/api/featured/schema/"}
+{"handler": "tastypie.resources.Resource.wrap_view.<locals>.wrapper", "methods": null, "name": "api_get_multiple", "pattern": "/api/featured/set/(?P<pk_list>.*?)/"}
+{"handler": "tastypie.resources.Resource.wrap_view.<locals>.wrapper", "methods": null, "name": "api_dispatch_detail", "pattern": "/api/featured/(?P<pk>.*?)/"}
+{"handler": "tastypie.resources.Resource.wrap_view.<locals>.wrapper", "methods": null, "name": "api_dispatch_list", "pattern": "/api/geoapps/"}
+{"handler": "tastypie.resources.Resource.wrap_view.<locals>.wrapper", "methods": null, "name": "api_get_schema", "pattern": "/api/geoapps/schema/"}
+{"handler": "tastypie.resources.Resource.wrap_view.<locals>.wrapper", "methods": null, "name": "api_get_multiple", "pattern": "/api/geoapps/set/(?P<pk_list>.*?)/"}
+{"handler": "tastypie.resources.Resource.wrap_view.<locals>.wrapper", "methods": null, "name": "api_dispatch_detail", "pattern": "/api/geoapps/(?P<pk>.*?)/"}
+{"handler": "tastypie.resources.Resource.wrap_view.<locals>.wrapper", "methods": null, "name": "api_dispatch_list", "pattern": "/api/group_profile/"}
+{"handler": "tastypie.resources.Resource.wrap_view.<locals>.wrapper", "methods": null, "name": "api_get_schema", "pattern": "/api/group_profile/schema/"}
+{"handler": "tastypie.resources.Resource.wrap_view.<locals>.wrapper", "methods": null, "name": "api_get_multiple", "pattern": "/api/group_profile/set/(?P<pk_list>.*?)/"}
+{"handler": "tastypie.resources.Resource.wrap_view.<locals>.wrapper", "methods": null, "name": "api_dispatch_detail", "pattern": "/api/group_profile/(?P<pk>.*?)/"}
+{"handler": "tastypie.resources.Resource.wrap_view.<locals>.wrapper", "methods": null, "name": "api_dispatch_list", "pattern": "/api/groupcategory/"}
+{"handler": "tastypie.resources.Resource.wrap_view.<locals>.wrapper", "methods": null, "name": "api_get_schema", "pattern": "/api/groupcategory/schema/"}
+{"handler": "tastypie.resources.Resource.wrap_view.<locals>.wrapper", "methods": null, "name": "api_get_multiple", "pattern": "/api/groupcategory/set/(?P<pk_list>.*?)/"}
+{"handler": "tastypie.resources.Resource.wrap_view.<locals>.wrapper", "methods": null, "name": "api_dispatch_detail", "pattern": "/api/groupcategory/(?P<pk>.*?)/"}
+{"handler": "tastypie.resources.Resource.wrap_view.<locals>.wrapper", "methods": null, "name": "api_dispatch_list", "pattern": "/api/groups/"}
+{"handler": "tastypie.resources.Resource.wrap_view.<locals>.wrapper", "methods": null, "name": "api_get_schema", "pattern": "/api/groups/schema/"}
+{"handler": "tastypie.resources.Resource.wrap_view.<locals>.wrapper", "methods": null, "name": "api_get_multiple", "pattern": "/api/groups/set/(?P<pk_list>.*?)/"}
+{"handler": "tastypie.resources.Resource.wrap_view.<locals>.wrapper", "methods": null, "name": "api_dispatch_detail", "pattern": "/api/groups/(?P<pk>.*?)/"}
+{"handler": "tastypie.resources.Resource.wrap_view.<locals>.wrapper", "methods": null, "name": "api_dispatch_list", "pattern": "/api/keywords/"}
+{"handler": "tastypie.resources.Resource.wrap_view.<locals>.wrapper", "methods": null, "name": "api_get_schema", "pattern": "/api/keywords/schema/"}
+{"handler": "tastypie.resources.Resource.wrap_view.<locals>.wrapper", "methods": null, "name": "api_get_multiple", "pattern": "/api/keywords/set/(?P<pk_list>.*?)/"}
+{"handler": "tastypie.resources.Resource.wrap_view.<locals>.wrapper", "methods": null, "name": "api_dispatch_detail", "pattern": "/api/keywords/(?P<pk>.*?)/"}
+{"handler": "tastypie.resources.Resource.wrap_view.<locals>.wrapper", "methods": null, "name": "api_dispatch_list", "pattern": "/api/maps/"}
+{"handler": "tastypie.resources.Resource.wrap_view.<locals>.wrapper", "methods": null, "name": "api_get_schema", "pattern": "/api/maps/schema/"}
+{"handler": "tastypie.resources.Resource.wrap_view.<locals>.wrapper", "methods": null, "name": "api_get_multiple", "pattern": "/api/maps/set/(?P<pk_list>.*?)/"}
+{"handler": "tastypie.resources.Resource.wrap_view.<locals>.wrapper", "methods": null, "name": "api_dispatch_detail", "pattern": "/api/maps/(?P<pk>.*?)/"}
+{"handler": "tastypie.resources.Resource.wrap_view.<locals>.wrapper", "methods": null, "name": "api_dispatch_list", "pattern": "/api/owners/"}
+{"handler": "tastypie.resources.Resource.wrap_view.<locals>.wrapper", "methods": null, "name": "api_get_schema", "pattern": "/api/owners/schema/"}
+{"handler": "tastypie.resources.Resource.wrap_view.<locals>.wrapper", "methods": null, "name": "api_get_multiple", "pattern": "/api/owners/set/(?P<pk_list>.*?)/"}
+{"handler": "tastypie.resources.Resource.wrap_view.<locals>.wrapper", "methods": null, "name": "api_dispatch_detail", "pattern": "/api/owners/(?P<pk>.*?)/"}
+{"handler": "tastypie.resources.Resource.wrap_view.<locals>.wrapper", "methods": null, "name": "api_dispatch_list", "pattern": "/api/profiles/"}
+{"handler": "tastypie.resources.Resource.wrap_view.<locals>.wrapper", "methods": null, "name": "api_get_schema", "pattern": "/api/profiles/schema/"}
+{"handler": "tastypie.resources.Resource.wrap_view.<locals>.wrapper", "methods": null, "name": "api_get_multiple", "pattern": "/api/profiles/set/(?P<pk_list>.*?)/"}
+{"handler": "tastypie.resources.Resource.wrap_view.<locals>.wrapper", "methods": null, "name": "api_dispatch_detail", "pattern": "/api/profiles/(?P<pk>.*?)/"}
+{"handler": "tastypie.resources.Resource.wrap_view.<locals>.wrapper", "methods": null, "name": "api_dispatch_list", "pattern": "/api/regions/"}
+{"handler": "tastypie.resources.Resource.wrap_view.<locals>.wrapper", "methods": null, "name": "api_get_schema", "pattern": "/api/regions/schema/"}
+{"handler": "tastypie.resources.Resource.wrap_view.<locals>.wrapper", "methods": null, "name": "api_get_multiple", "pattern": "/api/regions/set/(?P<pk_list>.*?)/"}
+{"handler": "tastypie.resources.Resource.wrap_view.<locals>.wrapper", "methods": null, "name": "api_dispatch_detail", "pattern": "/api/regions/(?P<pk>.*?)/"}
+{"handler": "tastypie.resources.Resource.wrap_view.<locals>.wrapper", "methods": null, "name": "api_dispatch_list", "pattern": "/api/styles/"}
+{"handler": "tastypie.resources.Resource.wrap_view.<locals>.wrapper", "methods": null, "name": "api_get_schema", "pattern": "/api/styles/schema/"}
+{"handler": "tastypie.resources.Resource.wrap_view.<locals>.wrapper", "methods": null, "name": "api_get_multiple", "pattern": "/api/styles/set/(?P<id_list>.*?)/"}
+{"handler": "tastypie.resources.Resource.wrap_view.<locals>.wrapper", "methods": null, "name": "api_dispatch_detail", "pattern": "/api/styles/(?P<id>.*?)/"}
+{"handler": "tastypie.resources.Resource.wrap_view.<locals>.wrapper", "methods": null, "name": "api_dispatch_list", "pattern": "/api/thesaurus/keywords/"}
+{"handler": "tastypie.resources.Resource.wrap_view.<locals>.wrapper", "methods": null, "name": "api_get_schema", "pattern": "/api/thesaurus/keywords/schema/"}
+{"handler": "tastypie.resources.Resource.wrap_view.<locals>.wrapper", "methods": null, "name": "api_get_multiple", "pattern": "/api/thesaurus/keywords/set/(?P<pk_list>.*?)/"}
+{"handler": "tastypie.resources.Resource.wrap_view.<locals>.wrapper", "methods": null, "name": "api_dispatch_detail", "pattern": "/api/thesaurus/keywords/(?P<pk>.*?)/"}
+{"handler": "geonode.upload.api.views.ImporterViewSet", "methods": ["POST"], "name": "importer_upload", "pattern": "/uploads/upload"}
+{"handler": "geonode.base.api.views.GroupViewSet", "methods": ["DELETE", "GET", "PATCH", "POST"], "name": "group-profiles-list", "pattern": "/api/v2/groups/?"}
+{"handler": "geonode.base.api.views.GroupViewSet", "methods": ["DELETE", "GET", "PATCH", "POST"], "name": "group-profiles-list", "pattern": "/api/v2/groups/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.base.api.views.GroupViewSet", "methods": ["DELETE", "GET", "PATCH", "PUT"], "name": "group-profiles-detail", "pattern": "/api/v2/groups/(?P<pk>[^/.]+)/?"}
+{"handler": "geonode.base.api.views.GroupViewSet", "methods": ["DELETE", "GET", "PATCH", "PUT"], "name": "group-profiles-detail", "pattern": "/api/v2/groups/(?P<pk>[^/.]+)/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.base.api.views.GroupViewSet", "methods": ["GET"], "name": "group-profiles-managers", "pattern": "/api/v2/groups/(?P<pk>[^/.]+)/managers/?"}
+{"handler": "geonode.base.api.views.GroupViewSet", "methods": ["GET"], "name": "group-profiles-managers", "pattern": "/api/v2/groups/(?P<pk>[^/.]+)/managers/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.base.api.views.GroupViewSet", "methods": ["GET"], "name": "group-profiles-members", "pattern": "/api/v2/groups/(?P<pk>[^/.]+)/members/?"}
+{"handler": "geonode.base.api.views.GroupViewSet", "methods": ["GET"], "name": "group-profiles-members", "pattern": "/api/v2/groups/(?P<pk>[^/.]+)/members/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.base.api.views.GroupViewSet", "methods": ["GET"], "name": "group-profiles-resources", "pattern": "/api/v2/groups/(?P<pk>[^/.]+)/resources/?"}
+{"handler": "geonode.base.api.views.GroupViewSet", "methods": ["GET"], "name": "group-profiles-resources", "pattern": "/api/v2/groups/(?P<pk>[^/.]+)/resources/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.base.api.views.ResourceBaseViewSet", "methods": ["DELETE", "GET", "PATCH", "POST"], "name": "base-resources-list", "pattern": "/api/v2/resources/?"}
+{"handler": "geonode.base.api.views.ResourceBaseViewSet", "methods": ["DELETE", "GET", "PATCH", "POST"], "name": "base-resources-list", "pattern": "/api/v2/resources/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.base.api.views.ResourceBaseViewSet", "methods": ["GET"], "name": "base-resources-approved", "pattern": "/api/v2/resources/approved/?"}
+{"handler": "geonode.base.api.views.ResourceBaseViewSet", "methods": ["GET"], "name": "base-resources-approved", "pattern": "/api/v2/resources/approved/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.base.api.views.ResourceBaseViewSet", "methods": ["POST"], "name": "base-resources-delete-thumbnail", "pattern": "/api/v2/resources/(?P<resource_id>\\d+)/delete_thumbnail/?"}
+{"handler": "geonode.base.api.views.ResourceBaseViewSet", "methods": ["POST"], "name": "base-resources-delete-thumbnail", "pattern": "/api/v2/resources/(?P<resource_id>\\d+)/delete_thumbnail/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.base.api.views.ResourceBaseViewSet", "methods": ["GET"], "name": "base-resources-favorites", "pattern": "/api/v2/resources/favorites/?"}
+{"handler": "geonode.base.api.views.ResourceBaseViewSet", "methods": ["GET"], "name": "base-resources-favorites", "pattern": "/api/v2/resources/favorites/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.base.api.views.ResourceBaseViewSet", "methods": ["GET"], "name": "base-resources-featured", "pattern": "/api/v2/resources/featured/?"}
+{"handler": "geonode.base.api.views.ResourceBaseViewSet", "methods": ["GET"], "name": "base-resources-featured", "pattern": "/api/v2/resources/featured/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.base.api.views.ResourceBaseViewSet", "methods": ["GET"], "name": "base-resources-published", "pattern": "/api/v2/resources/published/?"}
+{"handler": "geonode.base.api.views.ResourceBaseViewSet", "methods": ["GET"], "name": "base-resources-published", "pattern": "/api/v2/resources/published/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.base.api.views.ResourceBaseViewSet", "methods": ["POST"], "name": "base-resources-resource-service-create", "pattern": "/api/v2/resources/create/(?P<resource_type>\\w+)/?"}
+{"handler": "geonode.base.api.views.ResourceBaseViewSet", "methods": ["POST"], "name": "base-resources-resource-service-create", "pattern": "/api/v2/resources/create/(?P<resource_type>\\w+)/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.base.api.views.ResourceBaseViewSet", "methods": ["GET"], "name": "base-resources-resource-types", "pattern": "/api/v2/resources/resource_types/?"}
+{"handler": "geonode.base.api.views.ResourceBaseViewSet", "methods": ["GET"], "name": "base-resources-resource-types", "pattern": "/api/v2/resources/resource_types/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.base.api.views.ResourceBaseViewSet", "methods": ["POST"], "name": "base-resources-set-thumb-from-bbox", "pattern": "/api/v2/resources/(?P<resource_id>\\d+)/set_thumbnail_from_bbox/?"}
+{"handler": "geonode.base.api.views.ResourceBaseViewSet", "methods": ["POST"], "name": "base-resources-set-thumb-from-bbox", "pattern": "/api/v2/resources/(?P<resource_id>\\d+)/set_thumbnail_from_bbox/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.base.api.views.ResourceBaseViewSet", "methods": ["DELETE", "GET", "PATCH", "PUT"], "name": "base-resources-detail", "pattern": "/api/v2/resources/(?P<pk>[^/.]+)/?"}
+{"handler": "geonode.base.api.views.ResourceBaseViewSet", "methods": ["DELETE", "GET", "PATCH", "PUT"], "name": "base-resources-detail", "pattern": "/api/v2/resources/(?P<pk>[^/.]+)/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.base.api.views.ResourceBaseViewSet", "methods": ["POST"], "name": "base-resources-assets", "pattern": "/api/v2/resources/(?P<pk>[^/.]+)/assets/?"}
+{"handler": "geonode.base.api.views.ResourceBaseViewSet", "methods": ["POST"], "name": "base-resources-assets", "pattern": "/api/v2/resources/(?P<pk>[^/.]+)/assets/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.base.api.views.ResourceBaseViewSet", "methods": ["DELETE"], "name": "base-resources-delete-asset", "pattern": "/api/v2/resources/(?P<pk>[^/.]+)/assets/(?P<asset_id>\\d+)/?"}
+{"handler": "geonode.base.api.views.ResourceBaseViewSet", "methods": ["DELETE"], "name": "base-resources-delete-asset", "pattern": "/api/v2/resources/(?P<pk>[^/.]+)/assets/(?P<asset_id>\\d+)/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.base.api.views.ResourceBaseViewSet", "methods": ["DELETE", "GET", "POST", "PUT"], "name": "base-resources-extra-metadata", "pattern": "/api/v2/resources/(?P<pk>[^/.]+)/extra_metadata/?"}
+{"handler": "geonode.base.api.views.ResourceBaseViewSet", "methods": ["DELETE", "GET", "POST", "PUT"], "name": "base-resources-extra-metadata", "pattern": "/api/v2/resources/(?P<pk>[^/.]+)/extra_metadata/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.base.api.views.ResourceBaseViewSet", "methods": ["DELETE", "POST"], "name": "base-resources-favorite", "pattern": "/api/v2/resources/(?P<pk>[^/.]+)/favorite/?"}
+{"handler": "geonode.base.api.views.ResourceBaseViewSet", "methods": ["DELETE", "POST"], "name": "base-resources-favorite", "pattern": "/api/v2/resources/(?P<pk>[^/.]+)/favorite/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.base.api.views.ResourceBaseViewSet", "methods": ["GET"], "name": "base-resources-asset", "pattern": "/api/v2/resources/(?P<pk>[^/.]+)/asset/?"}
+{"handler": "geonode.base.api.views.ResourceBaseViewSet", "methods": ["GET"], "name": "base-resources-asset", "pattern": "/api/v2/resources/(?P<pk>[^/.]+)/asset/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.base.api.views.ResourceBaseViewSet", "methods": ["GET"], "name": "base-resources-iso-metadata-xml", "pattern": "/api/v2/resources/(?P<pk>[^/.]+)/iso_metadata_xml/?"}
+{"handler": "geonode.base.api.views.ResourceBaseViewSet", "methods": ["GET"], "name": "base-resources-iso-metadata-xml", "pattern": "/api/v2/resources/(?P<pk>[^/.]+)/iso_metadata_xml/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.base.api.views.ResourceBaseViewSet", "methods": ["DELETE", "GET", "POST"], "name": "base-resources-linked_resources", "pattern": "/api/v2/resources/(?P<pk>[^/.]+)/linked_resources/?"}
+{"handler": "geonode.base.api.views.ResourceBaseViewSet", "methods": ["DELETE", "GET", "POST"], "name": "base-resources-linked_resources", "pattern": "/api/v2/resources/(?P<pk>[^/.]+)/linked_resources/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.base.api.views.ResourceBaseViewSet", "methods": ["PUT"], "name": "base-resources-resource-service-copy", "pattern": "/api/v2/resources/(?P<pk>[^/.]+)/copy/?"}
+{"handler": "geonode.base.api.views.ResourceBaseViewSet", "methods": ["PUT"], "name": "base-resources-resource-service-copy", "pattern": "/api/v2/resources/(?P<pk>[^/.]+)/copy/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.base.api.views.ResourceBaseViewSet", "methods": ["DELETE"], "name": "base-resources-resource-service-delete", "pattern": "/api/v2/resources/(?P<pk>[^/.]+)/delete/?"}
+{"handler": "geonode.base.api.views.ResourceBaseViewSet", "methods": ["DELETE"], "name": "base-resources-resource-service-delete", "pattern": "/api/v2/resources/(?P<pk>[^/.]+)/delete/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.base.api.views.ResourceBaseViewSet", "methods": ["DELETE", "GET", "PATCH", "PUT"], "name": "base-resources-perms-spec", "pattern": "/api/v2/resources/(?P<pk>[^/.]+)/permissions/?"}
+{"handler": "geonode.base.api.views.ResourceBaseViewSet", "methods": ["DELETE", "GET", "PATCH", "PUT"], "name": "base-resources-perms-spec", "pattern": "/api/v2/resources/(?P<pk>[^/.]+)/permissions/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.base.api.views.ResourceBaseViewSet", "methods": ["PUT"], "name": "base-resources-resource-service-update", "pattern": "/api/v2/resources/(?P<pk>[^/.]+)/update/?"}
+{"handler": "geonode.base.api.views.ResourceBaseViewSet", "methods": ["PUT"], "name": "base-resources-resource-service-update", "pattern": "/api/v2/resources/(?P<pk>[^/.]+)/update/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.base.api.views.ResourceBaseViewSet", "methods": ["PUT"], "name": "base-resources-set_thumbnail", "pattern": "/api/v2/resources/(?P<pk>[^/.]+)/set_thumbnail/?"}
+{"handler": "geonode.base.api.views.ResourceBaseViewSet", "methods": ["PUT"], "name": "base-resources-set_thumbnail", "pattern": "/api/v2/resources/(?P<pk>[^/.]+)/set_thumbnail/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.base.api.views.ResourceBaseViewSet", "methods": ["GET"], "name": "base-resources-keywords", "pattern": "/api/v2/resources/(?P<pk>[^/.]+)/(?P<field_name>keywords)/?"}
+{"handler": "geonode.base.api.views.ResourceBaseViewSet", "methods": ["GET"], "name": "base-resources-keywords", "pattern": "/api/v2/resources/(?P<pk>[^/.]+)/(?P<field_name>keywords)/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.base.api.views.ResourceBaseViewSet", "methods": ["GET"], "name": "base-resources-tkeywords", "pattern": "/api/v2/resources/(?P<pk>[^/.]+)/(?P<field_name>tkeywords)/?"}
+{"handler": "geonode.base.api.views.ResourceBaseViewSet", "methods": ["GET"], "name": "base-resources-tkeywords", "pattern": "/api/v2/resources/(?P<pk>[^/.]+)/(?P<field_name>tkeywords)/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.base.api.views.ResourceBaseViewSet", "methods": ["GET"], "name": "base-resources-regions", "pattern": "/api/v2/resources/(?P<pk>[^/.]+)/(?P<field_name>regions)/?"}
+{"handler": "geonode.base.api.views.ResourceBaseViewSet", "methods": ["GET"], "name": "base-resources-regions", "pattern": "/api/v2/resources/(?P<pk>[^/.]+)/(?P<field_name>regions)/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.base.api.views.ResourceBaseViewSet", "methods": ["GET"], "name": "base-resources-data", "pattern": "/api/v2/resources/(?P<pk>[^/.]+)/(?P<field_name>data)/?"}
+{"handler": "geonode.base.api.views.ResourceBaseViewSet", "methods": ["GET"], "name": "base-resources-data", "pattern": "/api/v2/resources/(?P<pk>[^/.]+)/(?P<field_name>data)/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.base.api.views.ResourceBaseViewSet", "methods": ["GET"], "name": "base-resources-executions", "pattern": "/api/v2/resources/(?P<pk>[^/.]+)/(?P<field_name>executions)/?"}
+{"handler": "geonode.base.api.views.ResourceBaseViewSet", "methods": ["GET"], "name": "base-resources-executions", "pattern": "/api/v2/resources/(?P<pk>[^/.]+)/(?P<field_name>executions)/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.base.api.views.ResourceBaseViewSet", "methods": ["GET"], "name": "base-resources-linked-resources", "pattern": "/api/v2/resources/(?P<pk>[^/.]+)/(?P<field_name>linked_resources)/?"}
+{"handler": "geonode.base.api.views.ResourceBaseViewSet", "methods": ["GET"], "name": "base-resources-linked-resources", "pattern": "/api/v2/resources/(?P<pk>[^/.]+)/(?P<field_name>linked_resources)/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.base.api.views.OwnerViewSet", "methods": ["GET"], "name": "owners-list", "pattern": "/api/v2/owners/?"}
+{"handler": "geonode.base.api.views.OwnerViewSet", "methods": ["GET"], "name": "owners-list", "pattern": "/api/v2/owners/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.base.api.views.OwnerViewSet", "methods": ["GET"], "name": "owners-detail", "pattern": "/api/v2/owners/(?P<pk>[^/.]+)/?"}
+{"handler": "geonode.base.api.views.OwnerViewSet", "methods": ["GET"], "name": "owners-detail", "pattern": "/api/v2/owners/(?P<pk>[^/.]+)/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.base.api.views.TopicCategoryViewSet", "methods": ["GET"], "name": "categories-list", "pattern": "/api/v2/categories/?"}
+{"handler": "geonode.base.api.views.TopicCategoryViewSet", "methods": ["GET"], "name": "categories-list", "pattern": "/api/v2/categories/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.base.api.views.TopicCategoryViewSet", "methods": ["GET"], "name": "categories-detail", "pattern": "/api/v2/categories/(?P<pk>[^/.]+)/?"}
+{"handler": "geonode.base.api.views.TopicCategoryViewSet", "methods": ["GET"], "name": "categories-detail", "pattern": "/api/v2/categories/(?P<pk>[^/.]+)/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.base.api.views.HierarchicalKeywordViewSet", "methods": ["GET"], "name": "keywords-list", "pattern": "/api/v2/keywords/?"}
+{"handler": "geonode.base.api.views.HierarchicalKeywordViewSet", "methods": ["GET"], "name": "keywords-list", "pattern": "/api/v2/keywords/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.base.api.views.HierarchicalKeywordViewSet", "methods": ["GET"], "name": "keywords-detail", "pattern": "/api/v2/keywords/(?P<pk>[^/.]+)/?"}
+{"handler": "geonode.base.api.views.HierarchicalKeywordViewSet", "methods": ["GET"], "name": "keywords-detail", "pattern": "/api/v2/keywords/(?P<pk>[^/.]+)/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.base.api.views.ThesaurusKeywordViewSet", "methods": ["GET"], "name": "tkeywords-list", "pattern": "/api/v2/tkeywords/?"}
+{"handler": "geonode.base.api.views.ThesaurusKeywordViewSet", "methods": ["GET"], "name": "tkeywords-list", "pattern": "/api/v2/tkeywords/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.base.api.views.ThesaurusKeywordViewSet", "methods": ["GET"], "name": "tkeywords-detail", "pattern": "/api/v2/tkeywords/(?P<pk>[^/.]+)/?"}
+{"handler": "geonode.base.api.views.ThesaurusKeywordViewSet", "methods": ["GET"], "name": "tkeywords-detail", "pattern": "/api/v2/tkeywords/(?P<pk>[^/.]+)/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.base.api.views.RegionViewSet", "methods": ["GET"], "name": "regions-list", "pattern": "/api/v2/regions/?"}
+{"handler": "geonode.base.api.views.RegionViewSet", "methods": ["GET"], "name": "regions-list", "pattern": "/api/v2/regions/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.base.api.views.RegionViewSet", "methods": ["GET"], "name": "regions-detail", "pattern": "/api/v2/regions/(?P<pk>[^/.]+)/?"}
+{"handler": "geonode.base.api.views.RegionViewSet", "methods": ["GET"], "name": "regions-detail", "pattern": "/api/v2/regions/(?P<pk>[^/.]+)/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.layers.api.views.DatasetViewSet", "methods": ["GET", "PATCH"], "name": "datasets-list", "pattern": "/api/v2/datasets/?"}
+{"handler": "geonode.layers.api.views.DatasetViewSet", "methods": ["GET", "PATCH"], "name": "datasets-list", "pattern": "/api/v2/datasets/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.layers.api.views.DatasetViewSet", "methods": ["PUT"], "name": "datasets-replace-metadata", "pattern": "/api/v2/datasets/(?P<pk>\\d+)/metadata/?"}
+{"handler": "geonode.layers.api.views.DatasetViewSet", "methods": ["PUT"], "name": "datasets-replace-metadata", "pattern": "/api/v2/datasets/(?P<pk>\\d+)/metadata/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.layers.api.views.DatasetViewSet", "methods": ["GET", "PATCH", "PUT"], "name": "datasets-detail", "pattern": "/api/v2/datasets/(?P<pk>[^/.]+)/?"}
+{"handler": "geonode.layers.api.views.DatasetViewSet", "methods": ["GET", "PATCH", "PUT"], "name": "datasets-detail", "pattern": "/api/v2/datasets/(?P<pk>[^/.]+)/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.layers.api.views.DatasetViewSet", "methods": ["GET"], "name": "datasets-maplayers", "pattern": "/api/v2/datasets/(?P<pk>[^/.]+)/maplayers/?"}
+{"handler": "geonode.layers.api.views.DatasetViewSet", "methods": ["GET"], "name": "datasets-maplayers", "pattern": "/api/v2/datasets/(?P<pk>[^/.]+)/maplayers/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.layers.api.views.DatasetViewSet", "methods": ["GET"], "name": "datasets-maps", "pattern": "/api/v2/datasets/(?P<pk>[^/.]+)/maps/?"}
+{"handler": "geonode.layers.api.views.DatasetViewSet", "methods": ["GET"], "name": "datasets-maps", "pattern": "/api/v2/datasets/(?P<pk>[^/.]+)/maps/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.layers.api.views.DatasetViewSet", "methods": ["PUT"], "name": "datasets-recalc_bbox", "pattern": "/api/v2/datasets/(?P<pk>[^/.]+)/recalc-bbox/?"}
+{"handler": "geonode.layers.api.views.DatasetViewSet", "methods": ["PUT"], "name": "datasets-recalc_bbox", "pattern": "/api/v2/datasets/(?P<pk>[^/.]+)/recalc-bbox/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.layers.api.views.DatasetViewSet", "methods": ["GET", "PUT"], "name": "datasets-timeseries", "pattern": "/api/v2/datasets/(?P<pk>[^/.]+)/timeseries/?"}
+{"handler": "geonode.layers.api.views.DatasetViewSet", "methods": ["GET", "PUT"], "name": "datasets-timeseries", "pattern": "/api/v2/datasets/(?P<pk>[^/.]+)/timeseries/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.layers.api.views.DatasetViewSet", "methods": ["GET"], "name": "datasets-styles", "pattern": "/api/v2/datasets/(?P<pk>[^/.]+)/(?P<field_name>styles)/?"}
+{"handler": "geonode.layers.api.views.DatasetViewSet", "methods": ["GET"], "name": "datasets-styles", "pattern": "/api/v2/datasets/(?P<pk>[^/.]+)/(?P<field_name>styles)/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.layers.api.views.DatasetViewSet", "methods": ["GET"], "name": "datasets-executions", "pattern": "/api/v2/datasets/(?P<pk>[^/.]+)/(?P<field_name>executions)/?"}
+{"handler": "geonode.layers.api.views.DatasetViewSet", "methods": ["GET"], "name": "datasets-executions", "pattern": "/api/v2/datasets/(?P<pk>[^/.]+)/(?P<field_name>executions)/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.layers.api.views.DatasetViewSet", "methods": ["GET"], "name": "datasets-regions", "pattern": "/api/v2/datasets/(?P<pk>[^/.]+)/(?P<field_name>regions)/?"}
+{"handler": "geonode.layers.api.views.DatasetViewSet", "methods": ["GET"], "name": "datasets-regions", "pattern": "/api/v2/datasets/(?P<pk>[^/.]+)/(?P<field_name>regions)/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.layers.api.views.DatasetViewSet", "methods": ["GET"], "name": "datasets-tkeywords", "pattern": "/api/v2/datasets/(?P<pk>[^/.]+)/(?P<field_name>tkeywords)/?"}
+{"handler": "geonode.layers.api.views.DatasetViewSet", "methods": ["GET"], "name": "datasets-tkeywords", "pattern": "/api/v2/datasets/(?P<pk>[^/.]+)/(?P<field_name>tkeywords)/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.layers.api.views.DatasetViewSet", "methods": ["GET"], "name": "datasets-attribute-set", "pattern": "/api/v2/datasets/(?P<pk>[^/.]+)/(?P<field_name>attribute_set)/?"}
+{"handler": "geonode.layers.api.views.DatasetViewSet", "methods": ["GET"], "name": "datasets-attribute-set", "pattern": "/api/v2/datasets/(?P<pk>[^/.]+)/(?P<field_name>attribute_set)/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.layers.api.views.DatasetViewSet", "methods": ["GET"], "name": "datasets-linked-resources", "pattern": "/api/v2/datasets/(?P<pk>[^/.]+)/(?P<field_name>linked_resources)/?"}
+{"handler": "geonode.layers.api.views.DatasetViewSet", "methods": ["GET"], "name": "datasets-linked-resources", "pattern": "/api/v2/datasets/(?P<pk>[^/.]+)/(?P<field_name>linked_resources)/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.layers.api.views.DatasetViewSet", "methods": ["GET"], "name": "datasets-data", "pattern": "/api/v2/datasets/(?P<pk>[^/.]+)/(?P<field_name>data)/?"}
+{"handler": "geonode.layers.api.views.DatasetViewSet", "methods": ["GET"], "name": "datasets-data", "pattern": "/api/v2/datasets/(?P<pk>[^/.]+)/(?P<field_name>data)/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.layers.api.views.DatasetViewSet", "methods": ["GET"], "name": "datasets-keywords", "pattern": "/api/v2/datasets/(?P<pk>[^/.]+)/(?P<field_name>keywords)/?"}
+{"handler": "geonode.layers.api.views.DatasetViewSet", "methods": ["GET"], "name": "datasets-keywords", "pattern": "/api/v2/datasets/(?P<pk>[^/.]+)/(?P<field_name>keywords)/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.maps.api.views.MapViewSet", "methods": ["GET", "PATCH", "POST"], "name": "maps-list", "pattern": "/api/v2/maps/?"}
+{"handler": "geonode.maps.api.views.MapViewSet", "methods": ["GET", "PATCH", "POST"], "name": "maps-list", "pattern": "/api/v2/maps/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.maps.api.views.MapViewSet", "methods": ["GET", "PATCH", "PUT"], "name": "maps-detail", "pattern": "/api/v2/maps/(?P<pk>[^/.]+)/?"}
+{"handler": "geonode.maps.api.views.MapViewSet", "methods": ["GET", "PATCH", "PUT"], "name": "maps-detail", "pattern": "/api/v2/maps/(?P<pk>[^/.]+)/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.maps.api.views.MapViewSet", "methods": ["GET"], "name": "maps-datasets", "pattern": "/api/v2/maps/(?P<pk>[^/.]+)/datasets/?"}
+{"handler": "geonode.maps.api.views.MapViewSet", "methods": ["GET"], "name": "maps-datasets", "pattern": "/api/v2/maps/(?P<pk>[^/.]+)/datasets/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.maps.api.views.MapViewSet", "methods": ["GET"], "name": "maps-maplayers", "pattern": "/api/v2/maps/(?P<pk>[^/.]+)/maplayers/?"}
+{"handler": "geonode.maps.api.views.MapViewSet", "methods": ["GET"], "name": "maps-maplayers", "pattern": "/api/v2/maps/(?P<pk>[^/.]+)/maplayers/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.maps.api.views.MapViewSet", "methods": ["GET"], "name": "maps-maplayers", "pattern": "/api/v2/maps/(?P<pk>[^/.]+)/(?P<field_name>maplayers)/?"}
+{"handler": "geonode.maps.api.views.MapViewSet", "methods": ["GET"], "name": "maps-maplayers", "pattern": "/api/v2/maps/(?P<pk>[^/.]+)/(?P<field_name>maplayers)/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.maps.api.views.MapViewSet", "methods": ["GET"], "name": "maps-executions", "pattern": "/api/v2/maps/(?P<pk>[^/.]+)/(?P<field_name>executions)/?"}
+{"handler": "geonode.maps.api.views.MapViewSet", "methods": ["GET"], "name": "maps-executions", "pattern": "/api/v2/maps/(?P<pk>[^/.]+)/(?P<field_name>executions)/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.maps.api.views.MapViewSet", "methods": ["GET"], "name": "maps-regions", "pattern": "/api/v2/maps/(?P<pk>[^/.]+)/(?P<field_name>regions)/?"}
+{"handler": "geonode.maps.api.views.MapViewSet", "methods": ["GET"], "name": "maps-regions", "pattern": "/api/v2/maps/(?P<pk>[^/.]+)/(?P<field_name>regions)/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.maps.api.views.MapViewSet", "methods": ["GET"], "name": "maps-tkeywords", "pattern": "/api/v2/maps/(?P<pk>[^/.]+)/(?P<field_name>tkeywords)/?"}
+{"handler": "geonode.maps.api.views.MapViewSet", "methods": ["GET"], "name": "maps-tkeywords", "pattern": "/api/v2/maps/(?P<pk>[^/.]+)/(?P<field_name>tkeywords)/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.maps.api.views.MapViewSet", "methods": ["GET"], "name": "maps-linked-resources", "pattern": "/api/v2/maps/(?P<pk>[^/.]+)/(?P<field_name>linked_resources)/?"}
+{"handler": "geonode.maps.api.views.MapViewSet", "methods": ["GET"], "name": "maps-linked-resources", "pattern": "/api/v2/maps/(?P<pk>[^/.]+)/(?P<field_name>linked_resources)/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.maps.api.views.MapViewSet", "methods": ["GET"], "name": "maps-data", "pattern": "/api/v2/maps/(?P<pk>[^/.]+)/(?P<field_name>data)/?"}
+{"handler": "geonode.maps.api.views.MapViewSet", "methods": ["GET"], "name": "maps-data", "pattern": "/api/v2/maps/(?P<pk>[^/.]+)/(?P<field_name>data)/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.maps.api.views.MapViewSet", "methods": ["GET"], "name": "maps-keywords", "pattern": "/api/v2/maps/(?P<pk>[^/.]+)/(?P<field_name>keywords)/?"}
+{"handler": "geonode.maps.api.views.MapViewSet", "methods": ["GET"], "name": "maps-keywords", "pattern": "/api/v2/maps/(?P<pk>[^/.]+)/(?P<field_name>keywords)/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.documents.api.views.DocumentViewSet", "methods": ["GET", "PATCH"], "name": "documents-list", "pattern": "/api/v2/documents/?"}
+{"handler": "geonode.documents.api.views.DocumentViewSet", "methods": ["GET", "PATCH"], "name": "documents-list", "pattern": "/api/v2/documents/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.documents.api.views.DocumentViewSet", "methods": ["GET", "PATCH"], "name": "documents-detail", "pattern": "/api/v2/documents/(?P<pk>[^/.]+)/?"}
+{"handler": "geonode.documents.api.views.DocumentViewSet", "methods": ["GET", "PATCH"], "name": "documents-detail", "pattern": "/api/v2/documents/(?P<pk>[^/.]+)/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.documents.api.views.DocumentViewSet", "methods": ["GET"], "name": "documents-linked-resources", "pattern": "/api/v2/documents/(?P<pk>[^/.]+)/linked_resources/?"}
+{"handler": "geonode.documents.api.views.DocumentViewSet", "methods": ["GET"], "name": "documents-linked-resources", "pattern": "/api/v2/documents/(?P<pk>[^/.]+)/linked_resources/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.documents.api.views.DocumentViewSet", "methods": ["GET"], "name": "documents-executions", "pattern": "/api/v2/documents/(?P<pk>[^/.]+)/(?P<field_name>executions)/?"}
+{"handler": "geonode.documents.api.views.DocumentViewSet", "methods": ["GET"], "name": "documents-executions", "pattern": "/api/v2/documents/(?P<pk>[^/.]+)/(?P<field_name>executions)/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.documents.api.views.DocumentViewSet", "methods": ["GET"], "name": "documents-regions", "pattern": "/api/v2/documents/(?P<pk>[^/.]+)/(?P<field_name>regions)/?"}
+{"handler": "geonode.documents.api.views.DocumentViewSet", "methods": ["GET"], "name": "documents-regions", "pattern": "/api/v2/documents/(?P<pk>[^/.]+)/(?P<field_name>regions)/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.documents.api.views.DocumentViewSet", "methods": ["GET"], "name": "documents-tkeywords", "pattern": "/api/v2/documents/(?P<pk>[^/.]+)/(?P<field_name>tkeywords)/?"}
+{"handler": "geonode.documents.api.views.DocumentViewSet", "methods": ["GET"], "name": "documents-tkeywords", "pattern": "/api/v2/documents/(?P<pk>[^/.]+)/(?P<field_name>tkeywords)/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.documents.api.views.DocumentViewSet", "methods": ["GET"], "name": "documents-linked-resources", "pattern": "/api/v2/documents/(?P<pk>[^/.]+)/(?P<field_name>linked_resources)/?"}
+{"handler": "geonode.documents.api.views.DocumentViewSet", "methods": ["GET"], "name": "documents-linked-resources", "pattern": "/api/v2/documents/(?P<pk>[^/.]+)/(?P<field_name>linked_resources)/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.documents.api.views.DocumentViewSet", "methods": ["GET"], "name": "documents-data", "pattern": "/api/v2/documents/(?P<pk>[^/.]+)/(?P<field_name>data)/?"}
+{"handler": "geonode.documents.api.views.DocumentViewSet", "methods": ["GET"], "name": "documents-data", "pattern": "/api/v2/documents/(?P<pk>[^/.]+)/(?P<field_name>data)/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.documents.api.views.DocumentViewSet", "methods": ["GET"], "name": "documents-keywords", "pattern": "/api/v2/documents/(?P<pk>[^/.]+)/(?P<field_name>keywords)/?"}
+{"handler": "geonode.documents.api.views.DocumentViewSet", "methods": ["GET"], "name": "documents-keywords", "pattern": "/api/v2/documents/(?P<pk>[^/.]+)/(?P<field_name>keywords)/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.geoapps.api.views.GeoAppViewSet", "methods": ["GET", "PATCH", "POST"], "name": "geoapps-list", "pattern": "/api/v2/geoapps/?"}
+{"handler": "geonode.geoapps.api.views.GeoAppViewSet", "methods": ["GET", "PATCH", "POST"], "name": "geoapps-list", "pattern": "/api/v2/geoapps/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.geoapps.api.views.GeoAppViewSet", "methods": ["GET", "PATCH", "PUT"], "name": "geoapps-detail", "pattern": "/api/v2/geoapps/(?P<pk>[^/.]+)/?"}
+{"handler": "geonode.geoapps.api.views.GeoAppViewSet", "methods": ["GET", "PATCH", "PUT"], "name": "geoapps-detail", "pattern": "/api/v2/geoapps/(?P<pk>[^/.]+)/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.geoapps.api.views.GeoAppViewSet", "methods": ["GET"], "name": "geoapps-executions", "pattern": "/api/v2/geoapps/(?P<pk>[^/.]+)/(?P<field_name>executions)/?"}
+{"handler": "geonode.geoapps.api.views.GeoAppViewSet", "methods": ["GET"], "name": "geoapps-executions", "pattern": "/api/v2/geoapps/(?P<pk>[^/.]+)/(?P<field_name>executions)/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.geoapps.api.views.GeoAppViewSet", "methods": ["GET"], "name": "geoapps-regions", "pattern": "/api/v2/geoapps/(?P<pk>[^/.]+)/(?P<field_name>regions)/?"}
+{"handler": "geonode.geoapps.api.views.GeoAppViewSet", "methods": ["GET"], "name": "geoapps-regions", "pattern": "/api/v2/geoapps/(?P<pk>[^/.]+)/(?P<field_name>regions)/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.geoapps.api.views.GeoAppViewSet", "methods": ["GET"], "name": "geoapps-tkeywords", "pattern": "/api/v2/geoapps/(?P<pk>[^/.]+)/(?P<field_name>tkeywords)/?"}
+{"handler": "geonode.geoapps.api.views.GeoAppViewSet", "methods": ["GET"], "name": "geoapps-tkeywords", "pattern": "/api/v2/geoapps/(?P<pk>[^/.]+)/(?P<field_name>tkeywords)/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.geoapps.api.views.GeoAppViewSet", "methods": ["GET"], "name": "geoapps-linked-resources", "pattern": "/api/v2/geoapps/(?P<pk>[^/.]+)/(?P<field_name>linked_resources)/?"}
+{"handler": "geonode.geoapps.api.views.GeoAppViewSet", "methods": ["GET"], "name": "geoapps-linked-resources", "pattern": "/api/v2/geoapps/(?P<pk>[^/.]+)/(?P<field_name>linked_resources)/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.geoapps.api.views.GeoAppViewSet", "methods": ["GET"], "name": "geoapps-data", "pattern": "/api/v2/geoapps/(?P<pk>[^/.]+)/(?P<field_name>data)/?"}
+{"handler": "geonode.geoapps.api.views.GeoAppViewSet", "methods": ["GET"], "name": "geoapps-data", "pattern": "/api/v2/geoapps/(?P<pk>[^/.]+)/(?P<field_name>data)/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.geoapps.api.views.GeoAppViewSet", "methods": ["GET"], "name": "geoapps-keywords", "pattern": "/api/v2/geoapps/(?P<pk>[^/.]+)/(?P<field_name>keywords)/?"}
+{"handler": "geonode.geoapps.api.views.GeoAppViewSet", "methods": ["GET"], "name": "geoapps-keywords", "pattern": "/api/v2/geoapps/(?P<pk>[^/.]+)/(?P<field_name>keywords)/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.people.api.views.UserViewSet", "methods": ["DELETE", "GET", "PATCH", "POST"], "name": "users-list", "pattern": "/api/v2/users/?"}
+{"handler": "geonode.people.api.views.UserViewSet", "methods": ["DELETE", "GET", "PATCH", "POST"], "name": "users-list", "pattern": "/api/v2/users/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.people.api.views.UserViewSet", "methods": ["DELETE", "GET", "PATCH"], "name": "users-detail", "pattern": "/api/v2/users/(?P<pk>[^/.]+)/?"}
+{"handler": "geonode.people.api.views.UserViewSet", "methods": ["DELETE", "GET", "PATCH"], "name": "users-detail", "pattern": "/api/v2/users/(?P<pk>[^/.]+)/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.people.api.views.UserViewSet", "methods": ["GET"], "name": "users-groups", "pattern": "/api/v2/users/(?P<pk>[^/.]+)/groups/?"}
+{"handler": "geonode.people.api.views.UserViewSet", "methods": ["GET"], "name": "users-groups", "pattern": "/api/v2/users/(?P<pk>[^/.]+)/groups/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.people.api.views.UserViewSet", "methods": ["POST"], "name": "users-remove-from-group-manager", "pattern": "/api/v2/users/(?P<pk>[^/.]+)/remove_from_group_manager/?"}
+{"handler": "geonode.people.api.views.UserViewSet", "methods": ["POST"], "name": "users-remove-from-group-manager", "pattern": "/api/v2/users/(?P<pk>[^/.]+)/remove_from_group_manager/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.people.api.views.UserViewSet", "methods": ["GET"], "name": "users-resources", "pattern": "/api/v2/users/(?P<pk>[^/.]+)/resources/?"}
+{"handler": "geonode.people.api.views.UserViewSet", "methods": ["GET"], "name": "users-resources", "pattern": "/api/v2/users/(?P<pk>[^/.]+)/resources/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.people.api.views.UserViewSet", "methods": ["POST"], "name": "users-transfer-resources", "pattern": "/api/v2/users/(?P<pk>[^/.]+)/transfer_resources/?"}
+{"handler": "geonode.people.api.views.UserViewSet", "methods": ["POST"], "name": "users-transfer-resources", "pattern": "/api/v2/users/(?P<pk>[^/.]+)/transfer_resources/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.resource.api.views.ExecutionRequestViewset", "methods": ["GET"], "name": "executionrequest-list", "pattern": "/api/v2/executionrequest/?"}
+{"handler": "geonode.resource.api.views.ExecutionRequestViewset", "methods": ["GET"], "name": "executionrequest-list", "pattern": "/api/v2/executionrequest/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.resource.api.views.ExecutionRequestViewset", "methods": ["GET"], "name": "executionrequest-detail", "pattern": "/api/v2/executionrequest/(?P<pk>[^/.]+)/?"}
+{"handler": "geonode.resource.api.views.ExecutionRequestViewset", "methods": ["GET"], "name": "executionrequest-detail", "pattern": "/api/v2/executionrequest/(?P<pk>[^/.]+)/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.assets.views.AssetViewSet", "methods": ["DELETE", "GET", "PATCH"], "name": "assets-list", "pattern": "/api/v2/assets/?"}
+{"handler": "geonode.assets.views.AssetViewSet", "methods": ["DELETE", "GET", "PATCH"], "name": "assets-list", "pattern": "/api/v2/assets/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.assets.views.AssetViewSet", "methods": ["GET"], "name": "assets-download", "pattern": "/api/v2/assets/(?P<pk>\\d+)/download(?:/(?P<path>.*))?/?"}
+{"handler": "geonode.assets.views.AssetViewSet", "methods": ["GET"], "name": "assets-download", "pattern": "/api/v2/assets/(?P<pk>\\d+)/download(?:/(?P<path>.*))?/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.assets.views.AssetViewSet", "methods": ["GET"], "name": "assets-link", "pattern": "/api/v2/assets/(?P<pk>\\d+)/link(?:/(?P<path>.*))?/?"}
+{"handler": "geonode.assets.views.AssetViewSet", "methods": ["GET"], "name": "assets-link", "pattern": "/api/v2/assets/(?P<pk>\\d+)/link(?:/(?P<path>.*))?/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.assets.views.AssetViewSet", "methods": ["DELETE", "GET", "PATCH", "PUT"], "name": "assets-detail", "pattern": "/api/v2/assets/(?P<pk>[^/.]+)/?"}
+{"handler": "geonode.assets.views.AssetViewSet", "methods": ["DELETE", "GET", "PATCH", "PUT"], "name": "assets-detail", "pattern": "/api/v2/assets/(?P<pk>[^/.]+)/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.metadata.api.views.MetadataViewSet", "methods": ["GET"], "name": "metadata-list", "pattern": "/api/v2/metadata/?"}
+{"handler": "geonode.metadata.api.views.MetadataViewSet", "methods": ["GET"], "name": "metadata-list", "pattern": "/api/v2/metadata/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.metadata.api.views.MetadataViewSet", "methods": ["GET"], "name": "metadata-schema", "pattern": "/api/v2/metadata/schema(?:/(?P<pk>\\d+))?/?"}
+{"handler": "geonode.metadata.api.views.MetadataViewSet", "methods": ["GET"], "name": "metadata-schema", "pattern": "/api/v2/metadata/schema(?:/(?P<pk>\\d+))?/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.metadata.api.views.MetadataViewSet", "methods": ["GET", "PATCH", "PUT"], "name": "metadata-schema_instance", "pattern": "/api/v2/metadata/instance/(?P<pk>\\d+)/?"}
+{"handler": "geonode.metadata.api.views.MetadataViewSet", "methods": ["GET", "PATCH", "PUT"], "name": "metadata-schema_instance", "pattern": "/api/v2/metadata/instance/(?P<pk>\\d+)/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.metadata.api.views.MetadataViewSet", "methods": ["DELETE", "GET", "PUT"], "name": "metadata-sparse_field", "pattern": "/api/v2/metadata/sparse/(?P<pk>\\d+)/(?P<sparsekey>[A-Za-z0-9_\\-]+)/?"}
+{"handler": "geonode.metadata.api.views.MetadataViewSet", "methods": ["DELETE", "GET", "PUT"], "name": "metadata-sparse_field", "pattern": "/api/v2/metadata/sparse/(?P<pk>\\d+)/(?P<sparsekey>[A-Za-z0-9_\\-]+)/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.upload.api.views.UploadSizeLimitViewSet", "methods": ["GET", "POST"], "name": "upload-size-limits-list", "pattern": "/api/v2/upload-size-limits/?"}
+{"handler": "geonode.upload.api.views.UploadSizeLimitViewSet", "methods": ["GET", "POST"], "name": "upload-size-limits-list", "pattern": "/api/v2/upload-size-limits/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.upload.api.views.UploadSizeLimitViewSet", "methods": ["GET"], "name": "upload-size-limits-detail", "pattern": "/api/v2/upload-size-limits/(?P<pk>[^/.]+)/?"}
+{"handler": "geonode.upload.api.views.UploadSizeLimitViewSet", "methods": ["GET"], "name": "upload-size-limits-detail", "pattern": "/api/v2/upload-size-limits/(?P<pk>[^/.]+)/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.upload.api.views.UploadParallelismLimitViewSet", "methods": ["GET", "POST"], "name": "upload-parallelism-limits-list", "pattern": "/api/v2/upload-parallelism-limits/?"}
+{"handler": "geonode.upload.api.views.UploadParallelismLimitViewSet", "methods": ["GET", "POST"], "name": "upload-parallelism-limits-list", "pattern": "/api/v2/upload-parallelism-limits/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.upload.api.views.UploadParallelismLimitViewSet", "methods": ["GET"], "name": "upload-parallelism-limits-detail", "pattern": "/api/v2/upload-parallelism-limits/(?P<pk>[^/.]+)/?"}
+{"handler": "geonode.upload.api.views.UploadParallelismLimitViewSet", "methods": ["GET"], "name": "upload-parallelism-limits-detail", "pattern": "/api/v2/upload-parallelism-limits/(?P<pk>[^/.]+)/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "dynamic_rest.routers.DynamicRouter.get_api_root_view.<locals>.API", "methods": ["GET", "HEAD", "OPTIONS"], "name": "api-root", "pattern": "/api/v2/"}
+{"handler": "dynamic_rest.routers.DynamicRouter.get_api_root_view.<locals>.API", "methods": ["GET", "HEAD", "OPTIONS"], "name": "api-root", "pattern": "/api/v2/<drf_format_suffix:format>"}
+{"handler": "geonode.proxy.views.OWSListView", "methods": ["GET", "HEAD", "OPTIONS"], "name": "ows_endpoints", "pattern": "/api/ows_endpoints/"}
+{"handler": "geonode_mapstore_client.views.RequestConfigurationView", "methods": ["GET", "HEAD", "OPTIONS"], "name": "request-rules", "pattern": "/api/v2/reqrules"}
+{"handler": "geonode_mapstore_client.noxt.oidc.OIDCClientConfigView", "methods": ["GET", "HEAD", "OPTIONS"], "name": "mapstore-oidc-config", "pattern": "/api/v2/oidc/config/?"}
+{"handler": "geonode.base.api.views.GroupViewSet", "methods": ["DELETE", "GET", "PATCH", "POST"], "name": "group-profiles-list", "pattern": "/api/v2/groups/?"}
+{"handler": "geonode.base.api.views.GroupViewSet", "methods": ["DELETE", "GET", "PATCH", "POST"], "name": "group-profiles-list", "pattern": "/api/v2/groups/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.base.api.views.GroupViewSet", "methods": ["DELETE", "GET", "PATCH", "PUT"], "name": "group-profiles-detail", "pattern": "/api/v2/groups/(?P<pk>[^/.]+)/?"}
+{"handler": "geonode.base.api.views.GroupViewSet", "methods": ["DELETE", "GET", "PATCH", "PUT"], "name": "group-profiles-detail", "pattern": "/api/v2/groups/(?P<pk>[^/.]+)/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.base.api.views.GroupViewSet", "methods": ["GET"], "name": "group-profiles-managers", "pattern": "/api/v2/groups/(?P<pk>[^/.]+)/managers/?"}
+{"handler": "geonode.base.api.views.GroupViewSet", "methods": ["GET"], "name": "group-profiles-managers", "pattern": "/api/v2/groups/(?P<pk>[^/.]+)/managers/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.base.api.views.GroupViewSet", "methods": ["GET"], "name": "group-profiles-members", "pattern": "/api/v2/groups/(?P<pk>[^/.]+)/members/?"}
+{"handler": "geonode.base.api.views.GroupViewSet", "methods": ["GET"], "name": "group-profiles-members", "pattern": "/api/v2/groups/(?P<pk>[^/.]+)/members/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.base.api.views.GroupViewSet", "methods": ["GET"], "name": "group-profiles-resources", "pattern": "/api/v2/groups/(?P<pk>[^/.]+)/resources/?"}
+{"handler": "geonode.base.api.views.GroupViewSet", "methods": ["GET"], "name": "group-profiles-resources", "pattern": "/api/v2/groups/(?P<pk>[^/.]+)/resources/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.base.api.views.ResourceBaseViewSet", "methods": ["DELETE", "GET", "PATCH", "POST"], "name": "base-resources-list", "pattern": "/api/v2/resources/?"}
+{"handler": "geonode.base.api.views.ResourceBaseViewSet", "methods": ["DELETE", "GET", "PATCH", "POST"], "name": "base-resources-list", "pattern": "/api/v2/resources/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.base.api.views.ResourceBaseViewSet", "methods": ["GET"], "name": "base-resources-approved", "pattern": "/api/v2/resources/approved/?"}
+{"handler": "geonode.base.api.views.ResourceBaseViewSet", "methods": ["GET"], "name": "base-resources-approved", "pattern": "/api/v2/resources/approved/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.base.api.views.ResourceBaseViewSet", "methods": ["POST"], "name": "base-resources-delete-thumbnail", "pattern": "/api/v2/resources/(?P<resource_id>\\d+)/delete_thumbnail/?"}
+{"handler": "geonode.base.api.views.ResourceBaseViewSet", "methods": ["POST"], "name": "base-resources-delete-thumbnail", "pattern": "/api/v2/resources/(?P<resource_id>\\d+)/delete_thumbnail/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.base.api.views.ResourceBaseViewSet", "methods": ["GET"], "name": "base-resources-favorites", "pattern": "/api/v2/resources/favorites/?"}
+{"handler": "geonode.base.api.views.ResourceBaseViewSet", "methods": ["GET"], "name": "base-resources-favorites", "pattern": "/api/v2/resources/favorites/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.base.api.views.ResourceBaseViewSet", "methods": ["GET"], "name": "base-resources-featured", "pattern": "/api/v2/resources/featured/?"}
+{"handler": "geonode.base.api.views.ResourceBaseViewSet", "methods": ["GET"], "name": "base-resources-featured", "pattern": "/api/v2/resources/featured/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.base.api.views.ResourceBaseViewSet", "methods": ["GET"], "name": "base-resources-published", "pattern": "/api/v2/resources/published/?"}
+{"handler": "geonode.base.api.views.ResourceBaseViewSet", "methods": ["GET"], "name": "base-resources-published", "pattern": "/api/v2/resources/published/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.base.api.views.ResourceBaseViewSet", "methods": ["POST"], "name": "base-resources-resource-service-create", "pattern": "/api/v2/resources/create/(?P<resource_type>\\w+)/?"}
+{"handler": "geonode.base.api.views.ResourceBaseViewSet", "methods": ["POST"], "name": "base-resources-resource-service-create", "pattern": "/api/v2/resources/create/(?P<resource_type>\\w+)/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.base.api.views.ResourceBaseViewSet", "methods": ["GET"], "name": "base-resources-resource-types", "pattern": "/api/v2/resources/resource_types/?"}
+{"handler": "geonode.base.api.views.ResourceBaseViewSet", "methods": ["GET"], "name": "base-resources-resource-types", "pattern": "/api/v2/resources/resource_types/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.base.api.views.ResourceBaseViewSet", "methods": ["POST"], "name": "base-resources-set-thumb-from-bbox", "pattern": "/api/v2/resources/(?P<resource_id>\\d+)/set_thumbnail_from_bbox/?"}
+{"handler": "geonode.base.api.views.ResourceBaseViewSet", "methods": ["POST"], "name": "base-resources-set-thumb-from-bbox", "pattern": "/api/v2/resources/(?P<resource_id>\\d+)/set_thumbnail_from_bbox/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.base.api.views.ResourceBaseViewSet", "methods": ["DELETE", "GET", "PATCH", "PUT"], "name": "base-resources-detail", "pattern": "/api/v2/resources/(?P<pk>[^/.]+)/?"}
+{"handler": "geonode.base.api.views.ResourceBaseViewSet", "methods": ["DELETE", "GET", "PATCH", "PUT"], "name": "base-resources-detail", "pattern": "/api/v2/resources/(?P<pk>[^/.]+)/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.base.api.views.ResourceBaseViewSet", "methods": ["POST"], "name": "base-resources-assets", "pattern": "/api/v2/resources/(?P<pk>[^/.]+)/assets/?"}
+{"handler": "geonode.base.api.views.ResourceBaseViewSet", "methods": ["POST"], "name": "base-resources-assets", "pattern": "/api/v2/resources/(?P<pk>[^/.]+)/assets/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.base.api.views.ResourceBaseViewSet", "methods": ["DELETE"], "name": "base-resources-delete-asset", "pattern": "/api/v2/resources/(?P<pk>[^/.]+)/assets/(?P<asset_id>\\d+)/?"}
+{"handler": "geonode.base.api.views.ResourceBaseViewSet", "methods": ["DELETE"], "name": "base-resources-delete-asset", "pattern": "/api/v2/resources/(?P<pk>[^/.]+)/assets/(?P<asset_id>\\d+)/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.base.api.views.ResourceBaseViewSet", "methods": ["DELETE", "GET", "POST", "PUT"], "name": "base-resources-extra-metadata", "pattern": "/api/v2/resources/(?P<pk>[^/.]+)/extra_metadata/?"}
+{"handler": "geonode.base.api.views.ResourceBaseViewSet", "methods": ["DELETE", "GET", "POST", "PUT"], "name": "base-resources-extra-metadata", "pattern": "/api/v2/resources/(?P<pk>[^/.]+)/extra_metadata/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.base.api.views.ResourceBaseViewSet", "methods": ["DELETE", "POST"], "name": "base-resources-favorite", "pattern": "/api/v2/resources/(?P<pk>[^/.]+)/favorite/?"}
+{"handler": "geonode.base.api.views.ResourceBaseViewSet", "methods": ["DELETE", "POST"], "name": "base-resources-favorite", "pattern": "/api/v2/resources/(?P<pk>[^/.]+)/favorite/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.base.api.views.ResourceBaseViewSet", "methods": ["GET"], "name": "base-resources-asset", "pattern": "/api/v2/resources/(?P<pk>[^/.]+)/asset/?"}
+{"handler": "geonode.base.api.views.ResourceBaseViewSet", "methods": ["GET"], "name": "base-resources-asset", "pattern": "/api/v2/resources/(?P<pk>[^/.]+)/asset/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.base.api.views.ResourceBaseViewSet", "methods": ["GET"], "name": "base-resources-iso-metadata-xml", "pattern": "/api/v2/resources/(?P<pk>[^/.]+)/iso_metadata_xml/?"}
+{"handler": "geonode.base.api.views.ResourceBaseViewSet", "methods": ["GET"], "name": "base-resources-iso-metadata-xml", "pattern": "/api/v2/resources/(?P<pk>[^/.]+)/iso_metadata_xml/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.base.api.views.ResourceBaseViewSet", "methods": ["DELETE", "GET", "POST"], "name": "base-resources-linked_resources", "pattern": "/api/v2/resources/(?P<pk>[^/.]+)/linked_resources/?"}
+{"handler": "geonode.base.api.views.ResourceBaseViewSet", "methods": ["DELETE", "GET", "POST"], "name": "base-resources-linked_resources", "pattern": "/api/v2/resources/(?P<pk>[^/.]+)/linked_resources/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.base.api.views.ResourceBaseViewSet", "methods": ["PUT"], "name": "base-resources-resource-service-copy", "pattern": "/api/v2/resources/(?P<pk>[^/.]+)/copy/?"}
+{"handler": "geonode.base.api.views.ResourceBaseViewSet", "methods": ["PUT"], "name": "base-resources-resource-service-copy", "pattern": "/api/v2/resources/(?P<pk>[^/.]+)/copy/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.base.api.views.ResourceBaseViewSet", "methods": ["DELETE"], "name": "base-resources-resource-service-delete", "pattern": "/api/v2/resources/(?P<pk>[^/.]+)/delete/?"}
+{"handler": "geonode.base.api.views.ResourceBaseViewSet", "methods": ["DELETE"], "name": "base-resources-resource-service-delete", "pattern": "/api/v2/resources/(?P<pk>[^/.]+)/delete/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.base.api.views.ResourceBaseViewSet", "methods": ["DELETE", "GET", "PATCH", "PUT"], "name": "base-resources-perms-spec", "pattern": "/api/v2/resources/(?P<pk>[^/.]+)/permissions/?"}
+{"handler": "geonode.base.api.views.ResourceBaseViewSet", "methods": ["DELETE", "GET", "PATCH", "PUT"], "name": "base-resources-perms-spec", "pattern": "/api/v2/resources/(?P<pk>[^/.]+)/permissions/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.base.api.views.ResourceBaseViewSet", "methods": ["PUT"], "name": "base-resources-resource-service-update", "pattern": "/api/v2/resources/(?P<pk>[^/.]+)/update/?"}
+{"handler": "geonode.base.api.views.ResourceBaseViewSet", "methods": ["PUT"], "name": "base-resources-resource-service-update", "pattern": "/api/v2/resources/(?P<pk>[^/.]+)/update/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.base.api.views.ResourceBaseViewSet", "methods": ["PUT"], "name": "base-resources-set_thumbnail", "pattern": "/api/v2/resources/(?P<pk>[^/.]+)/set_thumbnail/?"}
+{"handler": "geonode.base.api.views.ResourceBaseViewSet", "methods": ["PUT"], "name": "base-resources-set_thumbnail", "pattern": "/api/v2/resources/(?P<pk>[^/.]+)/set_thumbnail/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.base.api.views.ResourceBaseViewSet", "methods": ["GET"], "name": "base-resources-keywords", "pattern": "/api/v2/resources/(?P<pk>[^/.]+)/(?P<field_name>keywords)/?"}
+{"handler": "geonode.base.api.views.ResourceBaseViewSet", "methods": ["GET"], "name": "base-resources-keywords", "pattern": "/api/v2/resources/(?P<pk>[^/.]+)/(?P<field_name>keywords)/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.base.api.views.ResourceBaseViewSet", "methods": ["GET"], "name": "base-resources-tkeywords", "pattern": "/api/v2/resources/(?P<pk>[^/.]+)/(?P<field_name>tkeywords)/?"}
+{"handler": "geonode.base.api.views.ResourceBaseViewSet", "methods": ["GET"], "name": "base-resources-tkeywords", "pattern": "/api/v2/resources/(?P<pk>[^/.]+)/(?P<field_name>tkeywords)/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.base.api.views.ResourceBaseViewSet", "methods": ["GET"], "name": "base-resources-regions", "pattern": "/api/v2/resources/(?P<pk>[^/.]+)/(?P<field_name>regions)/?"}
+{"handler": "geonode.base.api.views.ResourceBaseViewSet", "methods": ["GET"], "name": "base-resources-regions", "pattern": "/api/v2/resources/(?P<pk>[^/.]+)/(?P<field_name>regions)/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.base.api.views.ResourceBaseViewSet", "methods": ["GET"], "name": "base-resources-data", "pattern": "/api/v2/resources/(?P<pk>[^/.]+)/(?P<field_name>data)/?"}
+{"handler": "geonode.base.api.views.ResourceBaseViewSet", "methods": ["GET"], "name": "base-resources-data", "pattern": "/api/v2/resources/(?P<pk>[^/.]+)/(?P<field_name>data)/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.base.api.views.ResourceBaseViewSet", "methods": ["GET"], "name": "base-resources-executions", "pattern": "/api/v2/resources/(?P<pk>[^/.]+)/(?P<field_name>executions)/?"}
+{"handler": "geonode.base.api.views.ResourceBaseViewSet", "methods": ["GET"], "name": "base-resources-executions", "pattern": "/api/v2/resources/(?P<pk>[^/.]+)/(?P<field_name>executions)/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.base.api.views.ResourceBaseViewSet", "methods": ["GET"], "name": "base-resources-linked-resources", "pattern": "/api/v2/resources/(?P<pk>[^/.]+)/(?P<field_name>linked_resources)/?"}
+{"handler": "geonode.base.api.views.ResourceBaseViewSet", "methods": ["GET"], "name": "base-resources-linked-resources", "pattern": "/api/v2/resources/(?P<pk>[^/.]+)/(?P<field_name>linked_resources)/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.base.api.views.OwnerViewSet", "methods": ["GET"], "name": "owners-list", "pattern": "/api/v2/owners/?"}
+{"handler": "geonode.base.api.views.OwnerViewSet", "methods": ["GET"], "name": "owners-list", "pattern": "/api/v2/owners/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.base.api.views.OwnerViewSet", "methods": ["GET"], "name": "owners-detail", "pattern": "/api/v2/owners/(?P<pk>[^/.]+)/?"}
+{"handler": "geonode.base.api.views.OwnerViewSet", "methods": ["GET"], "name": "owners-detail", "pattern": "/api/v2/owners/(?P<pk>[^/.]+)/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.base.api.views.TopicCategoryViewSet", "methods": ["GET"], "name": "categories-list", "pattern": "/api/v2/categories/?"}
+{"handler": "geonode.base.api.views.TopicCategoryViewSet", "methods": ["GET"], "name": "categories-list", "pattern": "/api/v2/categories/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.base.api.views.TopicCategoryViewSet", "methods": ["GET"], "name": "categories-detail", "pattern": "/api/v2/categories/(?P<pk>[^/.]+)/?"}
+{"handler": "geonode.base.api.views.TopicCategoryViewSet", "methods": ["GET"], "name": "categories-detail", "pattern": "/api/v2/categories/(?P<pk>[^/.]+)/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.base.api.views.HierarchicalKeywordViewSet", "methods": ["GET"], "name": "keywords-list", "pattern": "/api/v2/keywords/?"}
+{"handler": "geonode.base.api.views.HierarchicalKeywordViewSet", "methods": ["GET"], "name": "keywords-list", "pattern": "/api/v2/keywords/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.base.api.views.HierarchicalKeywordViewSet", "methods": ["GET"], "name": "keywords-detail", "pattern": "/api/v2/keywords/(?P<pk>[^/.]+)/?"}
+{"handler": "geonode.base.api.views.HierarchicalKeywordViewSet", "methods": ["GET"], "name": "keywords-detail", "pattern": "/api/v2/keywords/(?P<pk>[^/.]+)/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.base.api.views.ThesaurusKeywordViewSet", "methods": ["GET"], "name": "tkeywords-list", "pattern": "/api/v2/tkeywords/?"}
+{"handler": "geonode.base.api.views.ThesaurusKeywordViewSet", "methods": ["GET"], "name": "tkeywords-list", "pattern": "/api/v2/tkeywords/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.base.api.views.ThesaurusKeywordViewSet", "methods": ["GET"], "name": "tkeywords-detail", "pattern": "/api/v2/tkeywords/(?P<pk>[^/.]+)/?"}
+{"handler": "geonode.base.api.views.ThesaurusKeywordViewSet", "methods": ["GET"], "name": "tkeywords-detail", "pattern": "/api/v2/tkeywords/(?P<pk>[^/.]+)/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.base.api.views.RegionViewSet", "methods": ["GET"], "name": "regions-list", "pattern": "/api/v2/regions/?"}
+{"handler": "geonode.base.api.views.RegionViewSet", "methods": ["GET"], "name": "regions-list", "pattern": "/api/v2/regions/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.base.api.views.RegionViewSet", "methods": ["GET"], "name": "regions-detail", "pattern": "/api/v2/regions/(?P<pk>[^/.]+)/?"}
+{"handler": "geonode.base.api.views.RegionViewSet", "methods": ["GET"], "name": "regions-detail", "pattern": "/api/v2/regions/(?P<pk>[^/.]+)/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.layers.api.views.DatasetViewSet", "methods": ["GET", "PATCH"], "name": "datasets-list", "pattern": "/api/v2/datasets/?"}
+{"handler": "geonode.layers.api.views.DatasetViewSet", "methods": ["GET", "PATCH"], "name": "datasets-list", "pattern": "/api/v2/datasets/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.layers.api.views.DatasetViewSet", "methods": ["PUT"], "name": "datasets-replace-metadata", "pattern": "/api/v2/datasets/(?P<pk>\\d+)/metadata/?"}
+{"handler": "geonode.layers.api.views.DatasetViewSet", "methods": ["PUT"], "name": "datasets-replace-metadata", "pattern": "/api/v2/datasets/(?P<pk>\\d+)/metadata/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.layers.api.views.DatasetViewSet", "methods": ["GET", "PATCH", "PUT"], "name": "datasets-detail", "pattern": "/api/v2/datasets/(?P<pk>[^/.]+)/?"}
+{"handler": "geonode.layers.api.views.DatasetViewSet", "methods": ["GET", "PATCH", "PUT"], "name": "datasets-detail", "pattern": "/api/v2/datasets/(?P<pk>[^/.]+)/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.layers.api.views.DatasetViewSet", "methods": ["GET"], "name": "datasets-maplayers", "pattern": "/api/v2/datasets/(?P<pk>[^/.]+)/maplayers/?"}
+{"handler": "geonode.layers.api.views.DatasetViewSet", "methods": ["GET"], "name": "datasets-maplayers", "pattern": "/api/v2/datasets/(?P<pk>[^/.]+)/maplayers/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.layers.api.views.DatasetViewSet", "methods": ["GET"], "name": "datasets-maps", "pattern": "/api/v2/datasets/(?P<pk>[^/.]+)/maps/?"}
+{"handler": "geonode.layers.api.views.DatasetViewSet", "methods": ["GET"], "name": "datasets-maps", "pattern": "/api/v2/datasets/(?P<pk>[^/.]+)/maps/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.layers.api.views.DatasetViewSet", "methods": ["PUT"], "name": "datasets-recalc_bbox", "pattern": "/api/v2/datasets/(?P<pk>[^/.]+)/recalc-bbox/?"}
+{"handler": "geonode.layers.api.views.DatasetViewSet", "methods": ["PUT"], "name": "datasets-recalc_bbox", "pattern": "/api/v2/datasets/(?P<pk>[^/.]+)/recalc-bbox/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.layers.api.views.DatasetViewSet", "methods": ["GET", "PUT"], "name": "datasets-timeseries", "pattern": "/api/v2/datasets/(?P<pk>[^/.]+)/timeseries/?"}
+{"handler": "geonode.layers.api.views.DatasetViewSet", "methods": ["GET", "PUT"], "name": "datasets-timeseries", "pattern": "/api/v2/datasets/(?P<pk>[^/.]+)/timeseries/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.layers.api.views.DatasetViewSet", "methods": ["GET"], "name": "datasets-styles", "pattern": "/api/v2/datasets/(?P<pk>[^/.]+)/(?P<field_name>styles)/?"}
+{"handler": "geonode.layers.api.views.DatasetViewSet", "methods": ["GET"], "name": "datasets-styles", "pattern": "/api/v2/datasets/(?P<pk>[^/.]+)/(?P<field_name>styles)/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.layers.api.views.DatasetViewSet", "methods": ["GET"], "name": "datasets-executions", "pattern": "/api/v2/datasets/(?P<pk>[^/.]+)/(?P<field_name>executions)/?"}
+{"handler": "geonode.layers.api.views.DatasetViewSet", "methods": ["GET"], "name": "datasets-executions", "pattern": "/api/v2/datasets/(?P<pk>[^/.]+)/(?P<field_name>executions)/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.layers.api.views.DatasetViewSet", "methods": ["GET"], "name": "datasets-regions", "pattern": "/api/v2/datasets/(?P<pk>[^/.]+)/(?P<field_name>regions)/?"}
+{"handler": "geonode.layers.api.views.DatasetViewSet", "methods": ["GET"], "name": "datasets-regions", "pattern": "/api/v2/datasets/(?P<pk>[^/.]+)/(?P<field_name>regions)/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.layers.api.views.DatasetViewSet", "methods": ["GET"], "name": "datasets-tkeywords", "pattern": "/api/v2/datasets/(?P<pk>[^/.]+)/(?P<field_name>tkeywords)/?"}
+{"handler": "geonode.layers.api.views.DatasetViewSet", "methods": ["GET"], "name": "datasets-tkeywords", "pattern": "/api/v2/datasets/(?P<pk>[^/.]+)/(?P<field_name>tkeywords)/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.layers.api.views.DatasetViewSet", "methods": ["GET"], "name": "datasets-attribute-set", "pattern": "/api/v2/datasets/(?P<pk>[^/.]+)/(?P<field_name>attribute_set)/?"}
+{"handler": "geonode.layers.api.views.DatasetViewSet", "methods": ["GET"], "name": "datasets-attribute-set", "pattern": "/api/v2/datasets/(?P<pk>[^/.]+)/(?P<field_name>attribute_set)/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.layers.api.views.DatasetViewSet", "methods": ["GET"], "name": "datasets-linked-resources", "pattern": "/api/v2/datasets/(?P<pk>[^/.]+)/(?P<field_name>linked_resources)/?"}
+{"handler": "geonode.layers.api.views.DatasetViewSet", "methods": ["GET"], "name": "datasets-linked-resources", "pattern": "/api/v2/datasets/(?P<pk>[^/.]+)/(?P<field_name>linked_resources)/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.layers.api.views.DatasetViewSet", "methods": ["GET"], "name": "datasets-data", "pattern": "/api/v2/datasets/(?P<pk>[^/.]+)/(?P<field_name>data)/?"}
+{"handler": "geonode.layers.api.views.DatasetViewSet", "methods": ["GET"], "name": "datasets-data", "pattern": "/api/v2/datasets/(?P<pk>[^/.]+)/(?P<field_name>data)/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.layers.api.views.DatasetViewSet", "methods": ["GET"], "name": "datasets-keywords", "pattern": "/api/v2/datasets/(?P<pk>[^/.]+)/(?P<field_name>keywords)/?"}
+{"handler": "geonode.layers.api.views.DatasetViewSet", "methods": ["GET"], "name": "datasets-keywords", "pattern": "/api/v2/datasets/(?P<pk>[^/.]+)/(?P<field_name>keywords)/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.maps.api.views.MapViewSet", "methods": ["GET", "PATCH", "POST"], "name": "maps-list", "pattern": "/api/v2/maps/?"}
+{"handler": "geonode.maps.api.views.MapViewSet", "methods": ["GET", "PATCH", "POST"], "name": "maps-list", "pattern": "/api/v2/maps/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.maps.api.views.MapViewSet", "methods": ["GET", "PATCH", "PUT"], "name": "maps-detail", "pattern": "/api/v2/maps/(?P<pk>[^/.]+)/?"}
+{"handler": "geonode.maps.api.views.MapViewSet", "methods": ["GET", "PATCH", "PUT"], "name": "maps-detail", "pattern": "/api/v2/maps/(?P<pk>[^/.]+)/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.maps.api.views.MapViewSet", "methods": ["GET"], "name": "maps-datasets", "pattern": "/api/v2/maps/(?P<pk>[^/.]+)/datasets/?"}
+{"handler": "geonode.maps.api.views.MapViewSet", "methods": ["GET"], "name": "maps-datasets", "pattern": "/api/v2/maps/(?P<pk>[^/.]+)/datasets/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.maps.api.views.MapViewSet", "methods": ["GET"], "name": "maps-maplayers", "pattern": "/api/v2/maps/(?P<pk>[^/.]+)/maplayers/?"}
+{"handler": "geonode.maps.api.views.MapViewSet", "methods": ["GET"], "name": "maps-maplayers", "pattern": "/api/v2/maps/(?P<pk>[^/.]+)/maplayers/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.maps.api.views.MapViewSet", "methods": ["GET"], "name": "maps-maplayers", "pattern": "/api/v2/maps/(?P<pk>[^/.]+)/(?P<field_name>maplayers)/?"}
+{"handler": "geonode.maps.api.views.MapViewSet", "methods": ["GET"], "name": "maps-maplayers", "pattern": "/api/v2/maps/(?P<pk>[^/.]+)/(?P<field_name>maplayers)/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.maps.api.views.MapViewSet", "methods": ["GET"], "name": "maps-executions", "pattern": "/api/v2/maps/(?P<pk>[^/.]+)/(?P<field_name>executions)/?"}
+{"handler": "geonode.maps.api.views.MapViewSet", "methods": ["GET"], "name": "maps-executions", "pattern": "/api/v2/maps/(?P<pk>[^/.]+)/(?P<field_name>executions)/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.maps.api.views.MapViewSet", "methods": ["GET"], "name": "maps-regions", "pattern": "/api/v2/maps/(?P<pk>[^/.]+)/(?P<field_name>regions)/?"}
+{"handler": "geonode.maps.api.views.MapViewSet", "methods": ["GET"], "name": "maps-regions", "pattern": "/api/v2/maps/(?P<pk>[^/.]+)/(?P<field_name>regions)/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.maps.api.views.MapViewSet", "methods": ["GET"], "name": "maps-tkeywords", "pattern": "/api/v2/maps/(?P<pk>[^/.]+)/(?P<field_name>tkeywords)/?"}
+{"handler": "geonode.maps.api.views.MapViewSet", "methods": ["GET"], "name": "maps-tkeywords", "pattern": "/api/v2/maps/(?P<pk>[^/.]+)/(?P<field_name>tkeywords)/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.maps.api.views.MapViewSet", "methods": ["GET"], "name": "maps-linked-resources", "pattern": "/api/v2/maps/(?P<pk>[^/.]+)/(?P<field_name>linked_resources)/?"}
+{"handler": "geonode.maps.api.views.MapViewSet", "methods": ["GET"], "name": "maps-linked-resources", "pattern": "/api/v2/maps/(?P<pk>[^/.]+)/(?P<field_name>linked_resources)/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.maps.api.views.MapViewSet", "methods": ["GET"], "name": "maps-data", "pattern": "/api/v2/maps/(?P<pk>[^/.]+)/(?P<field_name>data)/?"}
+{"handler": "geonode.maps.api.views.MapViewSet", "methods": ["GET"], "name": "maps-data", "pattern": "/api/v2/maps/(?P<pk>[^/.]+)/(?P<field_name>data)/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.maps.api.views.MapViewSet", "methods": ["GET"], "name": "maps-keywords", "pattern": "/api/v2/maps/(?P<pk>[^/.]+)/(?P<field_name>keywords)/?"}
+{"handler": "geonode.maps.api.views.MapViewSet", "methods": ["GET"], "name": "maps-keywords", "pattern": "/api/v2/maps/(?P<pk>[^/.]+)/(?P<field_name>keywords)/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.documents.api.views.DocumentViewSet", "methods": ["GET", "PATCH"], "name": "documents-list", "pattern": "/api/v2/documents/?"}
+{"handler": "geonode.documents.api.views.DocumentViewSet", "methods": ["GET", "PATCH"], "name": "documents-list", "pattern": "/api/v2/documents/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.documents.api.views.DocumentViewSet", "methods": ["GET", "PATCH"], "name": "documents-detail", "pattern": "/api/v2/documents/(?P<pk>[^/.]+)/?"}
+{"handler": "geonode.documents.api.views.DocumentViewSet", "methods": ["GET", "PATCH"], "name": "documents-detail", "pattern": "/api/v2/documents/(?P<pk>[^/.]+)/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.documents.api.views.DocumentViewSet", "methods": ["GET"], "name": "documents-linked-resources", "pattern": "/api/v2/documents/(?P<pk>[^/.]+)/linked_resources/?"}
+{"handler": "geonode.documents.api.views.DocumentViewSet", "methods": ["GET"], "name": "documents-linked-resources", "pattern": "/api/v2/documents/(?P<pk>[^/.]+)/linked_resources/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.documents.api.views.DocumentViewSet", "methods": ["GET"], "name": "documents-executions", "pattern": "/api/v2/documents/(?P<pk>[^/.]+)/(?P<field_name>executions)/?"}
+{"handler": "geonode.documents.api.views.DocumentViewSet", "methods": ["GET"], "name": "documents-executions", "pattern": "/api/v2/documents/(?P<pk>[^/.]+)/(?P<field_name>executions)/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.documents.api.views.DocumentViewSet", "methods": ["GET"], "name": "documents-regions", "pattern": "/api/v2/documents/(?P<pk>[^/.]+)/(?P<field_name>regions)/?"}
+{"handler": "geonode.documents.api.views.DocumentViewSet", "methods": ["GET"], "name": "documents-regions", "pattern": "/api/v2/documents/(?P<pk>[^/.]+)/(?P<field_name>regions)/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.documents.api.views.DocumentViewSet", "methods": ["GET"], "name": "documents-tkeywords", "pattern": "/api/v2/documents/(?P<pk>[^/.]+)/(?P<field_name>tkeywords)/?"}
+{"handler": "geonode.documents.api.views.DocumentViewSet", "methods": ["GET"], "name": "documents-tkeywords", "pattern": "/api/v2/documents/(?P<pk>[^/.]+)/(?P<field_name>tkeywords)/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.documents.api.views.DocumentViewSet", "methods": ["GET"], "name": "documents-linked-resources", "pattern": "/api/v2/documents/(?P<pk>[^/.]+)/(?P<field_name>linked_resources)/?"}
+{"handler": "geonode.documents.api.views.DocumentViewSet", "methods": ["GET"], "name": "documents-linked-resources", "pattern": "/api/v2/documents/(?P<pk>[^/.]+)/(?P<field_name>linked_resources)/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.documents.api.views.DocumentViewSet", "methods": ["GET"], "name": "documents-data", "pattern": "/api/v2/documents/(?P<pk>[^/.]+)/(?P<field_name>data)/?"}
+{"handler": "geonode.documents.api.views.DocumentViewSet", "methods": ["GET"], "name": "documents-data", "pattern": "/api/v2/documents/(?P<pk>[^/.]+)/(?P<field_name>data)/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.documents.api.views.DocumentViewSet", "methods": ["GET"], "name": "documents-keywords", "pattern": "/api/v2/documents/(?P<pk>[^/.]+)/(?P<field_name>keywords)/?"}
+{"handler": "geonode.documents.api.views.DocumentViewSet", "methods": ["GET"], "name": "documents-keywords", "pattern": "/api/v2/documents/(?P<pk>[^/.]+)/(?P<field_name>keywords)/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.geoapps.api.views.GeoAppViewSet", "methods": ["GET", "PATCH", "POST"], "name": "geoapps-list", "pattern": "/api/v2/geoapps/?"}
+{"handler": "geonode.geoapps.api.views.GeoAppViewSet", "methods": ["GET", "PATCH", "POST"], "name": "geoapps-list", "pattern": "/api/v2/geoapps/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.geoapps.api.views.GeoAppViewSet", "methods": ["GET", "PATCH", "PUT"], "name": "geoapps-detail", "pattern": "/api/v2/geoapps/(?P<pk>[^/.]+)/?"}
+{"handler": "geonode.geoapps.api.views.GeoAppViewSet", "methods": ["GET", "PATCH", "PUT"], "name": "geoapps-detail", "pattern": "/api/v2/geoapps/(?P<pk>[^/.]+)/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.geoapps.api.views.GeoAppViewSet", "methods": ["GET"], "name": "geoapps-executions", "pattern": "/api/v2/geoapps/(?P<pk>[^/.]+)/(?P<field_name>executions)/?"}
+{"handler": "geonode.geoapps.api.views.GeoAppViewSet", "methods": ["GET"], "name": "geoapps-executions", "pattern": "/api/v2/geoapps/(?P<pk>[^/.]+)/(?P<field_name>executions)/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.geoapps.api.views.GeoAppViewSet", "methods": ["GET"], "name": "geoapps-regions", "pattern": "/api/v2/geoapps/(?P<pk>[^/.]+)/(?P<field_name>regions)/?"}
+{"handler": "geonode.geoapps.api.views.GeoAppViewSet", "methods": ["GET"], "name": "geoapps-regions", "pattern": "/api/v2/geoapps/(?P<pk>[^/.]+)/(?P<field_name>regions)/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.geoapps.api.views.GeoAppViewSet", "methods": ["GET"], "name": "geoapps-tkeywords", "pattern": "/api/v2/geoapps/(?P<pk>[^/.]+)/(?P<field_name>tkeywords)/?"}
+{"handler": "geonode.geoapps.api.views.GeoAppViewSet", "methods": ["GET"], "name": "geoapps-tkeywords", "pattern": "/api/v2/geoapps/(?P<pk>[^/.]+)/(?P<field_name>tkeywords)/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.geoapps.api.views.GeoAppViewSet", "methods": ["GET"], "name": "geoapps-linked-resources", "pattern": "/api/v2/geoapps/(?P<pk>[^/.]+)/(?P<field_name>linked_resources)/?"}
+{"handler": "geonode.geoapps.api.views.GeoAppViewSet", "methods": ["GET"], "name": "geoapps-linked-resources", "pattern": "/api/v2/geoapps/(?P<pk>[^/.]+)/(?P<field_name>linked_resources)/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.geoapps.api.views.GeoAppViewSet", "methods": ["GET"], "name": "geoapps-data", "pattern": "/api/v2/geoapps/(?P<pk>[^/.]+)/(?P<field_name>data)/?"}
+{"handler": "geonode.geoapps.api.views.GeoAppViewSet", "methods": ["GET"], "name": "geoapps-data", "pattern": "/api/v2/geoapps/(?P<pk>[^/.]+)/(?P<field_name>data)/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.geoapps.api.views.GeoAppViewSet", "methods": ["GET"], "name": "geoapps-keywords", "pattern": "/api/v2/geoapps/(?P<pk>[^/.]+)/(?P<field_name>keywords)/?"}
+{"handler": "geonode.geoapps.api.views.GeoAppViewSet", "methods": ["GET"], "name": "geoapps-keywords", "pattern": "/api/v2/geoapps/(?P<pk>[^/.]+)/(?P<field_name>keywords)/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.people.api.views.UserViewSet", "methods": ["DELETE", "GET", "PATCH", "POST"], "name": "users-list", "pattern": "/api/v2/users/?"}
+{"handler": "geonode.people.api.views.UserViewSet", "methods": ["DELETE", "GET", "PATCH", "POST"], "name": "users-list", "pattern": "/api/v2/users/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.people.api.views.UserViewSet", "methods": ["DELETE", "GET", "PATCH"], "name": "users-detail", "pattern": "/api/v2/users/(?P<pk>[^/.]+)/?"}
+{"handler": "geonode.people.api.views.UserViewSet", "methods": ["DELETE", "GET", "PATCH"], "name": "users-detail", "pattern": "/api/v2/users/(?P<pk>[^/.]+)/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.people.api.views.UserViewSet", "methods": ["GET"], "name": "users-groups", "pattern": "/api/v2/users/(?P<pk>[^/.]+)/groups/?"}
+{"handler": "geonode.people.api.views.UserViewSet", "methods": ["GET"], "name": "users-groups", "pattern": "/api/v2/users/(?P<pk>[^/.]+)/groups/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.people.api.views.UserViewSet", "methods": ["POST"], "name": "users-remove-from-group-manager", "pattern": "/api/v2/users/(?P<pk>[^/.]+)/remove_from_group_manager/?"}
+{"handler": "geonode.people.api.views.UserViewSet", "methods": ["POST"], "name": "users-remove-from-group-manager", "pattern": "/api/v2/users/(?P<pk>[^/.]+)/remove_from_group_manager/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.people.api.views.UserViewSet", "methods": ["GET"], "name": "users-resources", "pattern": "/api/v2/users/(?P<pk>[^/.]+)/resources/?"}
+{"handler": "geonode.people.api.views.UserViewSet", "methods": ["GET"], "name": "users-resources", "pattern": "/api/v2/users/(?P<pk>[^/.]+)/resources/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.people.api.views.UserViewSet", "methods": ["POST"], "name": "users-transfer-resources", "pattern": "/api/v2/users/(?P<pk>[^/.]+)/transfer_resources/?"}
+{"handler": "geonode.people.api.views.UserViewSet", "methods": ["POST"], "name": "users-transfer-resources", "pattern": "/api/v2/users/(?P<pk>[^/.]+)/transfer_resources/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.resource.api.views.ExecutionRequestViewset", "methods": ["GET"], "name": "executionrequest-list", "pattern": "/api/v2/executionrequest/?"}
+{"handler": "geonode.resource.api.views.ExecutionRequestViewset", "methods": ["GET"], "name": "executionrequest-list", "pattern": "/api/v2/executionrequest/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.resource.api.views.ExecutionRequestViewset", "methods": ["GET"], "name": "executionrequest-detail", "pattern": "/api/v2/executionrequest/(?P<pk>[^/.]+)/?"}
+{"handler": "geonode.resource.api.views.ExecutionRequestViewset", "methods": ["GET"], "name": "executionrequest-detail", "pattern": "/api/v2/executionrequest/(?P<pk>[^/.]+)/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.assets.views.AssetViewSet", "methods": ["DELETE", "GET", "PATCH"], "name": "assets-list", "pattern": "/api/v2/assets/?"}
+{"handler": "geonode.assets.views.AssetViewSet", "methods": ["DELETE", "GET", "PATCH"], "name": "assets-list", "pattern": "/api/v2/assets/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.assets.views.AssetViewSet", "methods": ["GET"], "name": "assets-download", "pattern": "/api/v2/assets/(?P<pk>\\d+)/download(?:/(?P<path>.*))?/?"}
+{"handler": "geonode.assets.views.AssetViewSet", "methods": ["GET"], "name": "assets-download", "pattern": "/api/v2/assets/(?P<pk>\\d+)/download(?:/(?P<path>.*))?/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.assets.views.AssetViewSet", "methods": ["GET"], "name": "assets-link", "pattern": "/api/v2/assets/(?P<pk>\\d+)/link(?:/(?P<path>.*))?/?"}
+{"handler": "geonode.assets.views.AssetViewSet", "methods": ["GET"], "name": "assets-link", "pattern": "/api/v2/assets/(?P<pk>\\d+)/link(?:/(?P<path>.*))?/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.assets.views.AssetViewSet", "methods": ["DELETE", "GET", "PATCH", "PUT"], "name": "assets-detail", "pattern": "/api/v2/assets/(?P<pk>[^/.]+)/?"}
+{"handler": "geonode.assets.views.AssetViewSet", "methods": ["DELETE", "GET", "PATCH", "PUT"], "name": "assets-detail", "pattern": "/api/v2/assets/(?P<pk>[^/.]+)/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.metadata.api.views.MetadataViewSet", "methods": ["GET"], "name": "metadata-list", "pattern": "/api/v2/metadata/?"}
+{"handler": "geonode.metadata.api.views.MetadataViewSet", "methods": ["GET"], "name": "metadata-list", "pattern": "/api/v2/metadata/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.metadata.api.views.MetadataViewSet", "methods": ["GET"], "name": "metadata-schema", "pattern": "/api/v2/metadata/schema(?:/(?P<pk>\\d+))?/?"}
+{"handler": "geonode.metadata.api.views.MetadataViewSet", "methods": ["GET"], "name": "metadata-schema", "pattern": "/api/v2/metadata/schema(?:/(?P<pk>\\d+))?/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.metadata.api.views.MetadataViewSet", "methods": ["GET", "PATCH", "PUT"], "name": "metadata-schema_instance", "pattern": "/api/v2/metadata/instance/(?P<pk>\\d+)/?"}
+{"handler": "geonode.metadata.api.views.MetadataViewSet", "methods": ["GET", "PATCH", "PUT"], "name": "metadata-schema_instance", "pattern": "/api/v2/metadata/instance/(?P<pk>\\d+)/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.metadata.api.views.MetadataViewSet", "methods": ["DELETE", "GET", "PUT"], "name": "metadata-sparse_field", "pattern": "/api/v2/metadata/sparse/(?P<pk>\\d+)/(?P<sparsekey>[A-Za-z0-9_\\-]+)/?"}
+{"handler": "geonode.metadata.api.views.MetadataViewSet", "methods": ["DELETE", "GET", "PUT"], "name": "metadata-sparse_field", "pattern": "/api/v2/metadata/sparse/(?P<pk>\\d+)/(?P<sparsekey>[A-Za-z0-9_\\-]+)/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.upload.api.views.UploadSizeLimitViewSet", "methods": ["GET", "POST"], "name": "upload-size-limits-list", "pattern": "/api/v2/upload-size-limits/?"}
+{"handler": "geonode.upload.api.views.UploadSizeLimitViewSet", "methods": ["GET", "POST"], "name": "upload-size-limits-list", "pattern": "/api/v2/upload-size-limits/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.upload.api.views.UploadSizeLimitViewSet", "methods": ["GET"], "name": "upload-size-limits-detail", "pattern": "/api/v2/upload-size-limits/(?P<pk>[^/.]+)/?"}
+{"handler": "geonode.upload.api.views.UploadSizeLimitViewSet", "methods": ["GET"], "name": "upload-size-limits-detail", "pattern": "/api/v2/upload-size-limits/(?P<pk>[^/.]+)/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.upload.api.views.UploadParallelismLimitViewSet", "methods": ["GET", "POST"], "name": "upload-parallelism-limits-list", "pattern": "/api/v2/upload-parallelism-limits/?"}
+{"handler": "geonode.upload.api.views.UploadParallelismLimitViewSet", "methods": ["GET", "POST"], "name": "upload-parallelism-limits-list", "pattern": "/api/v2/upload-parallelism-limits/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "geonode.upload.api.views.UploadParallelismLimitViewSet", "methods": ["GET"], "name": "upload-parallelism-limits-detail", "pattern": "/api/v2/upload-parallelism-limits/(?P<pk>[^/.]+)/?"}
+{"handler": "geonode.upload.api.views.UploadParallelismLimitViewSet", "methods": ["GET"], "name": "upload-parallelism-limits-detail", "pattern": "/api/v2/upload-parallelism-limits/(?P<pk>[^/.]+)/?\\.(?P<format>[a-z0-9]+)/?"}
+{"handler": "dynamic_rest.routers.DynamicRouter.get_api_root_view.<locals>.API", "methods": ["GET", "HEAD", "OPTIONS"], "name": "api-root", "pattern": "/api/v2/"}
+{"handler": "dynamic_rest.routers.DynamicRouter.get_api_root_view.<locals>.API", "methods": ["GET", "HEAD", "OPTIONS"], "name": "api-root", "pattern": "/api/v2/<drf_format_suffix:format>"}

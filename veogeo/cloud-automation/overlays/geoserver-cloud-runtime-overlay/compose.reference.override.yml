@@ -1,0 +1,33 @@
+# Local runtime configuration for cloud-reference-compose.yml. This is the
+# standalone GeoServer Cloud stack whose gateway service is named `gateway`.
+x-runtime-geoserver-env: &runtime-geoserver-env
+  GEOSERVER_BASE_PATH: ${GEOSERVER_BASE_PATH-/geoserver}
+
+services:
+  gateway:
+    image: ${GEOSERVER_CLOUD_IMAGE_NAMESPACE:-geoservercloud}/geoserver-cloud-gateway:${GEOSERVER_CLOUD_VERSION:-3.0.2.1}
+    environment:
+      <<: *runtime-geoserver-env
+      SPRING_APPLICATION_JSON: >-
+        {"spring":{"cloud":{"gateway":{"server":{"webmvc":{"globalcors":{"cors-configurations":{"[/**]":{"allowedOrigins":"${GEOSERVER_CORS_ALLOWED_ORIGINS:-*}"}}}}}}}}}
+  wfs:
+    image: ${GEOSERVER_CLOUD_IMAGE_NAMESPACE:-geoservercloud}/geoserver-cloud-wfs:${GEOSERVER_CLOUD_VERSION:-3.0.2.1}
+    environment: *runtime-geoserver-env
+  wms:
+    image: ${GEOSERVER_CLOUD_IMAGE_NAMESPACE:-geoservercloud}/geoserver-cloud-wms:${GEOSERVER_CLOUD_VERSION:-3.0.2.1}
+    environment: *runtime-geoserver-env
+  wcs:
+    image: ${GEOSERVER_CLOUD_IMAGE_NAMESPACE:-geoservercloud}/geoserver-cloud-wcs:${GEOSERVER_CLOUD_VERSION:-3.0.2.1}
+    environment: *runtime-geoserver-env
+  wps:
+    image: ${GEOSERVER_CLOUD_IMAGE_NAMESPACE:-geoservercloud}/geoserver-cloud-wps:${GEOSERVER_CLOUD_VERSION:-3.0.2.1}
+    environment: *runtime-geoserver-env
+  restconfig:
+    image: ${GEOSERVER_CLOUD_IMAGE_NAMESPACE:-geoservercloud}/geoserver-cloud-rest:${GEOSERVER_CLOUD_VERSION:-3.0.2.1}
+    environment: *runtime-geoserver-env
+  webui:
+    image: ${GEOSERVER_CLOUD_IMAGE_NAMESPACE:-geoservercloud}/geoserver-cloud-webui:${GEOSERVER_CLOUD_VERSION:-3.0.2.1}
+    environment: *runtime-geoserver-env
+  gwc:
+    image: ${GEOSERVER_CLOUD_IMAGE_NAMESPACE:-geoservercloud}/geoserver-cloud-gwc:${GEOSERVER_CLOUD_VERSION:-3.0.2.1}
+    environment: *runtime-geoserver-env

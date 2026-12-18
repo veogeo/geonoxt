@@ -1,0 +1,213 @@
+from types import SimpleNamespace
+from unittest.mock import MagicMock, patch
+
+from django.contrib.auth.models import AnonymousUser
+from django.http import QueryDict
+from django.test import SimpleTestCase, override_settings
+from django.urls import resolve
+from geonode.base.models import ResourceBase
+from rest_framework.exceptions import PermissionDenied, ValidationError
+from rest_framework.test import APIRequestFactory, force_authenticate
+from veogeo_geonode_api.query import filter_ids
+from veogeo_geonode_api_catalog.api.v4 import views as catalog
+from veogeo_geonode_api_groups.api.v4 import views as groups
+from veogeo_geonode_api_metadata.api.v4 import views as metadata
+from veogeo_geonode_api_resources.api.v4.bulk import ResourceBulkView
+from veogeo_geonode_api_resources.api.v4.views import ResourceView
+
+
+class V4EquivalencesTests(SimpleTestCase):
+    def setUp(self):
+        self.factory = APIRequestFactory()
+        self.user = SimpleNamespace(is_authenticated=True)
+
+    def call(self, method, path, data=None, *, authenticated=True, **headers):
+        factory_method = getattr(self.factory, method)
+        request = factory_method(path, data, format="json", **headers) if data is not None else factory_method(path, **headers)
+        force_authenticate(request, user=self.user if authenticated else AnonymousUser())
+        match = resolve(path)
+        return match.func(request, **match.kwargs)
+
+    @override_settings(
+        SITEURL="https://catalog.example/",
+        VEOGEO_API_V4_OWS_URL="https://user:pass@ogc.example/ows?access_token=private&other=secret",
+        CATALOGUE={"default": {"URL": "/catalogue/csw?api_key=private"}},
+        API_LOCKDOWN=False,
+    )
+    def test_federation_only_announces_public_ows_and_csw_links(self):
+        response = self.call("get", "/api/v4/ows-endpoints/", authenticated=False)
+        self.assertEqual(response.status_code, 200)
+        endpoints = {item["attributes"]["service"]: item["attributes"]["url"] for item in response.data["data"]}
+        self.assertEqual(endpoints["OGC:WMS"], "https://ogc.example/ows?service=WMS&request=GetCapabilities&version=1.3.0")
+        self.assertEqual(endpoints["OGC:CSW"], "https://catalog.example/catalogue/csw")
+        self.assertEqual(set(endpoints), {"OGC:WMS", "OGC:WCS", "OGC:WFS", "OGC:CSW", "WWW:LINK"})
+
+    @override_settings(API_LOCKDOWN=True)
+    def test_anonymous_ows_discovery_respects_site_lockdown(self):
+        response = self.call("get", "/api/v4/ows-endpoints/", authenticated=False)
+        self.assertEqual(response.status_code, 403)
+
+    def test_alternate_and_ids_are_intersected_in_the_queryset(self):
+        request = SimpleNamespace(query_params=QueryDict("filter[alternates]=ws%3Aone,ws%3Atwo&filter[ids]=2,7"))
+        with patch.object(ResourceView, "get_queryset", return_value=ResourceBase.objects.all()):
+            query = ResourceView().filter_queryset(request).query
+        sql, params = query.sql_with_params()
+        self.assertIn('"alternate" IN', sql)
+        self.assertIn('"id" IN', sql)
+        self.assertEqual(params, ("ws:one", "ws:two", "dataset", 2, 7))
+
+    def test_bad_id_lists_fail_instead_of_widening_query(self):
+        queryset = MagicMock()
+        invalid = ("", "0", "-3", "9223372036854775808", "1,,2", "1&filter[ids]=2", ",".join(["1"] * 101))
+        for value in invalid:
+            with self.subTest(value=value), self.assertRaises(ValidationError):
+                filter_ids(queryset, QueryDict(f"filter[ids]={value}"))
+        queryset.filter.assert_not_called()
+
+    def test_group_lists_apply_the_correct_id_space(self):
+        request = SimpleNamespace(query_params=QueryDict("filter[ids]=4&filter[auth-group-ids]=9"))
+        with patch.object(groups, "_visible_groups") as visible:
+            groups._filtered_groups(request)
+        visible.return_value.filter.assert_called_once_with(pk__in=[4])
+        visible.return_value.filter.return_value.filter.assert_called_once_with(group_id__in=[9])
+
+    def test_group_category_filters_use_canonical_category_identifiers(self):
+        for query, expected in (
+            ("filter[category]=research", {"categories__slug": "research"}),
+            ("filter[category-ids]=3,8", {"categories__pk__in": [3, 8]}),
+        ):
+            with self.subTest(query=query), patch.object(groups, "_visible_groups") as visible:
+                request = SimpleNamespace(query_params=QueryDict(query))
+                groups._filtered_groups(request)
+                visible.return_value.filter.assert_called_once_with(**expected)
+
+    @override_settings(
+        API_LOCKDOWN=False,
+        ADMIN_MODERATE_UPLOADS=False,
+        RESOURCE_PUBLISHING=False,
+        GROUP_PRIVATE_RESOURCES=False,
+    )
+    def test_group_category_counts_only_include_visible_profiles_and_resources(self):
+        request = SimpleNamespace(
+            query_params=QueryDict("filter[resource-type]=dataset"),
+            user=SimpleNamespace(is_authenticated=True, is_superuser=True),
+        )
+        group_queryset = MagicMock()
+        group_queryset.filter.return_value.values_list.return_value.annotate.return_value = [(4, 2)]
+        resource_queryset = MagicMock()
+        resource_queryset.values.return_value.annotate.return_value = [{
+            "group__groupprofile__categories__pk": 4,
+            "polymorphic_ctype__model": "dataset",
+            "is_approved": True,
+            "is_published": True,
+            "count": 3,
+        }]
+        resource_queryset.filter.return_value = resource_queryset
+        with (
+            patch.object(catalog.GroupProfile, "objects") as groups_manager,
+            patch.object(catalog.ResourceBase, "objects") as resources_manager,
+            patch.object(catalog, "get_visible_resources", return_value=resource_queryset),
+        ):
+            groups_manager.exclude.return_value = group_queryset
+            resources_manager.filter.return_value = resource_queryset
+            result = catalog.GroupCategoryView().resource_counts(request, [4])
+        self.assertEqual(result[4]["group-count"], 2)
+        counts = result[4]["resource-counts"]
+        self.assertEqual(counts["all"], {"total": 3, "visible": 3, "approved": 3, "published": 3})
+        self.assertEqual(counts["dataset"], counts["all"])
+
+    def test_contextual_schema_checks_visibility_before_loading_schema(self):
+        resource = SimpleNamespace(pk=7, metadata_only=True, polymorphic_ctype=SimpleNamespace(model="dataset"))
+        schema = {"properties": {"title": {"type": "string"}}}
+        with (
+            patch.object(metadata, "get_visible_resources") as visible,
+            patch.object(metadata.permissions_registry, "user_has_perm", side_effect=[False, True, True]),
+            patch.object(metadata.metadata_manager, "get_schema", return_value=schema) as get_schema,
+        ):
+            visible.return_value.get.return_value = resource
+            hidden = self.call("get", "/api/v4/metadata/instances/7/schema/")
+            self.assertEqual(hidden.status_code, 404)
+            get_schema.assert_not_called()
+            shown = self.call("get", "/api/v4/metadata/instances/7/schema/", HTTP_ACCEPT="application/schema+json")
+        self.assertEqual(shown.status_code, 200)
+        self.assertEqual(shown.accepted_media_type, "application/schema+json")
+        self.assertEqual(shown.data["geonode:resource"]["id"], "7")
+        self.assertTrue(shown.data["geonode:resource"]["can-edit"])
+        self.assertEqual(shown["Cache-Control"], "private, no-store")
+        self.assertNotIn("geonode:resource", schema)
+
+    def test_delete_batch_preflights_all_permissions_before_deletion(self):
+        items = [{"type": "resources", "id": str(pk)} for pk in (7, 8)]
+        with (
+            patch.object(ResourceBulkView, "_check_write_site"),
+            patch.object(ResourceBulkView, "_writable_resource", side_effect=[object(), PermissionDenied()]),
+            patch.object(ResourceBulkView, "_delete_resource") as delete,
+        ):
+            response = self.call("delete", "/api/v4/resources/bulk/", {"data": items})
+        self.assertEqual(response.status_code, 403)
+        delete.assert_not_called()
+
+    def test_all_batch_routes_reject_duplicate_ids_and_query_filters(self):
+        for kind in ("resources", "groups", "assets"):
+            path = f"/api/v4/{kind}/bulk/"
+            item = {"type": kind, "id": "7"}
+            with self.subTest(kind=kind):
+                self.assertEqual(self.call("patch", path, {"data": [item, item]}).status_code, 400)
+                request = self.factory.delete(f"{path}?filter[ids]=7", {"data": [item]}, format="json")
+                force_authenticate(request, user=self.user)
+                self.assertEqual(resolve(path).func(request).status_code, 400)
+
+    @override_settings(API_LOCKDOWN=False)
+    def test_public_schema_describes_installed_collections_and_group_ids(self):
+        root = self.call("get", "/api/v4/", authenticated=False)
+        self.assertEqual(root.status_code, 200)
+        self.assertTrue(root.data["collections"]["groups"].endswith("/api/v4/schema/groups/"))
+        response = self.call("get", "/api/v4/schema/groups/", authenticated=False)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["resource"]["properties"]["type"]["const"], "groups")
+        self.assertIn("filter[auth-group-ids]", response.data["filters"])
+        self.assertIn({"path": "groups/bulk/", "methods": ["POST", "PATCH", "DELETE", "OPTIONS"]}, response.data["routes"])
+        self.assertEqual(self.call("get", "/api/v4/schema/uninstalled/", authenticated=False).status_code, 404)
+
+    def test_bulk_map_creation_validates_all_items_before_enqueuing(self):
+        self.user.username = "creator"
+        good = {"type": "resources", "attributes": {"title": "Maps"}}
+        malformed = {"type": "resources", "attributes": {"title": ""}}
+        with (
+            patch.object(ResourceBulkView, "_create_permission"),
+            patch.object(ResourceBulkView, "_enqueue_map") as enqueue,
+        ):
+            response = self.call("post", "/api/v4/maps/bulk/", {"data": [good, malformed]})
+            self.assertEqual(response.status_code, 400, response.data)
+            enqueue.assert_not_called()
+
+    def test_attribute_statistics_require_dataset_owner_or_administrator(self):
+        from veogeo_geonode_api_resources.api.v4 import actions
+
+        self.user.pk = 16
+        self.user.is_superuser = False
+        row = SimpleNamespace(pk=43, attribute="height", count=10, last_stats_updated=None)
+        for name in (
+            "description", "attribute_label", "attribute_type", "visible", "display_order", "featureinfo_type",
+            "min", "max", "average", "median", "stddev", "sum", "unique_values",
+        ):
+            setattr(row, name, None)
+        fields = MagicMock()
+        fields.order_by.return_value.filter.return_value = [row]
+        dataset = SimpleNamespace(owner_id=15, get_self_resource=lambda: None, attributes=fields)
+        path = "/api/v4/datasets/10/attributes/"
+        match = resolve(path)
+        with (
+            patch.object(ResourceView, "_writable_resource", return_value=SimpleNamespace(get_real_instance=lambda: dataset)),
+            patch.object(actions.permissions_registry, "user_has_perm", return_value=False),
+        ):
+            regular = self.call("get", path)
+            self.assertNotIn("statistics", regular.data["data"][0]["attributes"])
+            request = self.factory.get(path, {"include": "statistics"})
+            force_authenticate(request, user=self.user)
+            self.assertEqual(match.func(request, **match.kwargs).status_code, 403)
+            dataset.owner_id = self.user.pk
+            request = self.factory.get(path, {"include": "statistics"})
+            force_authenticate(request, user=self.user)
+            result = match.func(request, **match.kwargs)
+            self.assertEqual(result.data["data"][0]["attributes"]["statistics"]["count"], 10)

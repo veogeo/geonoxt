@@ -1,0 +1,51 @@
+--- a/geonoxt/gsxt_rest.py
++++ b/geonoxt/gsxt_rest.py
+@@ -16,7 +16,7 @@
+ from django.utils import timezone
+ from rest_framework.authentication import SessionAuthentication
+ from rest_framework.parsers import BaseParser
+-from rest_framework.permissions import IsAuthenticated
++from rest_framework.permissions import AllowAny, IsAuthenticated
+ from rest_framework.views import APIView
+ 
+ from geonode.geoserver.helpers import style_update
+@@ -302,7 +302,7 @@
+     return f"Bearer {token}"
+ 
+ 
+-def _print_upstream_request(method, path, request, query_params=None, body=None):
++def _print_upstream_request(method, path, request, query_params=None, body=None, anonymous=False):
+     url = _print_service_url(path, query_params)
+     if not url:
+         response = requests.Response()
+@@ -312,7 +312,9 @@
+         response._content_consumed = True
+         return response
+     try:
+-        headers = {"Authorization": _print_auth_header(request)}
++        headers = {}
++        if not anonymous:
++            headers["Authorization"] = _print_auth_header(request)
+         for header in ("Accept", "Content-Type"):
+             if request.headers.get(header):
+                 headers[header] = request.headers[header]
+@@ -1145,6 +1145,13 @@
+     authentication_classes = (GeoNodeCloudJWTAuthentication, SessionAuthentication)
+     permission_classes = (IsAuthenticated,)
+ 
++    def get_permissions(self):
++        # Public visitors need print capabilities to initialize MapStore. The
++        # actual print and PDF routes remain authenticated and permission checked.
++        if self.request.method == "GET" and self.kwargs.get("print_path") == "info.json":
++            return [AllowAny()]
++        return super().get_permissions()
++
+     def get(self, request, print_path):
+         if print_path == "info.json":
+             upstream = _print_upstream_request(
+@@ -1152,4 +1159,5 @@
+                 "info.json",
+                 request,
+                 query_params={"url": _print_service_url("info.json")},
++                anonymous=True,
+             )

@@ -1,0 +1,114 @@
+name: GeoNoXT Cloud Run on merged PR
+
+on:
+  push:
+    branches: [cn-vg]
+  pull_request:
+    branches: [cn-vg]
+    types: [opened, synchronize, reopened]
+
+permissions:
+  contents: read
+  pull-requests: read
+
+concurrency:
+  group: geonoxt-cloud-run-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  BUNDLE: veogeo/cloud-automation
+  MAPSTORE_DIR: _sources/mapstore
+
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    outputs:
+      deploy: ${{ steps.gate.outputs.deploy }}
+    steps:
+      - id: gate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          deploy=false
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            matches=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls" --jq "[.[] | select(.base.ref == \"cn-vg\" and .merged_at != null and .merge_commit_sha == \"$GITHUB_SHA\")] | length")
+            if [[ "$matches" -gt 0 ]]; then deploy=true; fi
+          fi
+          echo "deploy=$deploy" >> "$GITHUB_OUTPUT"
+
+  verify-and-build:
+    needs: gate
+    if: github.event_name == 'pull_request' || needs.gate.outputs.deploy == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Read pinned MapStore source
+        id: pins
+        run: |
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import json, os
+          from pathlib import Path
+          m=json.loads((Path(os.environ['BUNDLE'])/'deployments/cloud-run/overlays/geonode-cloud-runtime/environment.lock.json').read_text())['mapstore']
+          print('commit='+m['commit'])
+          print('tag=mapstore-client-'+m['version']+'-'+m['commit'][:12])
+          print('wheel='+m['wheel_filename'])
+          PY
+      - name: Checkout pinned MapStore provenance
+        uses: actions/checkout@v4
+        with:
+          repository: veogeo/geonoxt-mapstore-client
+          ref: ${{ steps.pins.outputs.commit }}
+          path: _sources/mapstore
+      - name: Fetch and verify published wheel
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.pins.outputs.tag }}
+          WHEEL: ${{ steps.pins.outputs.wheel }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/mapstore-wheel"
+          gh release download "$TAG" --repo veogeo/geonoxt-mapstore-client --pattern "$WHEEL" --dir "$RUNNER_TEMP/mapstore-wheel"
+          echo "MAPSTORE_CLIENT_WHEEL_PATH=$RUNNER_TEMP/mapstore-wheel/$WHEEL" >> "$GITHUB_ENV"
+          echo "MAPSTORE_SOURCE_REPO_ROOT=$GITHUB_WORKSPACE/_sources/mapstore" >> "$GITHUB_ENV"
+          echo "NOXT_GEONODE_REPO_ROOT=$GITHUB_WORKSPACE" >> "$GITHUB_ENV"
+      - name: Verify pinned inputs
+        run: python3 "$BUNDLE/deployments/cloud-run/overlays/geonode-cloud-runtime/verify-environment.py"
+      - name: Materialize and check overlay
+        run: |
+          python3 "$BUNDLE/deployments/cloud-run/overlays/geonode-cloud-runtime/prepare_context.py" --repo-root "$GITHUB_WORKSPACE" --output "$RUNNER_TEMP/context-check"
+      - name: Build GeoNoXT image
+        if: needs.gate.outputs.deploy == 'true'
+        run: |
+          export IMAGE="geonoxt-local:git-$GITHUB_SHA"
+          bash "$BUNDLE/deployments/cloud-run/overlays/geonode-cloud-runtime/build-local-image.sh"
+      - name: Authenticate to Google Cloud
+        if: needs.gate.outputs.deploy == 'true'
+        uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: projects/166414900085/locations/global/workloadIdentityPools/geonoxt-github/providers/cn-vg
+          service_account: geonoxt-github-deploy@geonoxt-dev-1.iam.gserviceaccount.com
+      - name: Set up gcloud
+        if: needs.gate.outputs.deploy == 'true'
+        uses: google-github-actions/setup-gcloud@v3
+      - name: Publish immutable image and update GeoNoXT
+        if: needs.gate.outputs.deploy == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          REG=us-central1-docker.pkg.dev
+          IMAGE="$REG/geonoxt-dev-1/geonoxt-dev-images/geonoxt:git-$GITHUB_SHA"
+          gcloud auth configure-docker "$REG" --quiet
+          docker tag "geonoxt-local:git-$GITHUB_SHA" "$IMAGE"
+          docker push "$IMAGE"
+          DIGEST=$(gcloud artifacts docker images describe "$IMAGE" --project=geonoxt-dev-1 --format='value(image_summary.digest)')
+          [[ "$DIGEST" == sha256:* ]]
+          PINNED="${IMAGE%:*}@$DIGEST"
+          gcloud run services update geonoxt-dev-geonode --project=geonoxt-dev-1 --region=us-central1 --image="$PINNED" --quiet
+          gcloud run services describe geonoxt-dev-geonode --project=geonoxt-dev-1 --region=us-central1 --format='value(status.latestReadyRevisionName)'
+          echo "Deployed $PINNED from $GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"

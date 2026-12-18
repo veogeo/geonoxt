@@ -1,0 +1,49 @@
+# Metadata API v4 contract
+
+The metadata plugin adds:
+
+| Route | Behavior and authorization |
+| --- | --- |
+| `GET /api/v4/metadata/` | Discovery links to the current schema and resource-specific instances. |
+| `GET /api/v4/metadata/schema/` | Returns the configured GeoNode JSON Schema; `lang` selects the schema language. |
+| `GET /api/v4/metadata/instances/{resource-id}/` | Returns the schema instance only when the caller can view the resource. |
+| `PUT /api/v4/metadata/instances/{resource-id}/` | Updates the full instance through GeoNode's metadata manager; requires metadata-change permission and updates the resource and CSW metadata. |
+| `PATCH /api/v4/metadata/instances/{resource-id}/` | Applies a partial instance through the same metadata manager, permission, and side-effect path. |
+| `GET /api/v4/metadata/instances/{resource-id}/sparse/{key}/` | Reads one sparse value after resource view permission checks. |
+| `PUT /api/v4/metadata/instances/{resource-id}/sparse/{key}/` | Upserts a string/null value after metadata-change permission checks; enforces the model's 64-character key and 1024-character value bounds and rejects schema-key collisions. |
+| `DELETE /api/v4/metadata/instances/{resource-id}/sparse/{key}/` | Deletes a sparse value after metadata-change permission checks. |
+| `GET /api/v4/metadata/options/{kind}/` | One bounded, searchable option collection for metadata forms. Kinds: `users`, `resources`, `regions`, `keywords`, `groups`, `categories`, `licenses`, and `thesaurus-keywords`. |
+
+Instance and sparse reads hide inaccessible resources with 404. The schema
+instance is returned as `application/schema-instance+json`; the schema uses
+`application/schema+json`. Sparse values retain the old `{ "value": ... }`
+shape. Full/partial instance updates use GeoNode's existing metadata manager,
+tracking context, handler/indexing behavior, and CSW update path. Handler or
+side-effect errors are returned in `extraErrors` with status 422; verify the
+complete handler set against GeoNode integration tests before cutover.
+
+## Unified option collection
+
+All former metadata autocomplete endpoints return the same JSON:API shape:
+`data: [{type: "metadata-options", id, attributes: {label}}]`, bounded
+pagination (`page[number]`, `page[size]`, maximum size 100), and `q` search.
+The legacy parameter `sysid` is accepted as an alias for `thesaurus`; clients
+should use the explicit `thesaurus` parameter. `exclude` removes one resource
+ID from resource suggestions. User and resource suggestions follow GeoNode's
+existing visibility rules. Group suggestions use `GroupProfile` IDs and hide
+private groups from non-members. Category IDs remain category identifiers;
+thesaurus IDs remain the stable `about` URI. Other option IDs are model IDs.
+
+| Old route | V4 route |
+| --- | --- |
+| `autocomplete/users` | `options/users/` |
+| `autocomplete/resources` | `options/resources/` |
+| `autocomplete/regions` | `options/regions/` |
+| `autocomplete/hkeywords` | `options/keywords/` |
+| `autocomplete/groups` | `options/groups/` |
+| `autocomplete/categories` | `options/categories/` |
+| `autocomplete/licenses` | `options/licenses/` |
+| `autocomplete/thesaurus/{id}/keywords` | `options/thesaurus-keywords/?thesaurus={id}` |
+
+This deliberately normalizes Select2's inconsistent `results` / string-list
+shapes. First-party clients must read `data[].id` and `data[].attributes.label`.
