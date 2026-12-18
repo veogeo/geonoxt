@@ -109,7 +109,7 @@ jobs:
             git show "$BEFORE:$lock" > "$RUNNER_TEMP/previous-lock.json"
           else
             # Initial adoption retains the already deployed GeoServer pins.
-            git show "HEAD^:deployments/cloud-run/overlays/geonode-cloud-runtime/environment.lock.json" > "$RUNNER_TEMP/previous-lock.json"
+            cp "$lock" "$RUNNER_TEMP/previous-lock.json"
           fi
           bash "$BUNDLE/promote-geoserver.sh" "$RUNNER_TEMP/previous-lock.json"
       - name: Publish immutable image and update GeoNoXT
