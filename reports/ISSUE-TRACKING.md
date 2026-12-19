@@ -3,7 +3,7 @@
 ## Estado de aceptación
 
 - [#121](https://github.com/veogeo/geonoxt/issues/121), [MapStore #10](https://github.com/veogeo/geonoxt-mapstore-client/issues/10) y [MapStore #26](https://github.com/veogeo/geonoxt-mapstore-client/issues/26) cerrados tras revisión autorizada. [Chrome, intento 2](https://github.com/veogeo/geonoxt/actions/runs/50533729258/attempts/2) confirmó el catálogo, el selector y el primer toque. La demora ocasional anterior no se reprodujo.
-- [GeoServer #33](https://github.com/veogeo/geoserver-cloud/issues/33) sigue abierto. COG y NetCDF pasaron en [Cloud Run](https://console.cloud.google.com/run/jobs/executions/details/us-central1/geonoxt-content-lab-2v4pv?project=166414900085), junto con Excel y KMZ en [exportaciones](https://console.cloud.google.com/run/jobs/executions/details/us-central1/geonoxt-content-lab-lxksj?project=166414900085). KML independiente devolvió 400 en WFS.
+- [GeoServer #33](https://github.com/veogeo/geoserver-cloud/issues/33) cerrado por decisión del usuario de conservar solo KMZ. Excel y KMZ pasaron en [exportaciones](https://console.cloud.google.com/run/jobs/executions/details/us-central1/geonoxt-content-lab-lxksj?project=166414900085); COG y NetCDF clásico/4 pasaron en [Cloud Run](https://console.cloud.google.com/run/jobs/executions/details/us-central1/geonoxt-content-lab-2v4pv?project=166414900085). KML independiente queda fuera del alcance.
 - [#119](https://github.com/veogeo/geonoxt/issues/119) sigue abierto. Publicaciones y revisión activa verificadas. Falta evidencia de la entrega de la conversación a Codex Cloud.
 
 ## Historial de verificaciones
