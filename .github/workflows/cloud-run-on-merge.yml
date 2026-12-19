@@ -125,6 +125,7 @@ jobs:
           DIGEST=$(gcloud artifacts docker images describe "$IMAGE" --project=geonoxt-dev-1 --format='value(image_summary.digest)')
           [[ "$DIGEST" == sha256:* ]]
           PINNED="${IMAGE%:*}@$DIGEST"
+          echo "PINNED=$PINNED" >> "$GITHUB_ENV"
           gcloud run services update geonoxt-dev-geonode --project=geonoxt-dev-1 --region=us-central1 --image="$PINNED" --quiet
           gcloud run services describe geonoxt-dev-geonode --project=geonoxt-dev-1 --region=us-central1 --format='value(status.latestReadyRevisionName)'
       - name: Refresh WPS cache when requested
