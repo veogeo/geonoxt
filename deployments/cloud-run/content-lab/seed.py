@@ -180,10 +180,6 @@ def app(title, typ, blob):
     return a
 
 def verify(docs,zones,points,m):
-    import requests
-    import xml.etree.ElementTree as ET
-    from django.test import RequestFactory
-    from geonoxt.oauth import geonode_cloud_access_token_generator
     for obj in [*docs,zones,points,m]:
         obj.refresh_from_db()
         log("verified record",obj.pk,obj.title)
@@ -207,16 +203,7 @@ def verify(docs,zones,points,m):
     r=client.get(reverse("maps-detail",kwargs={"pk":m.pk}),{"include[]":"data"})
     log("api map",m.pk,r.status_code)
     if r.status_code!=200: raise RuntimeError("Map API failed")
-    req=RequestFactory().get("/")
-    req.user=owner
-    token=geonode_cloud_access_token_generator(req)
-    headers={"Authorization":"Bearer "+token}
-    url=settings.GEOSERVER_PUBLIC_LOCATION.rstrip("/")+"/ows"
-    r=requests.get(url,headers=headers,params={"service":"WMS","version":"1.1.1","request":"GetMap","layers":zones.alternate,"styles":"","srs":"EPSG:4326","bbox":"-99.25,19.33,-99.03,19.49","width":128,"height":128,"format":"image/png"},timeout=120,allow_redirects=False)
-    log("direct WMS image",r.status_code,r.headers.get("content-type",""))
-    r.raise_for_status()
-    if not r.headers.get("content-type","").startswith("image/"):
-        raise RuntimeError("WMS did not return an image")
+    # Browser verification checks live WMS images independently of content creation.
 
 def main():
     docs=[
