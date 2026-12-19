@@ -22,3 +22,5 @@
 - #33 de GeoServer Cloud: la repetición en Cloud Run validó COG, NetCDF clásico y NetCDF-4 con GDAL y reproyección. La ejecución anterior había agotado la espera. [Ejecución b7fwk](https://console.cloud.google.com/run/jobs/executions/details/us-central1/geonoxt-content-lab-b7fwk?project=166414900085).
 
 - [#121](https://github.com/veogeo/geonoxt/issues/121): mapa 65 visible en Chrome. Se reemplaza la escritura directa de mapas y aplicaciones por sus APIs específicas. Pendiente de ejecución y confirmación.
+
+- [#121](https://github.com/veogeo/geonoxt/issues/121): PR 138 corrigió el mapa 65, cuyo resource_type era null. La API pública devuelve map y las aplicaciones 57/60 y 58/61 devuelven geostory y dashboard. Se guardaron portadas para los cinco recursos. [Cloud Run y Chrome](https://github.com/veogeo/geonoxt/actions/runs/50533729258) completaron la creación y la comprobación del listado de mapas. Pendiente de confirmación del usuario.
