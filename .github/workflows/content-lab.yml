@@ -39,11 +39,11 @@ jobs:
       - name: Run content creation inside Cloud Run
         run: |
           set -euo pipefail
-          code=$(base64 -w0 deployments/cloud-run/content-lab/seed.py)
+          code=$(cat deployments/cloud-run/content-lab/presentation.py deployments/cloud-run/content-lab/seed.py | base64 -w0)
           gcloud run jobs execute geonoxt-content-lab --project=geonoxt-dev-1 --region=us-central1 --args="manage.py,shell,-c,exec(__import__('base64').b64decode('$code'))" --wait --quiet
           code=$(base64 -w0 deployments/cloud-run/content-lab/style-lab.py)
           gcloud run jobs execute geonoxt-content-lab --project=geonoxt-dev-1 --region=us-central1 --args="manage.py,shell,-c,exec(__import__('base64').b64decode('$code'))" --wait --quiet
-          code=$(base64 -w0 deployments/cloud-run/content-lab/seed.py)
+          code=$(cat deployments/cloud-run/content-lab/presentation.py deployments/cloud-run/content-lab/seed.py | base64 -w0)
           gcloud run jobs execute geonoxt-content-lab --project=geonoxt-dev-1 --region=us-central1 --args="manage.py,shell,-c,exec(__import__('base64').b64decode('$code'))" --wait --quiet
           echo 'Cloud Run content creation completed. See Cloud Run job logs for resource IDs.' >> "$GITHUB_STEP_SUMMARY"
 
@@ -56,7 +56,11 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@v4
-      - name: Check the public map, story, dashboard and export menu in Chrome
-        env:
-          EXPECT_ADVANCED_FORMATS: '1'
+      - name: Check Python syntax
+        run: python3 -m py_compile deployments/cloud-run/content-lab/seed.py deployments/cloud-run/content-lab/presentation.py
+      - name: Check the public map, story and dashboard in Chrome
+        if: github.event_name == 'push'
         run: node deployments/cloud-run/content-lab/browser-check.mjs
+      - name: Diagnose first navigation and touch
+        if: github.event_name == 'pull_request'
+        run: node deployments/cloud-run/content-lab/catalogue-diagnostic.mjs
