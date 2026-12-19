@@ -61,10 +61,22 @@ try {
   console.log('CATALOGUE mobile target',JSON.stringify(point),'page',JSON.stringify(await snapshot()));
   if(point){
     opened=false;
+    const hit=await evaluate(`(()=>{const p=${JSON.stringify(point)};window.__touchTrace=[];
+      for(const type of ['touchstart','click']) document.addEventListener(type,e=>{
+        const t=e.target;window.__touchTrace.push({type,tag:t.tagName,cls:t.className?.toString().slice(0,100),
+          anchor:t.closest('a')?.getAttribute('href'),card:!!t.closest('.ms-resource-card')});
+      },true);
+      return document.elementsFromPoint(p.x,p.y).slice(0,8).map(t=>({tag:t.tagName,cls:t.className?.toString().slice(0,100),
+        anchor:t.closest('a')?.getAttribute('href')}));})()`);
+    console.log('CATALOGUE hit',JSON.stringify(hit));
     const before=await evaluate('location.pathname+location.hash');
     const tap=async()=>{await call('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:point.x,y:point.y}]});await call('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});await sleep(3000);};
     await tap();const first=await evaluate('location.pathname+location.hash'),firstOpened=opened;
-    console.log('CATALOGUE mobile navigation',JSON.stringify({before,first,after:await evaluate('location.pathname+location.hash')}));
+    console.log('CATALOGUE mobile navigation',JSON.stringify({before,first,opened:firstOpened,
+      trace:await evaluate('window.__touchTrace'),after:await evaluate('location.pathname+location.hash'),
+      body:await evaluate('document.body.innerText.slice(0,240)')}));
+    const tabs=await (await fetch('http://127.0.0.1:9222/json/list')).json();
+    console.log('CATALOGUE tabs',JSON.stringify(tabs.map(t=>({type:t.type,url:t.url?.split('?')[0]}))));
     if(first===before && !firstOpened) failed=true;
   } else failed=true;
   console.log('CATALOGUE mobile errors',JSON.stringify(failures.slice(0,12)));
