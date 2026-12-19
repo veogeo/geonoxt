@@ -1,7 +1,7 @@
 # Laboratorio de contenido CDMX
 
 Escenario sintético y didáctico: seis zonas, seis estaciones, dos PDF,
-un mapa, una GeoStory y un tablero. Los datos no describen riesgos reales.
+un mapa, dos GeoStories y dos tableros. Los datos no describen riesgos reales.
 
 El flujo `content-lab.yml` se ejecuta tras un PR fusionado en `cn-vg`
 que modifica estos archivos. Utiliza la imagen desplegada de GeoNoXT y
@@ -13,7 +13,18 @@ La carga reutiliza los recursos identificados por nombre y propietario,
 espera las importaciones asíncronas y actualiza los documentos MapStore
 del laboratorio. Verifica registros, archivos vinculados, estilos,
 respuestas de las API y solicitudes WFS, WMS y WPS directas con JWT.
-Los mensajes CONTENT_LAB y los errores están en los registros de la tarea.
-La ejecución no sustituye una revisión visual en el navegador.
+Los estilos de tres niveles se aplican únicamente a las capas del laboratorio.
+Los mensajes CONTENT_LAB y STYLE_LAB y los errores están en los registros
+de la tarea. Chrome comprueba las páginas públicas y las superficies de mapa
+de las historias y tableros.
 
 Seguimiento: https://github.com/veogeo/geonoxt/issues/121
+
+## Exportaciones raster
+
+Tras desplegar, `cloud-run-on-merge.yml` ejecuta `verify-raster.py` en
+Cloud Run sobre el raster sintético. Solicita una vista de 64 × 64 con
+reproyección de EPSG:4326 a EPSG:3857 y abre COG, NetCDF clásico y NetCDF-4
+con GDAL. Comprueba dimensiones, proyección, estructura COG y cabeceras.
+WCS 2 permite solicitar la vista con subset, scaleSize y outputCrs.
+La prueba crea el raster una sola vez y reutiliza el recurso.
