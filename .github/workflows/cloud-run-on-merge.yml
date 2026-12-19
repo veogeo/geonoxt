@@ -127,12 +127,27 @@ jobs:
           PINNED="${IMAGE%:*}@$DIGEST"
           gcloud run services update geonoxt-dev-geonode --project=geonoxt-dev-1 --region=us-central1 --image="$PINNED" --quiet
           gcloud run services describe geonoxt-dev-geonode --project=geonoxt-dev-1 --region=us-central1 --format='value(status.latestReadyRevisionName)'
-      - name: Verify raster exports in Cloud Run
+      - name: Refresh WPS cache when requested
+        if: needs.gate.outputs.deploy == 'true'
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          if git diff --quiet "$BEFORE" "$GITHUB_SHA" -- deployments/cloud-run/wps-cache-refresh.json; then
+            exit 0
+          fi
+          expected=$(python3 -c 'import json,os; m=json.load(open("deployments/cloud-run/wps-cache-refresh.json")); l=json.load(open(os.environ["BUNDLE"]+"/deployments/cloud-run/overlays/geonode-cloud-runtime/environment.lock.json"))["geoserver_cloud"]; assert m["source_commit"]==l["source_commit"] and m["digest"]==l["artifact_registry_image_digests"]["geoserver-cloud-wps"]; print(m["digest"])')
+          image=$(gcloud run services describe geonoxt-dev-geoserver-wps --project=geonoxt-dev-1 --region=us-central1 --format='value(spec.template.spec.containers[0].image)')
+          [[ "$image" == *"@$expected" ]]
+          gcloud run services update geonoxt-dev-geoserver-wps --project=geonoxt-dev-1 --region=us-central1 --image="$image" --revision-suffix="refresh-${GITHUB_SHA:0:8}" --quiet
+      - name: Verify exports in Cloud Run
         if: needs.gate.outputs.deploy == 'true'
         run: |
           set -euo pipefail
           image=$(gcloud run services describe geonoxt-dev-geonode --project=geonoxt-dev-1 --region=us-central1 --format='value(spec.template.spec.containers[0].image)')
           gcloud run jobs update geonoxt-content-lab --project=geonoxt-dev-1 --region=us-central1 --image="$image" --quiet
           code=$(base64 -w0 deployments/cloud-run/content-lab/verify-raster.py)
+          gcloud run jobs execute geonoxt-content-lab --project=geonoxt-dev-1 --region=us-central1 --args="manage.py,shell,-c,exec(__import__('base64').b64decode('$code'))" --wait --quiet
+          code=$(base64 -w0 deployments/cloud-run/content-lab/verify-exports.py)
           gcloud run jobs execute geonoxt-content-lab --project=geonoxt-dev-1 --region=us-central1 --args="manage.py,shell,-c,exec(__import__('base64').b64decode('$code'))" --wait --quiet
           echo "Deployed $PINNED from $GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
