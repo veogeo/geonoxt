@@ -63,7 +63,7 @@ def build_presentations(m,docs):
     links="".join('<li><a href="/catalogue/#/document/%s">%s</a></li>' % (d.pk,d.title) for d in docs)
     cover={"id":"cover","type":"title","title":"Portada","cover":True,"contents":[
         {**text("cover-text","<h1>Resiliencia urbana en CDMX</h1><p>Una exploración de seis zonas sintéticas.</p>"),
-         "size":"large","align":"center","background":bg("cover-image","image")}]}
+         "size":"large","align":"center","theme":{"value":"cover","cover":{"color":"#ffffff","backgroundColor":"rgba(16,46,58,0.9)"}},"background":bg("cover-image","image")}]}
     sections=[cover,
       paragraph("intro","La pregunta",[
         text("intro-text","<h2>¿Cómo leer el territorio?</h2><p>En este ejercicio comparamos seis unidades de análisis y una estación simulada por zona. La pregunta es cómo cambia la lectura al pasar de la ubicación al nivel ordinal.</p><p>Los datos son sintéticos: no describen riesgos, cobertura ni condiciones reales de la ciudad.</p>")]),
@@ -81,11 +81,13 @@ def build_presentations(m,docs):
     ]
     app("Recorrido de resiliencia","geostory",{"type":"cascade","sections":sections,"resources":resources,"settings":{}})
     comparison=[
-      {**deepcopy(cover),"id":"comparison-cover","title":"Lectura de niveles"},
+      {**deepcopy(cover),"id":"comparison-cover","title":"Lectura de niveles","contents":[
+        {**text("comparison-title","<h1>Lectura de niveles</h1><p>Seis zonas, tres categorías ordinales.</p>"),
+         "size":"large","align":"center","theme":{"value":"cover","cover":{"color":"#ffffff","backgroundColor":"rgba(16,46,58,0.9)"}}, "background":bg("cover-image","image")}]},
       paragraph("scale","Escala ordinal",[text("scale-text","<h2>Del mapa a la interpretación</h2><p>Dos zonas por categoría: 1 claro, 2 medio y 3 oscuro. Los valores ordenan las zonas sin expresar probabilidades.</p>"),
         {"id":"scale-image","type":"image","resourceId":"levels-image","size":"full","align":"center"}]),
       immersive("compare","Comparación espacial","<h2>Compare las zonas</h2><p>Seleccione los polígonos y contraste su nivel con la distribución. Los puntos identifican estaciones simuladas.</p>"),
-      paragraph("limits","Alcance",[text("limits-text","<h2>Qué no se puede concluir</h2><p>Las geometrías son ilustrativas. No permiten estimar exposición real ni recomendar intervenciones.</p>")]),
+      paragraph("limits","Alcance",[text("limits-text","<h2>Qué no se puede concluir</h2><p>Las geometrías son ilustrativas. No permiten estimar exposición real ni recomendar intervenciones.</p><table><thead><tr><th>Nivel</th><th>Zonas</th></tr></thead><tbody><tr><td>1</td><td>Zona 1 y Zona 4</td></tr><tr><td>2</td><td>Zona 2 y Zona 5</td></tr><tr><td>3</td><td>Zona 3 y Zona 6</td></tr></tbody></table>")]),
       paragraph("sources2","Fuentes",[text("sources2-text","<h2>Documentación</h2><ul>"+links+"</ul>")])
     ]
     app("Lectura de niveles","geostory",{"type":"cascade","sections":comparison,"resources":resources,"settings":{}})
@@ -99,19 +101,24 @@ def build_presentations(m,docs):
         app(title,"dashboard",{"widgets":widgets,"layouts":layouts,"version":2})
     def note(ident,title,html):
         return {"id":ident,"widgetType":"text","title":title,"text":html}
-    def mapwidget(ident,title):
-        return {"id":ident,"widgetType":"map","title":title,"map":deepcopy(mapdata),"mapSync":False}
+    def mapwidget(ident,title,zones_only=False):
+        data=deepcopy(mapdata)
+        if zones_only:
+            for layer in data.get("layers",[]):
+                if layer.get("id")=="lab1":
+                    layer["visibility"]=False
+        return {"id":ident,"widgetType":"map","title":title,"map":data,"mapSync":False}
     def legend(ident):
         return {"id":ident,"widgetType":"legend","title":"Leyenda del mapa","dependenciesMap":{"map":"scenario-dashboard-map"}}
     dashboard("Panel de resiliencia",[
         note("overview","Guía del escenario","<h2>6 zonas · 6 estaciones</h2><p>Dos zonas por nivel. Datos sintéticos, sin valor operativo.</p>"),
         mapwidget("scenario-dashboard-map","Mapa del escenario"),
-        note("reading","Cómo leer","<p>Seleccione una zona para consultar su nivel. Los puntos ámbar son estaciones simuladas.</p><p>El nivel expresa orden, no riesgo medido.</p>"),
+        note("reading","Cómo leer",'<p>Seleccione una zona para consultar su nivel. Los puntos ámbar son estaciones simuladas.</p><p>El nivel expresa orden, no riesgo medido.</p><p><a href="/catalogue/#/map/%s">Abrir mapa completo</a></p>' % m.pk),
         note("distribution","Distribución","<h3>Nivel 1: 2 zonas<br>Nivel 2: 2 zonas<br>Nivel 3: 2 zonas</h3>")
     ],[(0,0,2,2),(2,0,4,5),(0,2,2,2),(0,4,2,2)])
     dashboard("Panel de niveles",[
         note("scale","Escala de niveles","<h2>Escala ordinal</h2><p>1 · Claro<br>2 · Medio<br>3 · Oscuro</p>"),
-        mapwidget("levels-map","Distribución espacial"),
-        note("counts","Conteos","<h3>2 zonas por nivel</h3><p>Seis registros en total. Cada categoría representa un tercio de las zonas.</p>"),
-        note("limits","Alcance","<p>Los conteos no ponderan superficie ni población. Consulte la ficha metodológica en el catálogo.</p>")
+        mapwidget("levels-map","Zonas por nivel",zones_only=True),
+        note("counts","Conteos","<h3>2 zonas por nivel</h3><table><thead><tr><th>Nivel</th><th>Zonas</th></tr></thead><tbody><tr><td>1 · Claro</td><td>Zona 1, Zona 4</td></tr><tr><td>2 · Medio</td><td>Zona 2, Zona 5</td></tr><tr><td>3 · Oscuro</td><td>Zona 3, Zona 6</td></tr></tbody></table><p>Seis registros: un tercio por categoría.</p>"),
+        note("limits","Alcance","<p>Los conteos no ponderan superficie ni población. Consulte la documentación:</p><ul>"+links+"</ul>")
     ],[(0,0,2,2),(2,0,4,5),(0,2,2,2),(0,4,2,2)])
