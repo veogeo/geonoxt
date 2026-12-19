@@ -24,7 +24,8 @@ EPSG = re.compile(r"EPSG:[0-9]{1,6}", re.IGNORECASE)
 
 
 def coverage_parameters(dataset, query):
-    """Accept only bounded numeric view parameters, never a remote URL."""
+    """Request a bounded WCS 2 view in longitude/latitude with output reprojection."""
+    from osgeo import osr
     bbox = [float(v) for v in query.get("bbox", "").split(",")]
     if len(bbox) != 4 or not all(math.isfinite(v) for v in bbox):
         raise ValueError("A finite bounding box is required.")
@@ -37,13 +38,23 @@ def coverage_parameters(dataset, query):
     output_crs = query.get("outputCrs", crs).upper()
     if not EPSG.fullmatch(crs) or not EPSG.fullmatch(output_crs):
         raise ValueError("An EPSG input and output CRS are required.")
+    source, geographic = osr.SpatialReference(), osr.SpatialReference()
+    if source.ImportFromEPSG(int(crs.split(":")[1])) != 0 or geographic.ImportFromEPSG(4326) != 0:
+        raise ValueError("Invalid input CRS.")
+    source.SetAxisMappingStrategy(osr.OAMS_TRADITIONAL_GIS_ORDER)
+    geographic.SetAxisMappingStrategy(osr.OAMS_TRADITIONAL_GIS_ORDER)
+    if not source.IsSame(geographic):
+        transform = osr.CoordinateTransformation(source, geographic)
+        bbox = transform.TransformBounds(*bbox, 21)
+    if not all(math.isfinite(v) for v in bbox) or bbox[0] >= bbox[2] or bbox[1] >= bbox[3]:
+        raise ValueError("Invalid transformed bounding box.")
     return {
-        "service": "WCS", "version": "1.0.0", "request": "GetCoverage",
-        "coverage": _dataset_typename(dataset), "bbox": ",".join(map(str, bbox)),
-        "crs": crs, "response_crs": output_crs, "width": width, "height": height,
-        "format": "GeoTIFF",
+        "service": "WCS", "version": "2.0.1", "request": "GetCoverage",
+        "coverageId": _dataset_typename(dataset), "format": "image/tiff",
+        "subsettingCrs": "EPSG:4326", "outputCrs": output_crs,
+        "subset": ["Long(%s,%s)" % (bbox[0], bbox[2]), "Lat(%s,%s)" % (bbox[1], bbox[3])],
+        "scaleSize": "i(%s),j(%s)" % (width, height),
     }
-
 
 class TemporaryCOGResponse(FileResponse):
     def __init__(self, path, directory, filename):
