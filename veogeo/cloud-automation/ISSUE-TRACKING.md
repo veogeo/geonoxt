@@ -19,3 +19,7 @@
 [Chrome en Actions](https://github.com/veogeo/geonoxt/actions/runs/50470620331) abrió el selector con un clic real y mostró GeoParquet, Arrow IPC, FlatGeobuf, JSON-FG, KMZ, Excel XLS/XLSX y GeoPackage, además de formatos clásicos. El evento sintético anterior solo mostraba el valor seleccionado y producía un falso negativo. La prueba ahora usa entrada de puntero de Chrome y comprueba las opciones visibles. La misma ejecución abrió el mapa 56, las historias 57 y 60 y los tableros 58 y 61.
 
 La [verificación de Cloud Run](https://github.com/veogeo/geonoxt/actions/runs/50467166794) completó las exportaciones vectoriales, GeoPackage con tablas válidas y las pruebas ráster. La referencia de imagen del resumen falló después de las pruebas y se corrige en este cambio. Se mantiene abierta la aceptación de las incidencias hasta confirmación del usuario.
+
+## Revisión de aceptación
+
+#121, MapStore #10 y MapStore #26 cerrados tras [Chrome](https://github.com/veogeo/geonoxt/actions/runs/50533729258/attempts/2) y validación de exportaciones en Cloud Run. #33 permanece abierto por KML independiente. #119 permanece abierto por la entrega de la conversación a Codex Cloud. La revisión geonoxt-dev-geonode-00120-nw6 atendía el 100 % del tráfico al verificar.
