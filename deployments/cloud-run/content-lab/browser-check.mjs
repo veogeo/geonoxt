@@ -66,6 +66,21 @@ try {
     console.log('BROWSER',path,ok?'OK':'FAIL','map surfaces',result.canvas||0);
     failed ||= !ok;
   }
+  await call('Page.navigate',{url:base+'dataset/54'});
+  const evaluate=async expression=>(await call('Runtime.evaluate',{expression,returnByValue:true})).result?.value;
+  const clickText=async label=>evaluate(
+    '(()=>{const e=Array.from(document.querySelectorAll("button,a,[role=button]")).find(e=>e.offsetParent && e.textContent.trim().toLowerCase()==='+JSON.stringify(label.toLowerCase())+'); if(e){e.click();return true}return false})()');
+  let download=false;
+  for(let i=0;i<60 && !download;i++) { await sleep(2000); download=await clickText('Download'); }
+  let dialog=false;
+  if(download) for(let i=0;i<15 && !dialog;i++) { await sleep(1000); dialog=await clickText('Export Data'); }
+  let format=false;
+  if(dialog) for(let i=0;i<30 && !format;i++) {
+    await sleep(2000);
+    format=await evaluate('document.body.innerText.includes("File Format")');
+  }
+  console.log('BROWSER dataset/54 export dialog',format?'OK':'FAIL');
+  failed ||= !format;
   if(failed) process.exitCode=1;
 } finally {
   ws?.close(); chrome.kill(); await rm(dir,{recursive:true,force:true,maxRetries:5,retryDelay:500});
