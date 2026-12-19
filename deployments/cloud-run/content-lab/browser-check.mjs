@@ -52,6 +52,8 @@ try {
   ];
   let failed=false;
   for(const [path,phrase,canvas,section] of pages) {
+    await call('Page.navigate',{url:'about:blank'});
+    await sleep(300);
     wmsImages=0;
     await call('Page.navigate',{url:base+path});
     let result={};

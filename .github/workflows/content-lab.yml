@@ -31,12 +31,23 @@ jobs:
           n=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls" --jq "[.[] | select(.base.ref == \"cn-vg\" and .merged_at != null and .merge_commit_sha == \"$GITHUB_SHA\")] | length")
           test "$n" -gt 0
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - name: Check whether content needs updating
+        id: changes
+        run: |
+          if git diff --name-only HEAD^ HEAD | grep -Eq '^deployments/cloud-run/content-lab/(presentation|seed|style-lab)\.py$'; then
+            echo 'seed=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'seed=false' >> "$GITHUB_OUTPUT"
+          fi
       - uses: google-github-actions/auth@v3
         with:
           workload_identity_provider: projects/166414900085/locations/global/workloadIdentityPools/geonoxt-github/providers/cn-vg
           service_account: geonoxt-github-deploy@geonoxt-dev-1.iam.gserviceaccount.com
       - uses: google-github-actions/setup-gcloud@v3
       - name: Run content creation inside Cloud Run
+        if: steps.changes.outputs.seed == 'true'
         run: |
           set -euo pipefail
           code=$(cat deployments/cloud-run/content-lab/presentation.py deployments/cloud-run/content-lab/seed.py | base64 -w0)
