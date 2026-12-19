@@ -77,6 +77,7 @@ try {
     console.log('BROWSER',path,ok?'OK':'FAIL','map surfaces',result.canvas||0);
     failed ||= !ok;
   }
+  network.clear(); services.length=0;
   await call('Page.navigate',{url:base+'dataset/54'});
   const evaluate=async expression=>(await call('Runtime.evaluate',{expression,returnByValue:true})).result?.value;
   const clickText=async label=>evaluate(
@@ -102,6 +103,13 @@ try {
     }
     console.log('BROWSER export formats',options.join(', '));
     console.log('BROWSER service responses',services.join(','),'select',JSON.stringify(info));
+    for(const [requestId,service] of network) {
+      try {
+        const {body}=await call('Network.getResponseBody',{requestId});
+        console.log('BROWSER service body',service,
+          ['WFS_Capabilities','OperationsMetadata','outputFormat','ExceptionReport','GeoParquet','geoparquet','text/html'].filter(x=>body.includes(x)).join(','));
+      } catch {}
+    }
     const required=['GeoParquet','Arrow IPC','FlatGeobuf','GeoPackage','Excel XLS','Excel XLSX'];
     const missing=required.filter(x=>!options.includes(x));
     if(missing.length) { console.log('BROWSER missing formats',missing.join(', ')); failed=true; }
