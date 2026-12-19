@@ -45,3 +45,11 @@ resources[].data. Las historias incluyen portada, texto, mapa inmersivo,
 imagen, banner y carrusel. Los tableros usan layouts adaptables y widgets de
 mapa y texto. La verificación comprueba tipo, archivo, permisos y vista de los
 documentos; Chrome revisa las páginas de historias y tableros.
+
+## Verificación de la publicación de diciembre
+
+- GeoNoXT: revisión activa `geonoxt-dev-geonode-00120-nw6`, imagen `sha256:fe75da1e805e63551b4a1eba4d336f158b4147080a94f2cb05735b2e89c0c84d`.
+- MapStore Client `87c91bee5f8bfe84cdc78a3f0b8ab533eefa0a49`, rueda `cdf79991473b300773ae98a4df7779d28ccbeea042e81cf206eea77b51a408ce`; MapStore2 `de200ae0bce68bd24e146e84acd981d48115e5ea`. La procedencia completa está en environment.lock.json.
+- Chrome en GitHub Actions: `node deployments/cloud-run/content-lab/browser-check.mjs` y `CHECK_CATALOGUE_STRICT=1 node deployments/cloud-run/content-lab/catalogue-diagnostic.mjs`. [Resultado](https://github.com/veogeo/geonoxt/actions/runs/50531248261): cinco mapas, menú de formatos, primer toque y miniaturas sin errores. La última carga fría tardó 3,0 s; otra tardó 31,2 s. No se aisló la causa de esa demora.
+- `verify-raster.py` se repitió en Cloud Run tras un timeout. [Ejecución](https://console.cloud.google.com/run/jobs/executions/details/us-central1/geonoxt-content-lab-b7fwk?project=166414900085): COG, NetCDF y NetCDF-4 respondieron 200; GDAL comprobó formato, tamaño y EPSG:3857.
+- Los documentos se importaron como documentos PDF con permisos y portadas guardadas. Los datos son sintéticos. La aceptación de #26 y #121 sigue pendiente del usuario.
