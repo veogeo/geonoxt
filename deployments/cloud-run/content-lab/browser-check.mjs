@@ -81,6 +81,18 @@ try {
   }
   console.log('BROWSER dataset/54 export dialog',format?'OK':'FAIL');
   failed ||= !format;
+  if(format) {
+    let options=[];
+    for(let i=0;i<60 && !options.length;i++) {
+      await evaluate(`(()=>{const label=Array.from(document.querySelectorAll('#mapstore-export label')).find(e=>e.textContent.includes('File Format')); const control=label?.nextElementSibling?.querySelector('.Select-control'); if(control && !control.closest('.is-open')) control.dispatchEvent(new MouseEvent('mousedown',{bubbles:true,cancelable:true,button:0}));})()`);
+      await sleep(2000);
+      options=await evaluate('Array.from(document.querySelectorAll(".Select-option")).map(e=>e.textContent.trim()).filter(Boolean)')||[];
+    }
+    console.log('BROWSER export formats',options.join(', '));
+    const required=['GeoParquet','Arrow IPC','FlatGeobuf','GeoPackage','Excel XLS','Excel XLSX'];
+    const missing=required.filter(x=>!options.includes(x));
+    if(missing.length) { console.log('BROWSER missing formats',missing.join(', ')); failed=true; }
+  }
   if(failed) process.exitCode=1;
 } finally {
   ws?.close(); chrome.kill(); await rm(dir,{recursive:true,force:true,maxRetries:5,retryDelay:500});
