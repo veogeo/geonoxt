@@ -49,6 +49,11 @@ try {
   const cold=await waitForCards();
   console.log('CATALOGUE cold',JSON.stringify(cold),JSON.stringify(failures.slice(0,12)));
   if(!cold.cards) failed=true;
+  const thumb=await evaluate(`(async()=>{const r=await fetch('/api/v2/resources/62/');const d=await r.json();
+    const item=d.resource||d;const u=item.thumbnail_url;return {status:r.status,keys:Object.keys(d).slice(0,8),
+      thumbnail:u?new URL(u,location.href).pathname:null};})()`);
+  console.log('CATALOGUE document thumbnail',JSON.stringify(thumb));
+
   failures.length=0;
   await call('Page.reload');await sleep(12000);
   console.log('CATALOGUE reload',JSON.stringify(await snapshot()),JSON.stringify(failures.slice(0,12)));
