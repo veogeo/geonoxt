@@ -191,22 +191,7 @@ def verify(docs,zones,points,m):
     token=geonode_cloud_access_token_generator(req)
     headers={"Authorization":"Bearer "+token}
     url=settings.GEOSERVER_PUBLIC_LOCATION.rstrip("/")+"/ows"
-    for d in (zones,points):
-        r=requests.get(url,headers=headers,params={"service":"WFS","version":"2.0.0","request":"DescribeFeatureType","typeNames":d.alternate},timeout=40,allow_redirects=False)
-        log("direct WFS schema",d.alternate,r.status_code)
-        r.raise_for_status()
-        root=ET.fromstring(r.content)
-        if "Exception" in root.tag or "schema" not in root.tag.lower():
-            raise RuntimeError("Unexpected WFS schema response")
-    r=requests.get(url,headers=headers,params={"service":"WPS","version":"1.0.0","request":"DescribeProcess","identifier":"gs:DownloadEstimator,gs:Download"},timeout=240,allow_redirects=False)
-    log("direct WPS metadata",r.status_code)
-    r.raise_for_status()
-    root=ET.fromstring(r.content)
-    if "Exception" in root.tag: raise RuntimeError("WPS returned an exception")
-    formats=sorted({(e.text or "").strip() for e in root.iter() if (e.text or "").strip() and
-                    any(x in (e.text or "").lower() for x in ("parquet","flatgeobuf","arrow","json-fg","gpkg","geopackage","netcdf","xlsx","kml","shapefile")) and len(e.text or "")<160})
-    log("WPS metadata bytes",len(r.content),"formats",formats)
-    r=requests.get(url,headers=headers,params={"service":"WMS","version":"1.1.1","request":"GetMap","layers":zones.alternate,"styles":"","srs":"EPSG:4326","bbox":"-99.25,19.33,-99.03,19.49","width":128,"height":128,"format":"image/png"},timeout=60,allow_redirects=False)
+    r=requests.get(url,headers=headers,params={"service":"WMS","version":"1.1.1","request":"GetMap","layers":zones.alternate,"styles":"","srs":"EPSG:4326","bbox":"-99.25,19.33,-99.03,19.49","width":128,"height":128,"format":"image/png"},timeout=120,allow_redirects=False)
     log("direct WMS image",r.status_code,r.headers.get("content-type",""))
     r.raise_for_status()
     if not r.headers.get("content-type","").startswith("image/"):

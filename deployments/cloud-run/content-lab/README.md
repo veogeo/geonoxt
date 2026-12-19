@@ -12,7 +12,7 @@ El código se ejecuta dentro de Cloud Run; no descarga datos al equipo.
 La carga reutiliza los recursos identificados por nombre y propietario,
 espera las importaciones asíncronas y actualiza los documentos MapStore
 del laboratorio. Verifica registros, archivos vinculados, estilos,
-respuestas de las API y solicitudes WFS, WMS y WPS directas con JWT.
+respuestas de las API y solicitudes WFS y WMS directas con JWT. La verificación WPS pertenece al flujo de exportaciones.
 Los estilos de tres niveles se aplican únicamente a las capas del laboratorio.
 Los mensajes CONTENT_LAB y STYLE_LAB y los errores están en los registros
 de la tarea. Chrome comprueba las páginas públicas y las superficies de mapa

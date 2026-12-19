@@ -17,7 +17,7 @@ try {
   if(!tab) throw Error('Chrome did not start');
   ws=new WebSocket(tab.webSocketDebuggerUrl);
   await new Promise((resolve,reject)=>{ws.onopen=resolve;ws.onerror=reject;});
-  let id=0; const pending=new Map(), network=new Map(), services=[];
+  let id=0; const pending=new Map(), network=new Map(), services=[]; let wmsImages=0;
   ws.onmessage=ev=>{
     const m=JSON.parse(ev.data);
     if(m.method==='Network.requestWillBeSent') {
@@ -27,6 +27,8 @@ try {
         url.includes('describeprocess')?'WPS':null;
       if(service) network.set(m.params.requestId,service);
     }
+    if(m.method==='Network.responseReceived' && /request=getmap/i.test(m.params.response.url) &&
+       /^image\//i.test(m.params.response.mimeType) && m.params.response.status===200) wmsImages++;
     if(m.method==='Network.responseReceived' && network.has(m.params.requestId))
       services.push(network.get(m.params.requestId)+':'+m.params.response.status);
     if(m.method==='Network.loadingFailed' && network.has(m.params.requestId))
@@ -42,7 +44,7 @@ try {
   await call('Page.enable'); await call('Runtime.enable'); await call('Network.enable');
   const base='https://geonoxt-dev-geonode-346buzolaa-uc.a.run.app/catalogue/#/';
   const pages=[
-    ['map/56',null,true],
+    ['map/65',null,true],
     ['geostory/57','¿Cómo leer el territorio?',false,'Ubicar las zonas'],
     ['dashboard/58','6 zonas',true],
     ['geostory/60','Del mapa a la interpretación',false,'Compare las zonas'],
@@ -50,6 +52,7 @@ try {
   ];
   let failed=false;
   for(const [path,phrase,canvas,section] of pages) {
+    wmsImages=0;
     await call('Page.navigate',{url:base+path});
     let result={};
     for(let i=0;i<60;i++) {
@@ -74,7 +77,11 @@ try {
       ok=surfaces>0;
       result.canvas=surfaces;
     }
-    console.log('BROWSER',path,ok?'OK':'FAIL','map surfaces',result.canvas||0);
+    if(canvas || section) {
+      for(let i=0;i<15 && !wmsImages;i++) await sleep(1000);
+      ok=ok && wmsImages>0;
+    }
+    console.log('BROWSER',path,ok?'OK':'FAIL','map surfaces',result.canvas||0,'WMS images',wmsImages);
     failed ||= !ok;
   }
   network.clear(); services.length=0;
