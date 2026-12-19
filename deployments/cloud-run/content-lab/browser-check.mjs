@@ -106,7 +106,6 @@ try {
       if(options.includes('GeoParquet')) break;
     }
     console.log('BROWSER export formats',options.join(', '));
-    console.log('BROWSER select input',JSON.stringify(await evaluate(`Array.from(document.querySelectorAll('#mapstore-export input')).map(e=>({value:e.value,placeholder:e.placeholder}))`)));
     console.log('BROWSER service responses',services.join(','),'select',JSON.stringify(info));
     for(const [requestId,service] of network) {
       try {
@@ -115,7 +114,7 @@ try {
           ['WFS_Capabilities','OperationsMetadata','outputFormat','ExceptionReport','GeoParquet','geoparquet','text/html'].filter(x=>body.includes(x)).join(','));
       } catch {}
     }
-    const required=['GeoParquet','Arrow IPC','FlatGeobuf','GeoPackage','Excel XLS','Excel XLSX'];
+    const required=['GeoParquet','Arrow IPC','FlatGeobuf','GeoPackage','JSON-FG','KMZ','Excel XLS','Excel XLSX'];
     const missing=required.filter(x=>!options.includes(x));
     if(missing.length) {
       console.log('BROWSER missing formats',missing.join(', '));
