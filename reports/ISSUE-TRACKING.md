@@ -20,3 +20,5 @@
 
 - Resultado final: [contenido y navegación](https://github.com/veogeo/geonoxt/actions/runs/50531248261) correctos. Carga fría: 3,0 s hasta tarjetas; respuesta inicial 143 ms, DOM 908 ms. Primer toque abre map/65; sin 404 de miniaturas. La causa de la pausa ocasional de 31 s sigue sin demostrarse. #26 y #121 esperan confirmación del usuario.
 - #33 de GeoServer Cloud: la repetición en Cloud Run validó COG, NetCDF clásico y NetCDF-4 con GDAL y reproyección. La ejecución anterior había agotado la espera. [Ejecución b7fwk](https://console.cloud.google.com/run/jobs/executions/details/us-central1/geonoxt-content-lab-b7fwk?project=166414900085).
+
+- [#121](https://github.com/veogeo/geonoxt/issues/121): mapa 65 visible en Chrome. Se reemplaza la escritura directa de mapas y aplicaciones por sus APIs específicas. Pendiente de ejecución y confirmación.

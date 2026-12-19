@@ -53,3 +53,14 @@ documentos; Chrome revisa las páginas de historias y tableros.
 - Chrome en GitHub Actions: `node deployments/cloud-run/content-lab/browser-check.mjs` y `CHECK_CATALOGUE_STRICT=1 node deployments/cloud-run/content-lab/catalogue-diagnostic.mjs`. [Resultado](https://github.com/veogeo/geonoxt/actions/runs/50531248261): cinco mapas, menú de formatos, primer toque y miniaturas sin errores. La última carga fría tardó 3,0 s; otra tardó 31,2 s. No se aisló la causa de esa demora.
 - `verify-raster.py` se repitió en Cloud Run tras un timeout. [Ejecución](https://console.cloud.google.com/run/jobs/executions/details/us-central1/geonoxt-content-lab-b7fwk?project=166414900085): COG, NetCDF y NetCDF-4 respondieron 200; GDAL comprobó formato, tamaño y EPSG:3857.
 - Los documentos se importaron como documentos PDF con permisos y portadas guardadas. Los datos son sintéticos. La aceptación de #26 y #121 sigue pendiente del usuario.
+
+## Creación por tipo
+
+El importador recibe los documentos con document_upload y los datasets con
+upload. Los mapas se crean o actualizan mediante /api/v2/maps y sus capas
+se enlazan mediante maplayers. El indicador local de MapLayer se ajusta
+después porque no está expuesto en el serializador. Las historias y los
+tableros usan /api/v2/geoapps con resource_type geostory o dashboard.
+Los endpoints de recursos generales sirven para consultar el catálogo.
+Se conservan los identificadores existentes para mantener los enlaces.
+La tarea valida los tipos, las capas y los datos devueltos por las APIs.
