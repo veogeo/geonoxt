@@ -112,6 +112,27 @@ def document(title, lines):
     doc.set_permissions({"users":{"AnonymousUser":["view_resourcebase","download_resourcebase"]},"groups":[]})
     if doc.resource_type != "document" or not doc.files or not doc.href:
         raise RuntimeError("Document is missing its type or file: "+str(doc.pk))
+    if not doc.thumbnail_url:
+        from PIL import Image, ImageDraw, ImageFont
+        from io import BytesIO
+        image=Image.new("RGB",(600,360),"#102e3a")
+        draw=ImageDraw.Draw(image)
+        try:
+            small=ImageFont.truetype("DejaVuSans.ttf",20)
+            large=ImageFont.truetype("DejaVuSans.ttf",30)
+        except OSError:
+            small=large=ImageFont.load_default()
+        draw.rectangle((28,26,572,33),fill="#77d5c7")
+        draw.text((28,52),"LABORATORIO CDMX  /  DOCUMENTO",font=small,fill="#77d5c7")
+        draw.text((28,115),title,font=large,fill="#ffffff")
+        for i in range(4):
+            draw.rounded_rectangle((28,190+i*30,520-i*45,199+i*30),radius=4,fill="#42a69c")
+        out=BytesIO()
+        image.save(out,format="JPEG",quality=90)
+        doc.save_thumbnail("lab-document-"+str(doc.pk)+".jpg",out.getvalue())
+        doc.refresh_from_db()
+        if not doc.thumbnail_url:
+            raise RuntimeError("Document thumbnail was not saved: "+str(doc.pk))
     log("document ready",doc.pk,title)
     return doc
 
