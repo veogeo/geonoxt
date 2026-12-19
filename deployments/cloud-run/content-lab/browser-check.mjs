@@ -20,6 +20,8 @@ try {
   let id=0; const pending=new Map(), network=new Map(), services=[], scripts=[];
   ws.onmessage=ev=>{
     const m=JSON.parse(ev.data);
+    if(m.method==='Runtime.exceptionThrown') console.log('BROWSER exception',m.params.exceptionDetails.text,m.params.exceptionDetails.exception?.description?.slice(0,500));
+    if(m.method==='Runtime.consoleAPICalled' && m.params.type==='error') console.log('BROWSER console error',m.params.args.map(x=>String(x.value||x.description||'').slice(0,400)).join(' '));
     if(m.method==='Debugger.scriptParsed' && m.params.url.includes('/static/mapstore/')) scripts.push([m.params.scriptId,m.params.url]);
     if(m.method==='Network.requestWillBeSent') {
       let url=m.params.request.url.toLowerCase();
@@ -123,8 +125,8 @@ try {
       const {scriptSource}=await call('Debugger.getScriptSource',{scriptId});
       const matches=['GeoParquet','Arrow IPC','WFS_Capabilities.OperationsMetadata.Operation','application/vnd.apache.parquet','application/geopackage+sqlite3'].filter(x=>scriptSource.includes(x));
       if(matches.length) {
-        const pos=scriptSource.indexOf('GeoParquet');
-        console.log('BROWSER bundle',new URL(url).pathname,matches.join(','),pos>=0?scriptSource.slice(Math.max(0,pos-350),pos+500):'');
+        const pos=scriptSource.indexOf('WFS_Capabilities.OperationsMetadata.Operation');
+        console.log('BROWSER bundle',new URL(url).pathname,matches.join(','),pos>=0?scriptSource.slice(Math.max(0,pos-180),pos+4200):'');
       }
     } catch {}
   }
