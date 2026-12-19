@@ -73,5 +73,19 @@ try {
     if(first===before && !firstOpened) failed=true;
   } else failed=true;
   console.log('CATALOGUE mobile errors',JSON.stringify(failures.slice(0,12)));
+
+  await call('Emulation.setTouchEmulationEnabled',{enabled:false});
+  await call('Emulation.setDeviceMetricsOverride',{width:1440,height:1000,deviceScaleFactor:1,mobile:false});
+  await call('Page.navigate',{url:'about:blank'});
+  await sleep(500);
+  failures.length=0;
+  await call('Page.navigate',{url:base+'/catalogue/#/map/65'});
+  await sleep(15000);
+  const mapView=await evaluate(`(()=>({text:document.body.innerText.slice(0,1400),
+    canvases:[...document.querySelectorAll('canvas')].map(c=>({width:c.width,height:c.height})),
+    map:document.querySelector('.ol-viewport')?.getBoundingClientRect().toJSON()}))()`);
+  console.log('MAP65_VIEW',JSON.stringify(mapView),'errors',JSON.stringify(failures.slice(0,20)));
+  const shot=await call('Page.captureScreenshot',{format:'jpeg',quality:65});
+  for(let i=0;i<shot.data.length;i+=2500) console.log('MAP65_JPEG',String(i).padStart(8,'0'),shot.data.slice(i,i+2500));
   if(failed && process.env.CHECK_CATALOGUE_STRICT==='1') throw Error('Cold homepage or first touch failed');
 } finally {ws?.close();chrome.kill();await rm(dir,{recursive:true,force:true,maxRetries:5,retryDelay:500});}
