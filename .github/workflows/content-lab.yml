@@ -43,6 +43,10 @@ jobs:
           gcloud run jobs update geonoxt-content-lab --project=geonoxt-dev-1 --region=us-central1 --image="$image" --quiet
           code=$(base64 -w0 deployments/cloud-run/content-lab/seed.py)
           gcloud run jobs execute geonoxt-content-lab --project=geonoxt-dev-1 --region=us-central1 --args="manage.py,shell,-c,exec(__import__('base64').b64decode('$code'))" --wait --quiet
+          code=$(base64 -w0 deployments/cloud-run/content-lab/style-lab.py)
+          gcloud run jobs execute geonoxt-content-lab --project=geonoxt-dev-1 --region=us-central1 --args="manage.py,shell,-c,exec(__import__('base64').b64decode('$code'))" --wait --quiet
+          code=$(base64 -w0 deployments/cloud-run/content-lab/seed.py)
+          gcloud run jobs execute geonoxt-content-lab --project=geonoxt-dev-1 --region=us-central1 --args="manage.py,shell,-c,exec(__import__('base64').b64decode('$code'))" --wait --quiet
           code=$(base64 -w0 deployments/cloud-run/content-lab/verify-exports.py)
           gcloud run jobs execute geonoxt-content-lab --project=geonoxt-dev-1 --region=us-central1 --args="manage.py,shell,-c,exec(__import__('base64').b64decode('$code'))" --wait --quiet
           echo 'Cloud Run content creation completed. See Cloud Run job logs for resource IDs.' >> "$GITHUB_STEP_SUMMARY"
