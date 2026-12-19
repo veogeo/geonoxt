@@ -158,3 +158,9 @@ jobs:
         env:
           EXPECT_ADVANCED_FORMATS: '1'
         run: node deployments/cloud-run/content-lab/browser-check.mjs
+
+      - name: Verify cold catalogue and touch after deployment
+        if: needs.gate.outputs.deploy == 'true'
+        env:
+          CHECK_CATALOGUE_STRICT: '1'
+        run: node deployments/cloud-run/verification/catalogue-diagnostic.mjs
