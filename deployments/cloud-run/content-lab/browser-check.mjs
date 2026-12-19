@@ -18,6 +18,7 @@ try {
   ws=new WebSocket(tab.webSocketDebuggerUrl);
   await new Promise((resolve,reject)=>{ws.onopen=resolve;ws.onerror=reject;});
   let id=0; const pending=new Map(), network=new Map(), services=[], scripts=[];
+  let windowCatchBreakpoint;
   ws.onmessage=async ev=>{
     const m=JSON.parse(ev.data);
     if(m.method==='Runtime.exceptionThrown') console.log('BROWSER exception',m.params.exceptionDetails.text,m.params.exceptionDetails.exception?.description?.slice(0,500));
@@ -29,6 +30,12 @@ try {
         if(pos>=0) {
           const lines=scriptSource.slice(0,pos).split('\n');
           await call('Debugger.setBreakpoint',{location:{scriptId:m.params.scriptId,lineNumber:lines.length-1,columnNumber:lines.at(-1).length}});
+          const catchPos=scriptSource.indexOf('.catch(function(e){return Me().Observable.of((0,s.Ur)([])',pos);
+          if(catchPos>=0) {
+            const lines2=scriptSource.slice(0,catchPos+1).split('\n');
+            const bp=await call('Debugger.setBreakpoint',{location:{scriptId:m.params.scriptId,lineNumber:lines2.length-1,columnNumber:lines2.at(-1).length}});
+            windowCatchBreakpoint=bp.breakpointId;
+          }
           console.log('BROWSER parser breakpoint set');
         }
       } catch(e) { console.log('BROWSER breakpoint error',String(e)); }
@@ -36,7 +43,7 @@ try {
     if(m.method==='Debugger.paused') {
       try {
         const result=await call('Debugger.evaluateOnCallFrame',{callFrameId:m.params.callFrames[0].callFrameId,
-          expression:'JSON.stringify({root:Object.keys(e||{}),operations:Array.isArray(t)?t.map(v=>v.name):typeof t,feature:r?.name,parameters:Array.isArray(o)?o.map(v=>v.name):typeof o,value:n,advertised:a})',returnByValue:true});
+          expression:m.params.hitBreakpoints?.includes(windowCatchBreakpoint)?'String(e?.stack||e)':'JSON.stringify({pairs:We()(Dt).slice(0,4),count:We()(Dt).length,advertised:a})',returnByValue:true});
         console.log('BROWSER parser state',String(result.result?.value||result.exceptionDetails?.text||'').slice(0,2500));
       } catch {} finally { await call('Debugger.resume'); }
     }
