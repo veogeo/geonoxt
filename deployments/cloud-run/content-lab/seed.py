@@ -102,9 +102,13 @@ def make_map(zones, points):
     m=Map.objects.filter(title=title,owner=owner).first()
     if m:
         blob=deepcopy(m.blob)
+        by_name={d.alternate:d for d in (zones,points)}
         for layer in blob.get("map",{}).get("layers",[]):
-            if layer.get("type")=="wms":
+            if layer.get("type")=="wms" and layer.get("name") in by_name:
+                d=by_name[layer["name"]]
                 layer["url"]=settings.GEOSERVER_PUBLIC_LOCATION.rstrip("/")+"/ows"
+                layer["style"]=d.default_style.name if d.default_style else ""
+                MapLayer.objects.filter(map=m,dataset=d).update(current_style=layer["style"])
         m.blob=blob
         m.save(update_fields=["blob"])
         return m
@@ -218,6 +222,27 @@ def main():
     app("Panel de resiliencia","dashboard",{"widgets":widgets,"widgetsConfig":{"layouts":{
         "md":[{"i":"lab-text","x":0,"y":0,"w":4,"h":3},{"i":"lab-map","x":4,"y":0,"w":8,"h":7}],
         "xxs":[{"i":"lab-text","x":0,"y":0,"w":2,"h":3},{"i":"lab-map","x":0,"y":3,"w":2,"h":6}]}},
+        "map":deepcopy(m.blob["map"]),"version":2})
+    comparison=[
+      {"id":"comparison-cover","type":"title","title":"Lectura de niveles","contents":[
+          {"id":"comparison-title","type":"text","html":"<h1>Del mapa a la interpretación</h1><p>Una guía para comparar categorías en el escenario de CDMX.</p>","size":"large","align":"center"}]},
+      paragraph("comparison-scale","La escala","<h2>Una escala de tres niveles</h2><p>El color de cada zona representa una categoría ordinal: 1, 2 o 3. Los tonos más oscuros indican categorías mayores en este ejercicio.</p>"),
+      {"id":"comparison-map","type":"immersive","title":"Comparación espacial","contents":[
+          {"id":"comparison-column","type":"column","size":"small","align":"left","title":"Mapa comparativo",
+           "background":{"type":"map","resourceId":"lab-map","fit":"cover","size":"full","align":"center"},
+           "contents":[{"id":"comparison-text","type":"text","html":"<h2>Compare las zonas</h2><p>Los círculos ámbar señalan estaciones simuladas. Seleccione una zona para consultar su nivel.</p>"}]}]},
+      paragraph("comparison-limits","Límites","<h2>Alcance del ejercicio</h2><p>Las geometrías y los niveles son sintéticos. No permiten inferir exposición real ni recomendar intervenciones.</p>"),
+      paragraph("comparison-sources","Fuentes","<h2>Documentación</h2>"+"".join(
+          '<p><a href="/catalogue/#/document/%s">%s</a></p>' % (d.pk,d.title) for d in docs))]
+    app("Lectura de niveles","geostory",{"type":"cascade","sections":comparison,"resources":[mapref],"settings":{}})
+    guide_widgets=[
+        {"id":"guide-text","widgetType":"text","title":"Escala de niveles",
+         "text":"<h2>Guía de niveles</h2><p>1 · Bajo<br>2 · Medio<br>3 · Alto</p><p>Escala ordinal sintética. Los círculos representan estaciones simuladas.</p>"},
+        {"id":"guide-map","widgetType":"map","title":"Distribución de niveles",
+         "map":deepcopy(m.blob["map"]),"maps":[{"mapId":m.pk,**deepcopy(m.blob["map"])}],"selectedMapId":m.pk}]
+    app("Panel de niveles","dashboard",{"widgets":guide_widgets,"widgetsConfig":{"layouts":{
+        "md":[{"i":"guide-text","x":0,"y":0,"w":3,"h":5},{"i":"guide-map","x":3,"y":0,"w":9,"h":8}],
+        "xxs":[{"i":"guide-text","x":0,"y":0,"w":2,"h":4},{"i":"guide-map","x":0,"y":4,"w":2,"h":7}]}},
         "map":deepcopy(m.blob["map"]),"version":2})
     for obj in [*docs,zones,points,m]:
         log("resource",obj.pk,obj.title)

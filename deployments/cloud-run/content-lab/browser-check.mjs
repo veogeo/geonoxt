@@ -32,11 +32,13 @@ try {
   const base='https://geonoxt-dev-geonode-346buzolaa-uc.a.run.app/catalogue/#/';
   const pages=[
     ['map/56',null,true],
-    ['geostory/57','Seis zonas de análisis',false],
-    ['dashboard/58','Resiliencia urbana',true]
+    ['geostory/57','Seis zonas de análisis',false,'El territorio'],
+    ['dashboard/58','Resiliencia urbana',true],
+    ['geostory/60','Una escala de tres niveles',false,'Compare las zonas'],
+    ['dashboard/61','Guía de niveles',true]
   ];
   let failed=false;
-  for(const [path,phrase,canvas] of pages) {
+  for(const [path,phrase,canvas,section] of pages) {
     await call('Page.navigate',{url:base+path});
     let result={};
     for(let i=0;i<60;i++) {
@@ -47,7 +49,20 @@ try {
       result=ev.result?.value||{};
       if((!phrase || result.text?.includes(phrase)) && (!canvas || result.canvas>0)) break;
     }
-    const ok=(!phrase || result.text?.includes(phrase)) && (!canvas || result.canvas>0);
+    let ok=(!phrase || result.text?.includes(phrase)) && (!canvas || result.canvas>0);
+    if(ok && section) {
+      await call('Runtime.evaluate',{expression:
+        'Array.from(document.querySelectorAll("h1,h2,h3,p")).find(e=>e.textContent.includes('+JSON.stringify(section)+'))?.scrollIntoView({block:"center"})'});
+      let surfaces=0;
+      for(let i=0;i<20;i++) {
+        await sleep(1500);
+        const ev=await call('Runtime.evaluate',{expression:'document.querySelectorAll("canvas,.ol-viewport").length',returnByValue:true});
+        surfaces=ev.result?.value||0;
+        if(surfaces) break;
+      }
+      ok=surfaces>0;
+      result.canvas=surfaces;
+    }
     console.log('BROWSER',path,ok?'OK':'FAIL','map surfaces',result.canvas||0);
     failed ||= !ok;
   }
