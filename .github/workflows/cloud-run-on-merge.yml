@@ -3,6 +3,11 @@ name: GeoNoXT Cloud Run on merged PR
 on:
   push:
     branches: [cn-vg]
+    paths-ignore:
+      - 'deployments/cloud-run/content-lab/**'
+      - '.github/workflows/content-lab.yml'
+      - '.github/workflows/cloud-run-on-merge.yml'
+      - 'reports/ISSUE-TRACKING.md'
   pull_request:
     branches: [cn-vg]
     types: [opened, synchronize, reopened]
