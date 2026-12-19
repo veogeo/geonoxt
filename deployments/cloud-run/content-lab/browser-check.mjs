@@ -17,37 +17,9 @@ try {
   if(!tab) throw Error('Chrome did not start');
   ws=new WebSocket(tab.webSocketDebuggerUrl);
   await new Promise((resolve,reject)=>{ws.onopen=resolve;ws.onerror=reject;});
-  let id=0; const pending=new Map(), network=new Map(), services=[], scripts=[];
-  let windowCatchBreakpoint;
-  ws.onmessage=async ev=>{
+  let id=0; const pending=new Map(), network=new Map(), services=[];
+  ws.onmessage=ev=>{
     const m=JSON.parse(ev.data);
-    if(m.method==='Runtime.exceptionThrown') console.log('BROWSER exception',m.params.exceptionDetails.text,m.params.exceptionDetails.exception?.description?.slice(0,500));
-    if(m.method==='Runtime.consoleAPICalled' && m.params.type==='error') console.log('BROWSER console error',m.params.args.map(x=>String(x.value||x.description||'').slice(0,400)).join(' '));
-    if(m.method==='Debugger.scriptParsed' && m.params.url.includes('/plugins/layer-download.')) {
-      try {
-        const {scriptSource}=await call('Debugger.getScriptSource',{scriptId:m.params.scriptId});
-        const pos=scriptSource.indexOf('return We()(Dt).reduce');
-        if(pos>=0) {
-          const lines=scriptSource.slice(0,pos).split('\n');
-          await call('Debugger.setBreakpoint',{location:{scriptId:m.params.scriptId,lineNumber:lines.length-1,columnNumber:lines.at(-1).length}});
-          const catchPos=scriptSource.indexOf('.catch(function(e){return Me().Observable.of((0,s.Ur)([])',pos);
-          if(catchPos>=0) {
-            const lines2=scriptSource.slice(0,catchPos+1).split('\n');
-            const bp=await call('Debugger.setBreakpoint',{location:{scriptId:m.params.scriptId,lineNumber:lines2.length-1,columnNumber:lines2.at(-1).length}});
-            windowCatchBreakpoint=bp.breakpointId;
-          }
-          console.log('BROWSER parser breakpoint set');
-        }
-      } catch(e) { console.log('BROWSER breakpoint error',String(e)); }
-    }
-    if(m.method==='Debugger.paused') {
-      try {
-        const result=await call('Debugger.evaluateOnCallFrame',{callFrameId:m.params.callFrames[0].callFrameId,
-          expression:m.params.hitBreakpoints?.includes(windowCatchBreakpoint)?'String(e?.stack||e)':'JSON.stringify({pairs:We()(Dt).slice(0,4),count:We()(Dt).length,advertised:a})',returnByValue:true});
-        console.log('BROWSER parser state',String(result.result?.value||result.exceptionDetails?.text||'').slice(0,2500));
-      } catch {} finally { await call('Debugger.resume'); }
-    }
-    if(m.method==='Debugger.scriptParsed' && m.params.url.includes('/static/mapstore/')) scripts.push([m.params.scriptId,m.params.url]);
     if(m.method==='Network.requestWillBeSent') {
       let url=m.params.request.url.toLowerCase();
       try { url=decodeURIComponent(url); } catch {}
@@ -67,7 +39,7 @@ try {
   const call=(method,params={})=>new Promise((resolve,reject)=>{
     const n=++id; pending.set(n,[resolve,reject]); ws.send(JSON.stringify({id:n,method,params}));
   });
-  await call('Page.enable'); await call('Runtime.enable'); await call('Network.enable'); await call('Debugger.enable');
+  await call('Page.enable'); await call('Runtime.enable'); await call('Network.enable');
   const base='https://geonoxt-dev-geonode-346buzolaa-uc.a.run.app/catalogue/#/';
   const pages=[
     ['map/56',null,true],
@@ -138,22 +110,14 @@ try {
           ['WFS_Capabilities','OperationsMetadata','outputFormat','ExceptionReport','GeoParquet','geoparquet','text/html'].filter(x=>body.includes(x)).join(','));
       } catch {}
     }
+    const state=await evaluate(`(()=>{let el=Array.from(document.querySelectorAll('label')).find(e=>e.textContent.includes('File Format'));let f=el?.[Object.keys(el||{}).find(k=>k.startsWith('__reactFiber')||k.startsWith('__reactInternalInstance'))];let out=[];for(let i=0;f&&i<100;i++,f=f.return){let p=f.memoizedProps||{};let store=p.store||p.value?.store||f.memoizedState?.memoizedState?.store; if(store?.getState){let l=store.getState().layerdownload;out.push({store:true,service:l?.service,loading:l?.formatsLoading,formats:l?.wfsFormats?.map(x=>x.name)});} if('wfsFormats' in p || ('formats' in p && 'service' in p))out.push({component:f.type?.displayName||f.type?.name||'component',service:p.service,loading:p.formatsLoading,wfs:p.wfsFormats?.map(x=>x.name),formats:p.formats?.map(x=>x.name)});}return out;})()`);
+    console.log('BROWSER React export state',JSON.stringify(state));
     const required=['GeoParquet','Arrow IPC','FlatGeobuf','GeoPackage','Excel XLS','Excel XLSX'];
     const missing=required.filter(x=>!options.includes(x));
     if(missing.length) {
       console.log('BROWSER missing formats',missing.join(', '));
       if(process.env.EXPECT_ADVANCED_FORMATS==='1') failed=true;
     }
-  }
-  for(const [scriptId,url] of scripts) {
-    try {
-      const {scriptSource}=await call('Debugger.getScriptSource',{scriptId});
-      const matches=['GeoParquet','Arrow IPC','WFS_Capabilities.OperationsMetadata.Operation','application/vnd.apache.parquet','application/geopackage+sqlite3'].filter(x=>scriptSource.includes(x));
-      if(matches.length) {
-        const pos=scriptSource.indexOf('WFS_Capabilities.OperationsMetadata.Operation');
-        console.log('BROWSER bundle',new URL(url).pathname,matches.join(','),pos>=0?scriptSource.slice(Math.max(0,pos-180),pos+4200):'');
-      }
-    } catch {}
   }
   if(failed) process.exitCode=1;
 } finally {
