@@ -20,6 +20,9 @@ for kind,colors in (("zonas",["#b9e4df","#42a69c","#12666c"]),
          'xmlns="http://www.opengis.net/sld" xmlns:ogc="http://www.opengis.net/ogc">'
          '<NamedLayer><Name>'+name+'</Name><UserStyle><Title>Niveles sintéticos</Title>'
          '<FeatureTypeStyle>'+''.join(rules)+'</FeatureTypeStyle></UserStyle></NamedLayer></StyledLayerDescriptor>')
+    if d.default_style and d.default_style.name==name and d.default_style.sld_body==xml:
+        print("STYLE_LAB",d.pk,name,"unchanged",flush=True)
+        continue
     style=gs_catalog.create_style(name,xml.encode(),overwrite=True,raw=True,workspace=d.workspace)
     layer=gs_catalog.get_layer(d.alternate)
     if not style or not layer: raise RuntimeError("GeoServer style or layer missing")

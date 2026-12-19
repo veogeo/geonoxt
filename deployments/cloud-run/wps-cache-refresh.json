@@ -1,0 +1,5 @@
+{
+  "source_commit": "bc9dfe032569d188be6f99f675fe4cc3f548c196",
+  "digest": "sha256:1618d35e12d068bb72885bb26100153202e5e30864e50d02eef3035c9b8c658f",
+  "reason": "WPS retained a disposed JDBC data source after catalog changes; refresh the pinned WPS revision and verify GeoPackage."
+}

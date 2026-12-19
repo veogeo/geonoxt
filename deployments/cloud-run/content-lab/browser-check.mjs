@@ -17,9 +17,20 @@ try {
   if(!tab) throw Error('Chrome did not start');
   ws=new WebSocket(tab.webSocketDebuggerUrl);
   await new Promise((resolve,reject)=>{ws.onopen=resolve;ws.onerror=reject;});
-  let id=0; const pending=new Map();
+  let id=0; const pending=new Map(), network=new Map(), services=[];
   ws.onmessage=ev=>{
     const m=JSON.parse(ev.data);
+    if(m.method==='Network.requestWillBeSent') {
+      let url=m.params.request.url.toLowerCase();
+      try { url=decodeURIComponent(url); } catch {}
+      const service=url.includes('getcapabilities') && url.includes('wfs')?'WFS':
+        url.includes('describeprocess')?'WPS':null;
+      if(service) network.set(m.params.requestId,service);
+    }
+    if(m.method==='Network.responseReceived' && network.has(m.params.requestId))
+      services.push(network.get(m.params.requestId)+':'+m.params.response.status);
+    if(m.method==='Network.loadingFailed' && network.has(m.params.requestId))
+      services.push(network.get(m.params.requestId)+':failed');
     if(m.id && pending.has(m.id)) {
       const [resolve,reject]=pending.get(m.id); pending.delete(m.id);
       m.error ? reject(Error(m.error.message)) : resolve(m.result);
@@ -28,7 +39,7 @@ try {
   const call=(method,params={})=>new Promise((resolve,reject)=>{
     const n=++id; pending.set(n,[resolve,reject]); ws.send(JSON.stringify({id:n,method,params}));
   });
-  await call('Page.enable'); await call('Runtime.enable');
+  await call('Page.enable'); await call('Runtime.enable'); await call('Network.enable');
   const base='https://geonoxt-dev-geonode-346buzolaa-uc.a.run.app/catalogue/#/';
   const pages=[
     ['map/56',null,true],
@@ -65,6 +76,46 @@ try {
     }
     console.log('BROWSER',path,ok?'OK':'FAIL','map surfaces',result.canvas||0);
     failed ||= !ok;
+  }
+  network.clear(); services.length=0;
+  await call('Page.navigate',{url:base+'dataset/54'});
+  const evaluate=async expression=>(await call('Runtime.evaluate',{expression,returnByValue:true})).result?.value;
+  const clickText=async label=>evaluate(
+    '(()=>{const e=Array.from(document.querySelectorAll("button,a,[role=button]")).find(e=>e.offsetParent && e.textContent.trim().toLowerCase()==='+JSON.stringify(label.toLowerCase())+'); if(e){e.click();return true}return false})()');
+  let download=false;
+  for(let i=0;i<60 && !download;i++) { await sleep(2000); download=await clickText('Download'); }
+  let dialog=false;
+  if(download) for(let i=0;i<15 && !dialog;i++) { await sleep(1000); dialog=await clickText('Export Data'); }
+  let format=false;
+  if(dialog) for(let i=0;i<30 && !format;i++) {
+    await sleep(2000);
+    format=await evaluate('document.body.innerText.includes("File Format")');
+  }
+  console.log('BROWSER dataset/54 export dialog',format?'OK':'FAIL');
+  failed ||= !format;
+  if(format) {
+    let options=[];
+    const info=await evaluate(`(()=>{const label=Array.from(document.querySelectorAll('label')).find(e=>e.textContent.includes('File Format')); const root=label?.nextElementSibling; const selector='.Select-control,.react-select__control,[role=combobox],select'; const control=root?.matches(selector)?root:root?.querySelector(selector); if(control) control.dispatchEvent(new MouseEvent('mousedown',{bubbles:true,cancelable:true,button:0})); return {label:!!label,root:root?.className,control:control?.className};})()`);
+    for(let i=0;i<30;i++) {
+      await sleep(1000);
+      options=await evaluate('Array.from(document.querySelectorAll(".Select-option,.react-select__option,[role=option]")).map(e=>e.textContent.trim()).filter(Boolean)')||[];
+      if(options.includes('GeoParquet')) break;
+    }
+    console.log('BROWSER export formats',options.join(', '));
+    console.log('BROWSER service responses',services.join(','),'select',JSON.stringify(info));
+    for(const [requestId,service] of network) {
+      try {
+        const {body}=await call('Network.getResponseBody',{requestId});
+        console.log('BROWSER service body',service,
+          ['WFS_Capabilities','OperationsMetadata','outputFormat','ExceptionReport','GeoParquet','geoparquet','text/html'].filter(x=>body.includes(x)).join(','));
+      } catch {}
+    }
+    const required=['GeoParquet','Arrow IPC','FlatGeobuf','GeoPackage','Excel XLS','Excel XLSX'];
+    const missing=required.filter(x=>!options.includes(x));
+    if(missing.length) {
+      console.log('BROWSER missing formats',missing.join(', '));
+      if(process.env.EXPECT_ADVANCED_FORMATS==='1') failed=true;
+    }
   }
   if(failed) process.exitCode=1;
 } finally {

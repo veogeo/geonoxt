@@ -28,3 +28,10 @@ reproyección de EPSG:4326 a EPSG:3857 y abre COG, NetCDF clásico y NetCDF-4
 con GDAL. Comprueba dimensiones, proyección, estructura COG y cabeceras.
 WCS 2 permite solicitar la vista con subset, scaleSize y outputCrs.
 La prueba crea el raster una sola vez y reutiliza el recurso.
+
+La verificación vectorial se ejecuta también después del despliegue.
+El archivo `wps-cache-refresh.json` solicita renovar una revisión WPS con
+la misma imagen fijada en el lock cuando cambia el marcador. Se usa para
+recuperar fuentes JDBC descartadas tras cambios de catálogo; la ejecución
+posterior comprueba GeoPackage. Cambiar el marcador requiere revisar el
+digest y la versión contra el lock.
