@@ -7,3 +7,15 @@
 - [MapStore #10](https://github.com/veogeo/geonoxt-mapstore-client/issues/10) · download menu correction, runtime confirmation pending.
 
 - [GeoNoXT #121](https://github.com/veogeo/geonoxt/issues/121) · laboratorio de contenido sintético; validación en Cloud Run, pendiente de confirmación del usuario.
+
+## Verificación del selector y contenido enriquecido
+
+- [MapStore #10](https://github.com/veogeo/geonoxt-mapstore-client/issues/10): el selector mezclaba formatos WFS y WPS. MapStore 1abe4225242cadf75574393c677b6c0b3ac293d4 corrige la lista y conserva GeoPackage por WPS.
+- [GeoNoXT PR 124](https://github.com/veogeo/geonoxt/pull/124): publicación y pruebas de exportación en [Actions](https://github.com/veogeo/geonoxt/actions/runs/50467166794). Cloud Run confirmó los formatos vectoriales y un GeoPackage con tablas válidas. Se corrige la persistencia de la referencia de imagen entre pasos para continuar a la comprobación del navegador.
+- [Contenido #121](https://github.com/veogeo/geonoxt/issues/121): documentos 52/53, capas 54/55/59, mapa 56, historias 57/60 y tableros 58/61. Chrome comprobó su visualización desde Actions. Mantener las incidencias abiertas hasta la confirmación del usuario.
+
+### Resultado en el navegador publicado
+
+[Chrome en Actions](https://github.com/veogeo/geonoxt/actions/runs/50470620331) abrió el selector con un clic real y mostró GeoParquet, Arrow IPC, FlatGeobuf, JSON-FG, KMZ, Excel XLS/XLSX y GeoPackage, además de formatos clásicos. El evento sintético anterior solo mostraba el valor seleccionado y producía un falso negativo. La prueba ahora usa entrada de puntero de Chrome y comprueba las opciones visibles. La misma ejecución abrió el mapa 56, las historias 57 y 60 y los tableros 58 y 61.
+
+La [verificación de Cloud Run](https://github.com/veogeo/geonoxt/actions/runs/50467166794) completó las exportaciones vectoriales, GeoPackage con tablas válidas y las pruebas ráster. La referencia de imagen del resumen falló después de las pruebas y se corrige en este cambio. Se mantiene abierta la aceptación de las incidencias hasta confirmación del usuario.

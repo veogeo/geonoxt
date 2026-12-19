@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 const dir = await mkdtemp(join(tmpdir(), 'noxt-chrome-'));
 const chrome = spawn('google-chrome', ['--headless=new','--no-sandbox','--disable-dev-shm-usage',
-  '--remote-debugging-port=9222', '--user-data-dir='+dir, 'about:blank'], {stdio:'ignore'});
+  '--window-size=1440,1000','--remote-debugging-port=9222', '--user-data-dir='+dir, 'about:blank'], {stdio:'ignore'});
 const sleep = ms => new Promise(r=>setTimeout(r,ms));
 let ws;
 try {
@@ -95,7 +95,11 @@ try {
   failed ||= !format;
   if(format) {
     let options=[];
-    const info=await evaluate(`(()=>{const label=Array.from(document.querySelectorAll('label')).find(e=>e.textContent.includes('File Format')); const root=label?.nextElementSibling; const selector='.Select-control,.react-select__control,[role=combobox],select'; const control=root?.matches(selector)?root:root?.querySelector(selector); if(control) control.dispatchEvent(new MouseEvent('mousedown',{bubbles:true,cancelable:true,button:0})); return {label:!!label,root:root?.className,control:control?.className};})()`);
+    const info=await evaluate(`(()=>{const label=Array.from(document.querySelectorAll('label')).find(e=>e.textContent.includes('File Format'));const control=label?.nextElementSibling?.querySelector('.Select-control,[role=combobox]');if(!control)return null;control.scrollIntoView({block:'center'});const r=control.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2};})()`);
+    if(!info) throw Error('Format control not found');
+    await call('Input.dispatchMouseEvent',{type:'mouseMoved',x:info.x,y:info.y});
+    await call('Input.dispatchMouseEvent',{type:'mousePressed',x:info.x,y:info.y,button:'left',clickCount:1});
+    await call('Input.dispatchMouseEvent',{type:'mouseReleased',x:info.x,y:info.y,button:'left',clickCount:1});
     for(let i=0;i<30;i++) {
       await sleep(1000);
       options=await evaluate('Array.from(document.querySelectorAll(".Select-option,.react-select__option,[role=option]")).map(e=>e.textContent.trim()).filter(Boolean)')||[];
@@ -110,7 +114,7 @@ try {
           ['WFS_Capabilities','OperationsMetadata','outputFormat','ExceptionReport','GeoParquet','geoparquet','text/html'].filter(x=>body.includes(x)).join(','));
       } catch {}
     }
-    const required=['GeoParquet','Arrow IPC','FlatGeobuf','GeoPackage','Excel XLS','Excel XLSX'];
+    const required=['GeoParquet','Arrow IPC','FlatGeobuf','GeoPackage','JSON-FG','KMZ','Excel XLS','Excel XLSX'];
     const missing=required.filter(x=>!options.includes(x));
     if(missing.length) {
       console.log('BROWSER missing formats',missing.join(', '));
