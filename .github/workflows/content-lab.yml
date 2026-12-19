@@ -56,5 +56,7 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@v4
-      - name: Check the public map, story and dashboard in Chrome
+      - name: Check the public map, story, dashboard and export menu in Chrome
+        env:
+          EXPECT_ADVANCED_FORMATS: '1'
         run: node deployments/cloud-run/content-lab/browser-check.mjs
