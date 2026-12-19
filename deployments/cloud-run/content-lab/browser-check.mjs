@@ -17,9 +17,10 @@ try {
   if(!tab) throw Error('Chrome did not start');
   ws=new WebSocket(tab.webSocketDebuggerUrl);
   await new Promise((resolve,reject)=>{ws.onopen=resolve;ws.onerror=reject;});
-  let id=0; const pending=new Map(), network=new Map(), services=[];
+  let id=0; const pending=new Map(), network=new Map(), services=[], scripts=[];
   ws.onmessage=ev=>{
     const m=JSON.parse(ev.data);
+    if(m.method==='Debugger.scriptParsed' && m.params.url.includes('/static/mapstore/')) scripts.push([m.params.scriptId,m.params.url]);
     if(m.method==='Network.requestWillBeSent') {
       let url=m.params.request.url.toLowerCase();
       try { url=decodeURIComponent(url); } catch {}
@@ -39,7 +40,7 @@ try {
   const call=(method,params={})=>new Promise((resolve,reject)=>{
     const n=++id; pending.set(n,[resolve,reject]); ws.send(JSON.stringify({id:n,method,params}));
   });
-  await call('Page.enable'); await call('Runtime.enable'); await call('Network.enable');
+  await call('Page.enable'); await call('Runtime.enable'); await call('Network.enable'); await call('Debugger.enable');
   const base='https://geonoxt-dev-geonode-346buzolaa-uc.a.run.app/catalogue/#/';
   const pages=[
     ['map/56',null,true],
@@ -116,6 +117,16 @@ try {
       console.log('BROWSER missing formats',missing.join(', '));
       if(process.env.EXPECT_ADVANCED_FORMATS==='1') failed=true;
     }
+  }
+  for(const [scriptId,url] of scripts) {
+    try {
+      const {scriptSource}=await call('Debugger.getScriptSource',{scriptId});
+      const matches=['GeoParquet','Arrow IPC','WFS_Capabilities.OperationsMetadata.Operation','application/vnd.apache.parquet','application/geopackage+sqlite3'].filter(x=>scriptSource.includes(x));
+      if(matches.length) {
+        const pos=scriptSource.indexOf('GeoParquet');
+        console.log('BROWSER bundle',new URL(url).pathname,matches.join(','),pos>=0?scriptSource.slice(Math.max(0,pos-350),pos+500):'');
+      }
+    } catch {}
   }
   if(failed) process.exitCode=1;
 } finally {
