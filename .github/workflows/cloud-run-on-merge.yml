@@ -151,3 +151,9 @@ jobs:
           code=$(base64 -w0 deployments/cloud-run/content-lab/verify-exports.py)
           gcloud run jobs execute geonoxt-content-lab --project=geonoxt-dev-1 --region=us-central1 --args="manage.py,shell,-c,exec(__import__('base64').b64decode('$code'))" --wait --quiet
           echo "Deployed $PINNED from $GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Verify deployed export menu and content in Chrome
+        if: needs.gate.outputs.deploy == 'true'
+        env:
+          EXPECT_ADVANCED_FORMATS: '1'
+        run: node deployments/cloud-run/content-lab/browser-check.mjs

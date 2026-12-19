@@ -112,7 +112,10 @@ try {
     }
     const required=['GeoParquet','Arrow IPC','FlatGeobuf','GeoPackage','Excel XLS','Excel XLSX'];
     const missing=required.filter(x=>!options.includes(x));
-    if(missing.length) { console.log('BROWSER missing formats',missing.join(', ')); failed=true; }
+    if(missing.length) {
+      console.log('BROWSER missing formats',missing.join(', '));
+      if(process.env.EXPECT_ADVANCED_FORMATS==='1') failed=true;
+    }
   }
   if(failed) process.exitCode=1;
 } finally {
