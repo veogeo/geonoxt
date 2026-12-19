@@ -64,3 +64,9 @@ jobs:
       - name: Diagnose first navigation and touch
         if: github.event_name == 'pull_request'
         run: node deployments/cloud-run/content-lab/catalogue-diagnostic.mjs
+
+      - name: Check cold navigation and single tap on the deployed catalogue
+        if: github.event_name == 'push' && (success() || failure())
+        env:
+          CHECK_CATALOGUE_STRICT: '1'
+        run: node deployments/cloud-run/content-lab/catalogue-diagnostic.mjs
