@@ -136,47 +136,90 @@ def document(title, lines):
     log("document ready",doc.pk,title)
     return doc
 
+def lab_thumbnail(obj, kind):
+    if obj.thumbnail_path:
+        return
+    from PIL import Image, ImageDraw, ImageFont
+    from io import BytesIO
+    image=Image.new("RGB",(900,450),"#102e3a")
+    draw=ImageDraw.Draw(image)
+    def font(size):
+        try:
+            return ImageFont.truetype("DejaVuSans.ttf",size)
+        except OSError:
+            return ImageFont.load_default()
+    draw.rectangle((0,0,900,10),fill="#77d5c7")
+    draw.text((45,35),"LABORATORIO CDMX  /  "+kind.upper(),font=font(23),fill="#77d5c7")
+    draw.text((45,83),obj.title.split(" | ")[-1],font=font(34),fill="#ffffff")
+    for i in range(6):
+        x=48+(i%3)*130; y=165+(i//3)*110
+        color=["#b9e4df","#42a69c","#12666c"][i%3]
+        draw.rounded_rectangle((x,y,x+112,y+91),radius=9,fill=color)
+        draw.ellipse((x+44,y+33,x+68,y+57),fill="#f5a623",outline="#573a0a",width=2)
+    for i in range(3):
+        y=180+i*65
+        draw.rounded_rectangle((485,y,810-i*42,y+22),radius=8,fill=["#b9e4df","#42a69c","#12666c"][i])
+    draw.text((45,405),"Escenario sintético  ·  6 zonas / 6 estaciones",font=font(19),fill="#a9c7cc")
+    out=BytesIO()
+    image.save(out,format="JPEG",quality=90)
+    obj.save_thumbnail("lab-"+kind+"-"+str(obj.pk)+".jpg",out.getvalue())
+    obj.refresh_from_db()
+    if not obj.thumbnail_path:
+        raise RuntimeError("Missing thumbnail: "+str(obj.pk))
+
+def api_write(route, payload, pk=None):
+    url=reverse(route, kwargs={"pk":pk}) if pk is not None else reverse(route)
+    method=client.patch if pk is not None else client.post
+    response=method(url, data=json.dumps(payload), content_type="application/json")
+    expected=200 if pk is not None else 201
+    if response.status_code != expected:
+        raise RuntimeError("API write failed: "+route+" HTTP "+str(response.status_code)+" "+response.content[:600].decode(errors="replace"))
+    return response.json()
+
 def make_map(zones, points):
     title=prefix+"Escenario de resiliencia"
     m=Map.objects.filter(title=title,owner=owner).first()
-    if m:
-        blob=deepcopy(m.blob)
-        by_name={d.alternate:d for d in (zones,points)}
-        for layer in blob.get("map",{}).get("layers",[]):
-            if layer.get("type")=="wms" and layer.get("name") in by_name:
-                d=by_name[layer["name"]]
-                layer["url"]=settings.GEOSERVER_PUBLIC_LOCATION.rstrip("/")+"/ows"
-                layer["style"]=d.default_style.name if d.default_style else ""
-                MapLayer.objects.filter(map=m,dataset=d).update(current_style=layer["style"])
-        m.blob=blob
-        m.save(update_fields=["blob"])
-        return m
     layers=[{"id":"osm","name":"mapnik","type":"osm","title":"OpenStreetMap","group":"background","visibility":True}]
+    maplayers=[]
     for idx,d in enumerate([zones,points]):
         style=d.default_style.name if d.default_style else ""
         layers.append({"id":"lab"+str(idx),"name":d.alternate,"type":"wms","title":d.title,
-                       "url":d.ows_url or settings.GEOSERVER_PUBLIC_LOCATION.rstrip("/")+"/ows", "visibility":True,
+                       "url":settings.GEOSERVER_PUBLIC_LOCATION.rstrip("/")+"/ows","visibility":True,
                        "style":style,"group":"Default","format":"image/png","opacity":1})
+        layer={"name":d.alternate,"dataset":d.pk,"current_style":style,"order":idx,
+               "visibility":True,"opacity":1,"extra_params":{"msId":"lab"+str(idx)}}
+        existing=MapLayer.objects.filter(map=m,dataset=d).first() if m else None
+        if existing:
+            layer["pk"]=existing.pk
+        maplayers.append(layer)
     blob={"version":2,"map":{"center":{"x":-99.15,"y":19.405,"crs":"EPSG:4326"},
           "zoom":11,"projection":"EPSG:3857","layers":layers},"widgetsConfig":{"layouts":{"md":[],"xxs":[]}}}
-    m=Map.objects.create(title=title,owner=owner,abstract=description,blob=blob)
-    for i,d in enumerate([zones,points]):
-        MapLayer.objects.create(map=m,dataset=d,name=d.alternate,local=True,order=i,
-                                current_style=d.default_style.name if d.default_style else "",extra_params={"msId":"lab"+str(i)})
+    payload={"title":title,"abstract":description,"resource_type":"map","data":blob}
+    if not m:
+        payload["maplayers"]=maplayers
+    result=api_write("maps-detail" if m else "maps-list",payload,m.pk if m else None)
+    m=Map.objects.get(pk=result["map"]["pk"])
+    if m.resource_type!="map" or set(m.maplayers.values_list("dataset_id",flat=True))!={zones.pk,points.pk}:
+        raise RuntimeError("Map type or dataset links invalid: "+str(m.pk))
+    # The map API does not expose the local flag on MapLayer.
+    m.maplayers.filter(dataset_id__in=[zones.pk,points.pk]).update(local=True)
     m.set_default_permissions()
-    log("map",m.pk)
+    lab_thumbnail(m,"mapa")
+    log("map API",m.pk,m.resource_type)
     return m
 
 def app(title, typ, blob):
     a=GeoApp.objects.filter(name=prefix+title,owner=owner,resource_type=typ).first()
-    if a:
-        a.blob=blob
-        a.save(update_fields=["blob"])
-        return a
-    a=GeoApp.objects.create(name=prefix+title,title=prefix+title,owner=owner,resource_type=typ,
-                            abstract=description,blob=blob)
+    payload={"name":prefix+title,"title":prefix+title,"resource_type":typ,"abstract":description,"data":blob}
+    if not a:
+        payload["owner"]=owner.username
+    result=api_write("geoapps-detail" if a else "geoapps-list",payload,a.pk if a else None)
+    a=GeoApp.objects.get(pk=result["geoapp"]["pk"])
+    if a.resource_type!=typ or a.blob!=blob:
+        raise RuntimeError("GeoApp type or content invalid: "+str(a.pk))
     a.set_default_permissions()
-    log(typ,a.pk)
+    lab_thumbnail(a,typ)
+    log(typ+" API",a.pk)
     return a
 
 def verify(docs,zones,points,m):
@@ -200,9 +243,20 @@ def verify(docs,zones,points,m):
         r=client.get(reverse("geoapps-detail",kwargs={"pk":a.pk}),{"include[]":"data"})
         log("api",typ,a.pk,r.status_code)
         if r.status_code!=200: raise RuntimeError("GeoApp API failed: "+typ)
+        record=r.json()["geoapp"]
+        if record["resource_type"]!=typ or not record.get("data"):
+            raise RuntimeError("GeoApp API returned invalid type or data: "+typ)
     r=client.get(reverse("maps-detail",kwargs={"pk":m.pk}),{"include[]":"data"})
     log("api map",m.pk,r.status_code)
     if r.status_code!=200: raise RuntimeError("Map API failed")
+    data=r.json()["map"]
+    if data["resource_type"]!="map" or len(data["data"]["map"]["layers"])!=3:
+        raise RuntimeError("Map API returned invalid type or configuration")
+    if {x["name"] for x in data["maplayers"]}!={zones.alternate,points.alternate}:
+        raise RuntimeError("Map API returned invalid layers")
+    public=Client().get(reverse("base-resources-detail",kwargs={"pk":m.pk}))
+    if public.status_code!=200 or public.json()["resource"]["resource_type"]!="map":
+        raise RuntimeError("Public catalogue has an invalid map type")
     # Browser verification checks live WMS images independently of content creation.
 
 def main():
