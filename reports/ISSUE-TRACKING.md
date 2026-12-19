@@ -10,3 +10,6 @@
 - [#121](https://github.com/veogeo/geonoxt/issues/121): reconstrucción de documentos, historias y tableros del laboratorio; pendiente de confirmación del usuario.
 
 - [MapStore #26](https://github.com/veogeo/geonoxt-mapstore-client/issues/26): caché de entradas y navegación táctil; comprobar tras el despliegue y esperar confirmación.
+
+- [MapStore #26](https://github.com/veogeo/geonoxt-mapstore-client/issues/26): Chrome localizó el toque en un icono sin enlace. MapStore PR 28 agrega apertura desde toda la tarjeta. Versión 87c91bee5f8b, [Actions](https://github.com/veogeo/geonoxt-mapstore-client/actions/runs/50528907266). Pendiente validación tras despliegue y confirmación del usuario.
+- [#121](https://github.com/veogeo/geonoxt/issues/121): documentos 62–64, mapa 65, historias 57 y 60, tableros 58 y 61. Chrome confirmó mapas WMS y menú de exportación en [Actions](https://github.com/veogeo/geonoxt/actions/runs/50526886137). Las portadas requerían guardar thumbnail_path; esta revisión lo corrige. Pendiente verificación final y confirmación del usuario.
