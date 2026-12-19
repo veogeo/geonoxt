@@ -47,6 +47,11 @@ try {
   };
   await call('Page.navigate',{url:base+'/#/'});
   const cold=await waitForCards();
+  const timing=await evaluate(`(()=>{const n=performance.getEntriesByType('navigation')[0];return n?{
+    responseStartMs:Math.round(n.responseStart),responseEndMs:Math.round(n.responseEnd),
+    domInteractiveMs:Math.round(n.domInteractive),domContentLoadedMs:Math.round(n.domContentLoadedEventEnd),
+    loadMs:Math.round(n.loadEventEnd),transferSize:n.transferSize,type:n.type}:null;})()`);
+  console.log('CATALOGUE navigation timing',JSON.stringify(timing));
   console.log('CATALOGUE cold',JSON.stringify(cold),JSON.stringify(failures.slice(0,12)));
   if(!cold.cards) failed=true;
   failures.length=0;
