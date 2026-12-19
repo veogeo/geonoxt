@@ -35,9 +35,18 @@ try {
     cards:document.querySelectorAll('.ms-resource-card').length,
     container:document.querySelector('#ms-container')?.children.length??null,
     text:document.body?.innerText.slice(0,180)}))()`);
+  const waitForCards=async()=>{
+    const start=Date.now();
+    let state;
+    do {
+      await sleep(1000);
+      state=await snapshot();
+      if(state?.cards) return {...state,elapsedMs:Date.now()-start};
+    } while(Date.now()-start<60000);
+    return {...state,elapsedMs:Date.now()-start};
+  };
   await call('Page.navigate',{url:base+'/#/'});
-  await sleep(15000);
-  const cold=await snapshot();
+  const cold=await waitForCards();
   console.log('CATALOGUE cold',JSON.stringify(cold),JSON.stringify(failures.slice(0,12)));
   if(!cold.cards) failed=true;
   failures.length=0;
@@ -46,7 +55,8 @@ try {
   failures.length=0;
   await call('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:3,mobile:true});
   await call('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:5});
-  await call('Page.navigate',{url:base+'/all#/'});await sleep(15000);
+  await call('Page.navigate',{url:base+'/all#/'});const mobile=await waitForCards();
+  console.log('CATALOGUE mobile ready',JSON.stringify(mobile));
   const point=await evaluate(`(()=>{const c=Array.from(document.querySelectorAll('.ms-resource-card')).find(e=>{const r=e.getBoundingClientRect();return r.width>0&&r.height>0&&r.bottom>0&&r.top<innerHeight;});if(!c)return null;const r=c.getBoundingClientRect();const a=c.querySelector('a[href]');return {x:Math.round(r.left+r.width/2),y:Math.round(Math.max(1,r.top)+Math.min(80,r.height/3,innerHeight-Math.max(1,r.top))),href:a?.getAttribute('href'),target:a?.target};})()`);
   console.log('CATALOGUE mobile target',JSON.stringify(point),'page',JSON.stringify(await snapshot()));
   if(point){
@@ -54,7 +64,6 @@ try {
     const before=await evaluate('location.pathname+location.hash');
     const tap=async()=>{await call('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:point.x,y:point.y}]});await call('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});await sleep(3000);};
     await tap();const first=await evaluate('location.pathname+location.hash'),firstOpened=opened;
-    if(first===before)await tap();
     console.log('CATALOGUE mobile navigation',JSON.stringify({before,first,after:await evaluate('location.pathname+location.hash')}));
     if(first===before && !firstOpened) failed=true;
   } else failed=true;
