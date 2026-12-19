@@ -23,3 +23,5 @@ La [verificación de Cloud Run](https://github.com/veogeo/geonoxt/actions/runs/5
 ## Revisión de aceptación
 
 #121, MapStore #10 y MapStore #26 cerrados tras [Chrome](https://github.com/veogeo/geonoxt/actions/runs/50533729258/attempts/2) y validación de exportaciones en Cloud Run. #33 permanece abierto por KML independiente. #119 permanece abierto por la entrega de la conversación a Codex Cloud. La revisión geonoxt-dev-geonode-00120-nw6 atendía el 100 % del tráfico al verificar.
+
+[GeoServer #33](https://github.com/veogeo/geoserver-cloud/issues/33) cerrado. El usuario eligió KMZ como única variante para Google Earth. Excel, KMZ, COG y NetCDF clásico/4 verificados en Cloud Run.
