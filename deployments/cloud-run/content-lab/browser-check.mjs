@@ -44,9 +44,9 @@ try {
   const pages=[
     ['map/56',null,true],
     ['geostory/57','¿Cómo leer el territorio?',false,'Ubicar las zonas'],
-    ['dashboard/58','Resiliencia urbana',true],
+    ['dashboard/58','6 zonas',true],
     ['geostory/60','Del mapa a la interpretación',false,'Compare las zonas'],
-    ['dashboard/61','Guía de niveles',true]
+    ['dashboard/61','Escala ordinal',true]
   ];
   let failed=false;
   for(const [path,phrase,canvas,section] of pages) {
