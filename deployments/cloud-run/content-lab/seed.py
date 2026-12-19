@@ -163,9 +163,10 @@ def make_map(zones, points):
         maplayers.append(layer)
     blob={"version":2,"map":{"center":{"x":-99.15,"y":19.405,"crs":"EPSG:4326"},
           "zoom":11,"projection":"EPSG:3857","layers":layers},"widgetsConfig":{"layouts":{"md":[],"xxs":[]}}}
-    result=api_write("maps-detail" if m else "maps-list",
-        {"title":title,"abstract":description,"resource_type":"map","data":blob,"maplayers":maplayers},
-        m.pk if m else None)
+    payload={"title":title,"abstract":description,"resource_type":"map","data":blob}
+    if not m:
+        payload["maplayers"]=maplayers
+    result=api_write("maps-detail" if m else "maps-list",payload,m.pk if m else None)
     m=Map.objects.get(pk=result["map"]["pk"])
     if m.resource_type!="map" or set(m.maplayers.values_list("dataset_id",flat=True))!={zones.pk,points.pk}:
         raise RuntimeError("Map type or dataset links invalid: "+str(m.pk))
@@ -220,6 +221,9 @@ def verify(docs,zones,points,m):
         raise RuntimeError("Map API returned invalid type or configuration")
     if {x["name"] for x in data["maplayers"]}!={zones.alternate,points.alternate}:
         raise RuntimeError("Map API returned invalid layers")
+    public=Client().get(reverse("base-resources-detail",kwargs={"pk":m.pk}))
+    if public.status_code!=200 or public.json()["resource"]["resource_type"]!="map":
+        raise RuntimeError("Public catalogue has an invalid map type")
     # Browser verification checks live WMS images independently of content creation.
 
 def main():

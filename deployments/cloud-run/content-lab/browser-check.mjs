@@ -86,6 +86,15 @@ try {
     console.log('BROWSER',path,ok?'OK':'FAIL','map surfaces',result.canvas||0,'WMS images',wmsImages);
     failed ||= !ok;
   }
+  await call('Page.navigate',{url:'https://geonoxt-dev-geonode-346buzolaa-uc.a.run.app/maps#/'});
+  let listed=false;
+  for(let i=0;i<45 && !listed;i++) {
+    await sleep(2000);
+    const ev=await call('Runtime.evaluate',{expression:'document.body?.innerText.includes("Laboratorio CDMX | Escenario de resiliencia")',returnByValue:true});
+    listed=!!ev.result?.value;
+  }
+  console.log('BROWSER map catalogue listing',listed?'OK':'FAIL');
+  failed ||= !listed;
   network.clear(); services.length=0;
   await call('Page.navigate',{url:base+'dataset/54'});
   const evaluate=async expression=>(await call('Runtime.evaluate',{expression,returnByValue:true})).result?.value;
