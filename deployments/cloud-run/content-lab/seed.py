@@ -136,6 +136,37 @@ def document(title, lines):
     log("document ready",doc.pk,title)
     return doc
 
+def lab_thumbnail(obj, kind):
+    if obj.thumbnail_path:
+        return
+    from PIL import Image, ImageDraw, ImageFont
+    from io import BytesIO
+    image=Image.new("RGB",(900,450),"#102e3a")
+    draw=ImageDraw.Draw(image)
+    def font(size):
+        try:
+            return ImageFont.truetype("DejaVuSans.ttf",size)
+        except OSError:
+            return ImageFont.load_default()
+    draw.rectangle((0,0,900,10),fill="#77d5c7")
+    draw.text((45,35),"LABORATORIO CDMX  /  "+kind.upper(),font=font(23),fill="#77d5c7")
+    draw.text((45,83),obj.title.split(" | ")[-1],font=font(34),fill="#ffffff")
+    for i in range(6):
+        x=48+(i%3)*130; y=165+(i//3)*110
+        color=["#b9e4df","#42a69c","#12666c"][i%3]
+        draw.rounded_rectangle((x,y,x+112,y+91),radius=9,fill=color)
+        draw.ellipse((x+44,y+33,x+68,y+57),fill="#f5a623",outline="#573a0a",width=2)
+    for i in range(3):
+        y=180+i*65
+        draw.rounded_rectangle((485,y,810-i*42,y+22),radius=8,fill=["#b9e4df","#42a69c","#12666c"][i])
+    draw.text((45,405),"Escenario sintético  ·  6 zonas / 6 estaciones",font=font(19),fill="#a9c7cc")
+    out=BytesIO()
+    image.save(out,format="JPEG",quality=90)
+    obj.save_thumbnail("lab-"+kind+"-"+str(obj.pk)+".jpg",out.getvalue())
+    obj.refresh_from_db()
+    if not obj.thumbnail_path:
+        raise RuntimeError("Missing thumbnail: "+str(obj.pk))
+
 def api_write(route, payload, pk=None):
     url=reverse(route, kwargs={"pk":pk}) if pk is not None else reverse(route)
     method=client.patch if pk is not None else client.post
@@ -173,6 +204,7 @@ def make_map(zones, points):
     # The map API does not expose the local flag on MapLayer.
     m.maplayers.filter(dataset_id__in=[zones.pk,points.pk]).update(local=True)
     m.set_default_permissions()
+    lab_thumbnail(m,"mapa")
     log("map API",m.pk,m.resource_type)
     return m
 
@@ -186,6 +218,7 @@ def app(title, typ, blob):
     if a.resource_type!=typ or a.blob!=blob:
         raise RuntimeError("GeoApp type or content invalid: "+str(a.pk))
     a.set_default_permissions()
+    lab_thumbnail(a,typ)
     log(typ+" API",a.pk)
     return a
 
