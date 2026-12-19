@@ -78,7 +78,7 @@ def pdf(lines):
     objs = [b"<< /Type /Catalog /Pages 2 0 R >>",
             b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
             b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 842] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>",
-            b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+            b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>",
             b"<< /Length "+str(len(stream)).encode()+b" >>\nstream\n"+stream+b"\nendstream"]
     out = b"%PDF-1.4\n"; offsets = [0]
     for i,obj in enumerate(objs,1):
@@ -89,12 +89,30 @@ def pdf(lines):
 
 def document(title, lines):
     existing=Document.objects.filter(title=prefix+title,owner=owner).first()
-    if existing: return existing
-    with transaction.atomic():
-        doc=Document.objects.create(title=prefix+title, owner=owner, abstract=description, extension="pdf")
-        create_asset_and_link(doc,owner,[SimpleUploadedFile("lab-"+title.replace(" ","-")+".pdf",pdf(lines),"application/pdf")])
-        doc.set_default_permissions()
-    log("document",doc.pk)
+    if existing:
+        if not existing.files or existing.extension != "pdf":
+            raise RuntimeError("Invalid existing lab document; remove it before reseeding: "+str(existing.pk))
+        doc=existing
+    else:
+        import textwrap
+        lines=[part for line in lines for part in (textwrap.wrap(line, 62) or [""])]
+        response=client.post(reverse("importer_upload"), {
+            "title":prefix+title, "action":"document_upload",
+            "base_file":SimpleUploadedFile("lab-"+title.replace(" ","-")+".pdf",pdf(lines),"application/pdf")})
+        if response.status_code != 201:
+            raise RuntimeError("Document import failed: "+str(response.status_code))
+        doc=None
+        for _ in range(180):
+            doc=Document.objects.filter(title=prefix+title,owner=owner).first()
+            if doc and doc.files:
+                break
+            time.sleep(5)
+        if not doc or not doc.files:
+            raise RuntimeError("Document import did not complete: "+title)
+    doc.set_permissions({"users":{"AnonymousUser":["view_resourcebase","download_resourcebase"]},"groups":[]})
+    if doc.resource_type != "document" or not doc.files or not doc.href:
+        raise RuntimeError("Document is missing its type or file: "+str(doc.pk))
+    log("document ready",doc.pk,title)
     return doc
 
 def make_map(zones, points):
@@ -148,7 +166,13 @@ def verify(docs,zones,points,m):
     for obj in [*docs,zones,points,m]:
         obj.refresh_from_db()
         log("verified record",obj.pk,obj.title)
+    from django.contrib.auth.models import AnonymousUser
     for d in docs:
+        if d.resource_type != "document" or not AnonymousUser().has_perm("base.download_resourcebase", d.get_self_resource()):
+            raise RuntimeError("Document type or public download permission missing: "+str(d.pk))
+        preview=Client().get(reverse("document_embed",args=[d.pk]))
+        if preview.status_code != 200:
+            raise RuntimeError("Document preview failed: "+str(d.pk))
         if not d.files:
             raise RuntimeError("Document has no linked file: "+str(d.pk))
     for d in (zones,points):
@@ -189,63 +213,38 @@ def verify(docs,zones,points,m):
         raise RuntimeError("WMS did not return an image")
 
 def main():
-    docs=[document("Guía de lectura",["Laboratorio CDMX - Guía de lectura","Datos sintéticos para explorar un escenario.",
-         "Las zonas turquesa representan unidades de análisis.","Los círculos indican estaciones simuladas.",
-         "No utilizar para decisiones de emergencia."]),
-          document("Ficha metodológica",["Laboratorio CDMX - Ficha metodológica","Seis zonas y seis estaciones sintéticas.",
-          "Nivel: categoría ordinal de 1 a 3, sin medición real.","Coordenadas ilustrativas en EPSG:4326."])]
+    docs=[
+      document("Guía de lectura",[
+        "LABORATORIO CDMX | Guía de lectura",
+        "Escenario sintético: seis zonas y seis estaciones. No representa riesgos oficiales.",
+        "1. Abra el mapa del escenario y active las capas de zonas y estaciones.",
+        "2. Compare los tonos: claro = nivel 1, medio = nivel 2, oscuro = nivel 3.",
+        "3. Seleccione un polígono para consultar su nombre y nivel.",
+        "4. Revise los puntos ámbar. Una estación dibujada no demuestra cobertura real.",
+        "5. Consulte el tablero para comparar los seis registros.",
+        "Los niveles son categorías ordinales, no probabilidades."]),
+      document("Ficha metodológica",[
+        "LABORATORIO CDMX | Ficha metodológica",
+        "Datos construidos con fines didácticos; no proceden de mediciones.",
+        "Seis polígonos rectangulares en dos filas y tres columnas.",
+        "Cada polígono tiene una estación en su centro aproximado.",
+        "Coordenadas geográficas EPSG:4326. El visor puede usar EPSG:3857.",
+        "Niveles por zona: 1, 2, 3, 1, 2, 3. Dos zonas por nivel.",
+        "No se calculan distancias de servicio ni exposición de personas.",
+        "La comparación es descriptiva y no permite tomar decisiones reales."]),
+      document("Diccionario de datos",[
+        "LABORATORIO CDMX | Diccionario de datos",
+        "nombre: etiqueta de zona o estación. Tipo: texto.",
+        "nivel: categoría ordinal entera 1, 2 o 3. No tiene unidad física.",
+        "escenario: texto fijo 'sintetico'.",
+        "Geometría de zonas: polígono. Geometría de estaciones: punto.",
+        "Sistema de referencia de origen: EPSG:4326.",
+        "Valores ausentes: no se esperan en este conjunto de seis registros.",
+        "Use nombre para identificar cada elemento; no compare diferencias como magnitudes."])
+    ]
     zones=dataset("zonas"); points=dataset("estaciones")
     m=make_map(zones,points)
-    mapref={"id":"lab-map","type":"map","data":{"id":m.pk,"title":m.title,"map":deepcopy(m.blob["map"])}}
-    def paragraph(ident, title, html):
-        return {"id":ident,"type":"paragraph","title":title,"contents":[
-            {"id":ident+"-column","type":"column","size":"full","align":"center","contents":[
-                {"id":ident+"-text","type":"text","html":html}]}]}
-    sections=[
-      {"id":"cover","type":"title","title":"Resiliencia urbana","contents":[
-          {"id":"cover-text","type":"text","html":"<h1>Resiliencia urbana en CDMX</h1><p>Un recorrido por un escenario sintético.</p>",
-           "size":"large","align":"center","background":{"fit":"cover","size":"full","align":"center"}}]},
-      paragraph("intro","Punto de partida","<h2>Seis zonas de análisis</h2><p>Explora las zonas y las estaciones simuladas. Los datos son didácticos y no representan riesgos oficiales.</p>"),
-      {"id":"territorio","type":"immersive","title":"El territorio","contents":[
-          {"id":"territorio-column","type":"column","size":"small","align":"left","title":"Mapa del escenario",
-           "background":{"type":"map","resourceId":"lab-map","fit":"cover","size":"full","align":"center"},
-           "contents":[{"id":"territorio-text","type":"text","html":"<h2>El territorio</h2><p>Los polígonos turquesa delimitan unidades; los círculos ámbar son estaciones simuladas.</p>"}]}]},
-      paragraph("lectura","Cómo interpretar","<h2>Cómo interpretar</h2><p>El nivel es una categoría ordinal de 1 a 3. No expresa una medición real.</p>"),
-      paragraph("cierre","Metodología","<h2>Metodología</h2><p>Seis unidades y seis puntos ilustrativos en EPSG:4326. Consulta los documentos del catálogo:</p>"+
-        "".join('<p><a href="/catalogue/#/document/%s">%s</a></p>' % (d.pk,d.title) for d in docs))]
-    app("Recorrido de resiliencia","geostory",{"type":"cascade","sections":sections,"resources":[mapref],"settings":{}})
-    widgets=[
-      {"id":"lab-text","widgetType":"text","title":"Guía del escenario",
-       "text":"<h2>Resiliencia urbana</h2><p>6 zonas · 6 estaciones simuladas. Datos didácticos sin valor operativo.</p>"},
-      {"id":"lab-map","widgetType":"map","title":"Mapa del escenario",
-       "map":deepcopy(m.blob["map"]),"maps":[{"mapId":m.pk,**deepcopy(m.blob["map"])}],"selectedMapId":m.pk}]
-    app("Panel de resiliencia","dashboard",{"widgets":widgets,"widgetsConfig":{"layouts":{
-        "md":[{"i":"lab-text","x":0,"y":0,"w":4,"h":3},{"i":"lab-map","x":4,"y":0,"w":8,"h":7}],
-        "xxs":[{"i":"lab-text","x":0,"y":0,"w":2,"h":3},{"i":"lab-map","x":0,"y":3,"w":2,"h":6}]}},
-        "map":deepcopy(m.blob["map"]),"version":2})
-    comparison=[
-      {"id":"comparison-cover","type":"title","title":"Lectura de niveles","contents":[
-          {"id":"comparison-title","type":"text","html":"<h1>Del mapa a la interpretación</h1><p>Una guía para comparar categorías en el escenario de CDMX.</p>","size":"large","align":"center"}]},
-      paragraph("comparison-scale","La escala","<h2>Una escala de tres niveles</h2><p>El color de cada zona representa una categoría ordinal: 1, 2 o 3. Los tonos más oscuros indican categorías mayores en este ejercicio.</p>"),
-      {"id":"comparison-map","type":"immersive","title":"Comparación espacial","contents":[
-          {"id":"comparison-column","type":"column","size":"small","align":"left","title":"Mapa comparativo",
-           "background":{"type":"map","resourceId":"lab-map","fit":"cover","size":"full","align":"center"},
-           "contents":[{"id":"comparison-text","type":"text","html":"<h2>Compare las zonas</h2><p>Los círculos ámbar señalan estaciones simuladas. Seleccione una zona para consultar su nivel.</p>"}]}]},
-      paragraph("comparison-limits","Límites","<h2>Alcance del ejercicio</h2><p>Las geometrías y los niveles son sintéticos. No permiten inferir exposición real ni recomendar intervenciones.</p>"),
-      paragraph("comparison-sources","Fuentes","<h2>Documentación</h2>"+"".join(
-          '<p><a href="/catalogue/#/document/%s">%s</a></p>' % (d.pk,d.title) for d in docs))]
-    app("Lectura de niveles","geostory",{"type":"cascade","sections":comparison,"resources":[mapref],"settings":{}})
-    guide_widgets=[
-        {"id":"guide-text","widgetType":"text","title":"Escala de niveles",
-         "text":"<h2>Guía de niveles</h2><p>1 · Bajo<br>2 · Medio<br>3 · Alto</p><p>Escala ordinal sintética. Los círculos representan estaciones simuladas.</p>"},
-        {"id":"guide-map","widgetType":"map","title":"Distribución de niveles",
-         "map":deepcopy(m.blob["map"]),"maps":[{"mapId":m.pk,**deepcopy(m.blob["map"])}],"selectedMapId":m.pk}]
-    app("Panel de niveles","dashboard",{"widgets":guide_widgets,"widgetsConfig":{"layouts":{
-        "md":[{"i":"guide-text","x":0,"y":0,"w":3,"h":5},{"i":"guide-map","x":3,"y":0,"w":9,"h":8}],
-        "xxs":[{"i":"guide-text","x":0,"y":0,"w":2,"h":4},{"i":"guide-map","x":0,"y":4,"w":2,"h":7}]}},
-        "map":deepcopy(m.blob["map"]),"version":2})
-    for obj in [*docs,zones,points,m]:
-        log("resource",obj.pk,obj.title)
+    build_presentations(m,docs)
     verify(docs,zones,points,m)
     log("complete")
 main()

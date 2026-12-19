@@ -35,3 +35,13 @@ la misma imagen fijada en el lock cuando cambia el marcador. Se usa para
 recuperar fuentes JDBC descartadas tras cambios de catálogo; la ejecución
 posterior comprueba GeoPackage. Cambiar el marcador requiere revisar el
 digest y la versión contra el lock.
+
+## Revisión de contenido y presentación
+
+Los PDF se crean mediante el importador con action=document_upload y permisos
+de lectura y descarga públicos solo para los documentos sintéticos del laboratorio.
+La estructura de mapa de GeoStory expone layers y center directamente en
+resources[].data. Las historias incluyen portada, texto, mapa inmersivo,
+imagen, banner y carrusel. Los tableros usan layouts adaptables y widgets de
+mapa y texto. La verificación comprueba tipo, archivo, permisos y vista de los
+documentos; Chrome revisa las páginas de historias y tableros.

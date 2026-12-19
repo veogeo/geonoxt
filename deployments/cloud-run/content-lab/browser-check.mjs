@@ -43,9 +43,9 @@ try {
   const base='https://geonoxt-dev-geonode-346buzolaa-uc.a.run.app/catalogue/#/';
   const pages=[
     ['map/56',null,true],
-    ['geostory/57','Seis zonas de análisis',false,'El territorio'],
+    ['geostory/57','¿Cómo leer el territorio?',false,'Ubicar las zonas'],
     ['dashboard/58','Resiliencia urbana',true],
-    ['geostory/60','Una escala de tres niveles',false,'Compare las zonas'],
+    ['geostory/60','Del mapa a la interpretación',false,'Compare las zonas'],
     ['dashboard/61','Guía de niveles',true]
   ];
   let failed=false;
