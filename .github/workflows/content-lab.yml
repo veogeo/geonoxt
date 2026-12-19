@@ -1,0 +1,60 @@
+name: GeoNoXT content lab
+on:
+  push:
+    branches: [cn-vg]
+    paths:
+      - deployments/cloud-run/content-lab/**
+      - .github/workflows/content-lab.yml
+  pull_request:
+    branches: [cn-vg]
+    paths:
+      - deployments/cloud-run/content-lab/**
+      - .github/workflows/content-lab.yml
+permissions:
+  contents: read
+  pull-requests: read
+  id-token: write
+concurrency:
+  group: geonoxt-content-lab-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  seed:
+    if: github.event_name == 'push' && github.repository == 'veogeo/geonoxt' && github.ref == 'refs/heads/cn-vg'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - name: Require merged pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          n=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls" --jq "[.[] | select(.base.ref == \"cn-vg\" and .merged_at != null and .merge_commit_sha == \"$GITHUB_SHA\")] | length")
+          test "$n" -gt 0
+      - uses: actions/checkout@v4
+      - uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: projects/166414900085/locations/global/workloadIdentityPools/geonoxt-github/providers/cn-vg
+          service_account: geonoxt-github-deploy@geonoxt-dev-1.iam.gserviceaccount.com
+      - uses: google-github-actions/setup-gcloud@v3
+      - name: Run content creation inside Cloud Run
+        run: |
+          set -euo pipefail
+          image=$(gcloud run services describe geonoxt-dev-geonode --project=geonoxt-dev-1 --region=us-central1 --format='value(spec.template.spec.containers[0].image)')
+          gcloud run jobs update geonoxt-content-lab --project=geonoxt-dev-1 --region=us-central1 --image="$image" --quiet
+          code=$(base64 -w0 deployments/cloud-run/content-lab/seed.py)
+          gcloud run jobs execute geonoxt-content-lab --project=geonoxt-dev-1 --region=us-central1 --args="manage.py,shell,-c,exec(__import__('base64').b64decode('$code'))" --wait --quiet
+          code=$(base64 -w0 deployments/cloud-run/content-lab/verify-exports.py)
+          gcloud run jobs execute geonoxt-content-lab --project=geonoxt-dev-1 --region=us-central1 --args="manage.py,shell,-c,exec(__import__('base64').b64decode('$code'))" --wait --quiet
+          echo 'Cloud Run content creation completed. See Cloud Run job logs for resource IDs.' >> "$GITHUB_STEP_SUMMARY"
+
+  browser:
+    needs: seed
+    if: always() && (github.event_name == 'pull_request' || needs.seed.result == 'success')
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check the public map, story and dashboard in Chrome
+        run: node deployments/cloud-run/content-lab/browser-check.mjs

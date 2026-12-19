@@ -1,0 +1,57 @@
+// Run on a GitHub hosted runner with its preinstalled Chrome and Node.
+import { spawn } from 'node:child_process';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+const dir = await mkdtemp(join(tmpdir(), 'noxt-chrome-'));
+const chrome = spawn('google-chrome', ['--headless=new','--no-sandbox','--disable-dev-shm-usage',
+  '--remote-debugging-port=9222', '--user-data-dir='+dir, 'about:blank'], {stdio:'ignore'});
+const sleep = ms => new Promise(r=>setTimeout(r,ms));
+let ws;
+try {
+  let tab;
+  for(let i=0;i<60;i++) {
+    try { tab=await (await fetch('http://127.0.0.1:9222/json/new?about:blank',{method:'PUT'})).json(); break; }
+    catch { await sleep(1000); }
+  }
+  if(!tab) throw Error('Chrome did not start');
+  ws=new WebSocket(tab.webSocketDebuggerUrl);
+  await new Promise((resolve,reject)=>{ws.onopen=resolve;ws.onerror=reject;});
+  let id=0; const pending=new Map();
+  ws.onmessage=ev=>{
+    const m=JSON.parse(ev.data);
+    if(m.id && pending.has(m.id)) {
+      const [resolve,reject]=pending.get(m.id); pending.delete(m.id);
+      m.error ? reject(Error(m.error.message)) : resolve(m.result);
+    }
+  };
+  const call=(method,params={})=>new Promise((resolve,reject)=>{
+    const n=++id; pending.set(n,[resolve,reject]); ws.send(JSON.stringify({id:n,method,params}));
+  });
+  await call('Page.enable'); await call('Runtime.enable');
+  const base='https://geonoxt-dev-geonode-346buzolaa-uc.a.run.app/catalogue/#/';
+  const pages=[
+    ['map/56',null,true],
+    ['geostory/57','Seis zonas de análisis',false],
+    ['dashboard/58','Resiliencia urbana',true]
+  ];
+  let failed=false;
+  for(const [path,phrase,canvas] of pages) {
+    await call('Page.navigate',{url:base+path});
+    let result={};
+    for(let i=0;i<60;i++) {
+      await sleep(2000);
+      const ev=await call('Runtime.evaluate',{expression:
+        '({text:document.body?.innerText||"",canvas:document.querySelectorAll("canvas,.ol-viewport").length})',
+        returnByValue:true});
+      result=ev.result?.value||{};
+      if((!phrase || result.text?.includes(phrase)) && (!canvas || result.canvas>0)) break;
+    }
+    const ok=(!phrase || result.text?.includes(phrase)) && (!canvas || result.canvas>0);
+    console.log('BROWSER',path,ok?'OK':'FAIL','map surfaces',result.canvas||0);
+    failed ||= !ok;
+  }
+  if(failed) process.exitCode=1;
+} finally {
+  ws?.close(); chrome.kill(); await rm(dir,{recursive:true,force:true,maxRetries:5,retryDelay:500});
+}
