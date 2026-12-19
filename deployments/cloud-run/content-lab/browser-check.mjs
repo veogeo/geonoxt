@@ -18,10 +18,28 @@ try {
   ws=new WebSocket(tab.webSocketDebuggerUrl);
   await new Promise((resolve,reject)=>{ws.onopen=resolve;ws.onerror=reject;});
   let id=0; const pending=new Map(), network=new Map(), services=[], scripts=[];
-  ws.onmessage=ev=>{
+  ws.onmessage=async ev=>{
     const m=JSON.parse(ev.data);
     if(m.method==='Runtime.exceptionThrown') console.log('BROWSER exception',m.params.exceptionDetails.text,m.params.exceptionDetails.exception?.description?.slice(0,500));
     if(m.method==='Runtime.consoleAPICalled' && m.params.type==='error') console.log('BROWSER console error',m.params.args.map(x=>String(x.value||x.description||'').slice(0,400)).join(' '));
+    if(m.method==='Debugger.scriptParsed' && m.params.url.includes('/plugins/layer-download.')) {
+      try {
+        const {scriptSource}=await call('Debugger.getScriptSource',{scriptId:m.params.scriptId});
+        const pos=scriptSource.indexOf('return We()(Dt).reduce');
+        if(pos>=0) {
+          const lines=scriptSource.slice(0,pos).split('\n');
+          await call('Debugger.setBreakpoint',{location:{scriptId:m.params.scriptId,lineNumber:lines.length-1,columnNumber:lines.at(-1).length}});
+          console.log('BROWSER parser breakpoint set');
+        }
+      } catch(e) { console.log('BROWSER breakpoint error',String(e)); }
+    }
+    if(m.method==='Debugger.paused') {
+      try {
+        const result=await call('Debugger.evaluateOnCallFrame',{callFrameId:m.params.callFrames[0].callFrameId,
+          expression:'JSON.stringify({root:Object.keys(e||{}),operations:Array.isArray(t)?t.map(v=>v.name):typeof t,feature:r?.name,parameters:Array.isArray(o)?o.map(v=>v.name):typeof o,value:n,advertised:a})',returnByValue:true});
+        console.log('BROWSER parser state',String(result.result?.value||result.exceptionDetails?.text||'').slice(0,2500));
+      } catch {} finally { await call('Debugger.resume'); }
+    }
     if(m.method==='Debugger.scriptParsed' && m.params.url.includes('/static/mapstore/')) scripts.push([m.params.scriptId,m.params.url]);
     if(m.method==='Network.requestWillBeSent') {
       let url=m.params.request.url.toLowerCase();
