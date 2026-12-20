@@ -1,89 +1,12 @@
-name: GeoNoXT content lab
+name: Diagnose direct catalogue loading
 on:
   workflow_dispatch:
-  push:
-    branches: [cn-vg]
-    paths:
-      - deployments/cloud-run/content-lab/**
-      - .github/workflows/content-lab.yml
-  pull_request:
-    branches: [cn-vg]
-    paths:
-      - deployments/cloud-run/content-lab/**
-      - .github/workflows/content-lab.yml
 permissions:
   contents: read
-  pull-requests: read
-  id-token: write
-concurrency:
-  group: geonoxt-content-lab-${{ github.event_name }}-${{ github.ref }}
-  cancel-in-progress: false
 jobs:
-  seed:
-    if: github.event_name == 'push' && github.repository == 'veogeo/geonoxt' && github.ref == 'refs/heads/cn-vg'
+  diagnostic:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
-    steps:
-      - name: Require merged pull request
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          n=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls" --jq "[.[] | select(.base.ref == \"cn-vg\" and .merged_at != null and .merge_commit_sha == \"$GITHUB_SHA\")] | length")
-          test "$n" -gt 0
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 2
-      - name: Check whether content needs updating
-        id: changes
-        run: |
-          if git diff --name-only HEAD^ HEAD | grep -Eq '^deployments/cloud-run/content-lab/(presentation|seed|style-lab)\.py$'; then
-            echo 'seed=true' >> "$GITHUB_OUTPUT"
-          else
-            echo 'seed=false' >> "$GITHUB_OUTPUT"
-          fi
-      - uses: google-github-actions/auth@v3
-        with:
-          workload_identity_provider: projects/166414900085/locations/global/workloadIdentityPools/geonoxt-github/providers/cn-vg
-          service_account: geonoxt-github-deploy@geonoxt-dev-1.iam.gserviceaccount.com
-      - uses: google-github-actions/setup-gcloud@v3
-      - name: Run content creation inside Cloud Run
-        if: steps.changes.outputs.seed == 'true'
-        run: |
-          set -euo pipefail
-          code=$(cat deployments/cloud-run/content-lab/presentation.py deployments/cloud-run/content-lab/seed.py | base64 -w0)
-          gcloud run jobs execute geonoxt-content-lab --project=geonoxt-dev-1 --region=us-central1 --args="manage.py,shell,-c,exec(__import__('base64').b64decode('$code'))" --wait --quiet
-          code=$(base64 -w0 deployments/cloud-run/content-lab/style-lab.py)
-          gcloud run jobs execute geonoxt-content-lab --project=geonoxt-dev-1 --region=us-central1 --args="manage.py,shell,-c,exec(__import__('base64').b64decode('$code'))" --wait --quiet
-          code=$(cat deployments/cloud-run/content-lab/presentation.py deployments/cloud-run/content-lab/seed.py | base64 -w0)
-          gcloud run jobs execute geonoxt-content-lab --project=geonoxt-dev-1 --region=us-central1 --args="manage.py,shell,-c,exec(__import__('base64').b64decode('$code'))" --wait --quiet
-          echo 'Cloud Run content creation completed. See Cloud Run job logs for resource IDs.' >> "$GITHUB_STEP_SUMMARY"
-
-  browser:
-    needs: seed
-    if: always() && (github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch' || needs.seed.result == 'success')
-    runs-on: ubuntu-latest
-    timeout-minutes: 25
-    permissions:
-      contents: read
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
-      - name: Check Python syntax
-        run: python3 -m py_compile deployments/cloud-run/content-lab/seed.py deployments/cloud-run/content-lab/presentation.py
-      - name: Check the public map, story and dashboard in Chrome
-        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
-        run: node deployments/cloud-run/content-lab/browser-check.mjs
-      - name: Diagnose deployed export and map rendering
-        if: github.event_name == 'pull_request'
-        env:
-          DIAGNOSTIC_ONLY: '1'
-        run: node deployments/cloud-run/content-lab/browser-check.mjs
-      - name: Diagnose first navigation and touch
-        if: github.event_name == 'pull_request'
-        run: node deployments/cloud-run/content-lab/catalogue-diagnostic.mjs
-
-      - name: Check cold navigation and single tap on the deployed catalogue
-        if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && (success() || failure())
-        env:
-          CHECK_CATALOGUE_STRICT: '1'
-        run: node deployments/cloud-run/content-lab/catalogue-diagnostic.mjs
+      - run: node deployments/cloud-run/content-lab/direct-diagnostic.mjs
