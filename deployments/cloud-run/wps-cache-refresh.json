@@ -1,5 +1,5 @@
 {
-  "source_commit": "bc9dfe032569d188be6f99f675fe4cc3f548c196",
-  "digest": "sha256:1618d35e12d068bb72885bb26100153202e5e30864e50d02eef3035c9b8c658f",
-  "reason": "WPS retained a disposed JDBC data source after catalog changes; refresh the pinned WPS revision and verify GeoPackage."
+  "source_commit": "d55f015f382368535d213fcc316b9744e73cac37",
+  "digest": "sha256:7f0d260aad7553b2e662b2d5a5570d7d339e4e5ed31004219353f6218a8678e0",
+  "reason": "Refresh the pinned WPS revision after the GeoServer Cloud promotion and verify GeoPackage export."
 }
