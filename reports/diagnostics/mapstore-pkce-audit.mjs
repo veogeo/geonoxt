@@ -1,0 +1,27 @@
+import {readFile} from 'node:fs/promises';
+import {webcrypto} from 'node:crypto';
+import assert from 'node:assert/strict';
+const source=await readFile(new URL('veogeo/src/client/js/noxt/oidc/OidcTokenUtils.js', 'file://' + process.argv[2].replace(/\/$/, '') + '/'),'utf8');
+const discovery={issuer:'https://idp.example/',authorization_endpoint:'https://idp.example/authorize',token_endpoint:'https://idp.example/token'};
+const config={enabled:true,client_id:'test-client',discovery_uri:'https://idp.example/discovery',redirect_uri:'https://example.test/catalogue/',audience:'geoserver',require_login:false,has_session:true};
+const key='geonode:oidc:token:'+encodeURIComponent(discovery.issuer)+':'+encodeURIComponent(config.client_id);
+const old='header.'+Buffer.from(JSON.stringify({iss:discovery.issuer,aud:config.audience,exp:Math.floor(Date.now()/1000)-60})).toString('base64url')+'.signature';
+const storage=new Map([[key,JSON.stringify({access_token:old,refresh_token:'revoked',expires_at:Date.now()-60000})]]);
+let href='https://example.test/catalogue/#/map/42',redirect;
+const location={get href(){return href},get origin(){return new URL(href).origin},get pathname(){return new URL(href).pathname},assign:u=>redirect=u,replace:u=>redirect=u};
+globalThis.window={location,crypto:webcrypto,history:{state:null,replaceState:(_s,_t,u)=>href=u}};
+globalThis.document={title:'test'};
+globalThis.sessionStorage={getItem:k=>storage.get(k)??null,setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)};
+let posted=0;
+globalThis.fetch=async(url,opts={})=>{
+ if(url===config.discovery_uri)return {ok:true,json:async()=>discovery};
+ assert.equal(url,discovery.token_endpoint);assert.equal(opts.body.get('grant_type'),'refresh_token');posted++;
+ return {ok:false,status:400,json:async()=>({error:'invalid_grant'})};
+};
+const mod=await import('data:text/javascript;base64,'+Buffer.from(source).toString('base64'));
+const pending=mod.refreshOidcAccessTokenIfNeeded(config,old);
+for(let i=0;i<100&&!redirect;i++)await new Promise(r=>setTimeout(r,10));
+assert.ok(redirect);const target=new URL(redirect);assert.equal(target.searchParams.get('code_challenge_method'),'S256');
+assert.equal(target.searchParams.get('response_type'),'code');assert.equal(posted,1);assert.equal(storage.has(key),false);
+const flow=JSON.parse(storage.get('geonode:oidc:flow'));assert.equal(flow.return_url,href);assert.equal(flow.state,target.searchParams.get('state'));
+console.log('MAPSTORE_AUDIT revoked-expired-pkce PASS');
