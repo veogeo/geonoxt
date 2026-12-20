@@ -193,6 +193,8 @@ jobs:
           gcloud run jobs execute geonoxt-content-lab --project=geonoxt-dev-1 --region=us-central1 --args="manage.py,shell,-c,exec(__import__('base64').b64decode('$code'))" --wait --quiet
           code=$(base64 -w0 deployments/cloud-run/content-lab/verify-resource-sequence.py)
           gcloud run jobs execute geonoxt-content-lab --project=geonoxt-dev-1 --region=us-central1 --args="manage.py,shell,-c,exec(__import__('base64').b64decode('$code'))" --wait --quiet
+          code=$(base64 -w0 deployments/cloud-run/content-lab/verify-geoserver-cache.py)
+          gcloud run jobs execute geonoxt-content-lab --project=geonoxt-dev-1 --region=us-central1 --args="manage.py,shell,-c,exec(__import__('base64').b64decode('$code'))" --wait --quiet
           code=$(base64 -w0 deployments/cloud-run/content-lab/verify-raster.py)
           gcloud run jobs execute geonoxt-content-lab --project=geonoxt-dev-1 --region=us-central1 --args="manage.py,shell,-c,exec(__import__('base64').b64decode('$code'))" --wait --quiet
           code=$(base64 -w0 deployments/cloud-run/content-lab/verify-exports.py)
