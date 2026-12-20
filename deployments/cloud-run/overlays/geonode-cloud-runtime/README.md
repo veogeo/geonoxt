@@ -40,3 +40,15 @@ Cloud Run revision. The shared Docker build uses them for runtime and build
 dependencies. Local source packages, the checksum-verified MapStore wheel and
 the pinned PyCSW archive retain their existing sources. The build uses the
 current Git checkout; the lock's GeoNoXT commits identify the deployed baseline.
+
+### 3D Tiles geodetic projection
+
+The GeoNoXT base is pinned in `environment.lock.json`. The overlay applies
+`geonode-3dtiles-geodetic-convergence.patch` immediately after
+`geonode-3dtiles-globe-placement.patch`. It corrects the convergence test in
+`scaleToGeodeticSurface`, bounds iteration, rejects invalid ECEF positions and
+uses a complete identity matrix for untransformed volumes. This prevents a
+surface-level ECEF center from occupying an upload worker indefinitely.
+The patch adds focused projection tests. Cloud Run's
+`verify-3d-placement.py` checks a real synthetic upload, its WGS84 extent,
+stored GLB and completed execution, then removes the test resource.
