@@ -188,14 +188,21 @@ def _upstream_request(method, rest_path, request=None, query_params=None, body=N
         if accept:
             headers.setdefault("Accept", accept)
     timeout = settings.OGC_SERVER["default"].get("TIMEOUT") or 60
-    auth = (settings.GEOSERVER_ADMIN_USER, settings.GEOSERVER_ADMIN_PASSWORD)
+    try:
+        headers["Authorization"] = _geoserver_auth_header(request)
+    except ValueError as error:
+        response = requests.Response()
+        response.status_code = 401
+        response.headers["Content-Type"] = "text/plain; charset=utf-8"
+        response._content = str(error).encode("utf-8")
+        response._content_consumed = True
+        return response
     try:
         return requests.request(
             method=method,
             url=_upstream_url(rest_path, query_params),
             data=body,
             headers=headers,
-            auth=auth,
             timeout=timeout,
             allow_redirects=False,
         )
@@ -287,7 +294,9 @@ def _print_service_url(path, query_params=None):
     return f"{url}?{query}" if query else url
 
 
-def _print_auth_header(request):
+def _geoserver_auth_header(request):
+    if request is None:
+        raise ValueError("GeoServer Cloud Bearer token is required.")
     authorization = request.headers.get("Authorization", "")
     if authorization.lower().startswith("bearer "):
         return authorization
@@ -296,10 +305,10 @@ def _print_auth_header(request):
     from geonoxt.oauth import geonode_cloud_access_token_generator
 
     try:
-        token = geonode_cloud_access_token_generator(request._request)
+        token = geonode_cloud_access_token_generator(getattr(request, "_request", request))
     except Exception as error:
-        logger.exception("Could not mint a GeoServer Cloud token for the print request")
-        raise ValueError("GeoServer Cloud Bearer token is required for printing.") from error
+        logger.exception("Could not mint a GeoServer Cloud token for the request")
+        raise ValueError("GeoServer Cloud Bearer token is required.") from error
     return f"Bearer {token}"
 
 
@@ -313,7 +322,7 @@ def _print_upstream_request(method, path, request, query_params=None, body=None)
         response._content_consumed = True
         return response
     try:
-        headers = {"Authorization": _print_auth_header(request)}
+        headers = {"Authorization": _geoserver_auth_header(request)}
         for header in ("Accept", "Content-Type"):
             if request.headers.get(header):
                 headers[header] = request.headers[header]

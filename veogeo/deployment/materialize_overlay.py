@@ -99,6 +99,7 @@ def main() -> None:
         "geonode-styled-thumbnail-refresh.patch",
         "geonode-thumbnail-wms-response.patch",
         "geonode-thumbnail-render-validation.patch",
+        "geonode-document-preview.patch",
         "geonode-oidc-silent-authorization.patch",
     )
     patches = []
