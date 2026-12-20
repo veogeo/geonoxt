@@ -84,15 +84,26 @@ jobs:
           echo "MAPSTORE_SOURCE_REPO_ROOT=$GITHUB_WORKSPACE/_sources/mapstore" >> "$GITHUB_ENV"
           echo "NOXT_GEONODE_REPO_ROOT=$GITHUB_WORKSPACE" >> "$GITHUB_ENV"
       - name: Verify pinned inputs
-        run: python3 "$BUNDLE/deployments/cloud-run/overlays/geonode-cloud-runtime/verify-environment.py"
+        run: python3 deployments/cloud-run/overlays/geonode-cloud-runtime/verify-environment-lock.py
       - name: Materialize and check overlay
         run: |
+          python3 "$BUNDLE/deployments/cloud-run/overlays/geonode-cloud-runtime/test_build_context_guard.py"
+          python3 deployments/cloud-run/overlays/geonode-cloud-runtime/test_select_prebuilt_release.py
           python3 "$BUNDLE/deployments/cloud-run/overlays/geonode-cloud-runtime/prepare_context.py" --repo-root "$GITHUB_WORKSPACE" --output "$RUNNER_TEMP/context-check"
-      - name: Build GeoNoXT image
+      - name: Select verified local release
+        id: release
         if: needs.gate.outputs.deploy == 'true'
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          git fetch --no-tags --depth=1 origin "$BEFORE"
+          python3 deployments/cloud-run/overlays/geonode-cloud-runtime/select-prebuilt-release.py --before "$BEFORE" --head "$GITHUB_SHA" >> "$GITHUB_OUTPUT"
+      - name: Build GeoNoXT image
+        if: needs.gate.outputs.deploy == 'true' && steps.release.outputs.prebuilt != 'true'
         run: |
           export IMAGE="geonoxt-local:git-$GITHUB_SHA"
-          bash "$BUNDLE/deployments/cloud-run/overlays/geonode-cloud-runtime/build-local-image.sh"
+          bash deployments/cloud-run/overlays/geonode-cloud-runtime/build-local-image.sh "$IMAGE"
       - name: Authenticate to Google Cloud
         if: needs.gate.outputs.deploy == 'true'
         uses: google-github-actions/auth@v3
@@ -124,11 +135,18 @@ jobs:
         run: |
           set -euo pipefail
           REG=us-central1-docker.pkg.dev
-          IMAGE="$REG/geonoxt-dev-1/geonoxt-dev-images/geonoxt:git-$GITHUB_SHA"
           gcloud auth configure-docker "$REG" --quiet
-          docker tag "geonoxt-local:git-$GITHUB_SHA" "$IMAGE"
-          docker push "$IMAGE"
-          DIGEST=$(gcloud artifacts docker images describe "$IMAGE" --project=geonoxt-dev-1 --format='value(image_summary.digest)')
+          if [[ "${{ steps.release.outputs.prebuilt }}" == "true" ]]; then
+            SOURCE="${{ steps.release.outputs.source }}"
+            IMAGE="$REG/geonoxt-dev-1/geonoxt-dev-images/geonoxt:git-$SOURCE"
+            DIGEST=$(gcloud artifacts docker images describe "$IMAGE" --project=geonoxt-dev-1 --format='value(image_summary.digest)')
+            [[ "$DIGEST" == "${{ steps.release.outputs.digest }}" ]]
+          else
+            IMAGE="$REG/geonoxt-dev-1/geonoxt-dev-images/geonoxt:git-$GITHUB_SHA"
+            docker tag "geonoxt-local:git-$GITHUB_SHA" "$IMAGE"
+            docker push "$IMAGE"
+            DIGEST=$(gcloud artifacts docker images describe "$IMAGE" --project=geonoxt-dev-1 --format='value(image_summary.digest)')
+          fi
           [[ "$DIGEST" == sha256:* ]]
           PINNED="${IMAGE%:*}@$DIGEST"
           echo "PINNED=$PINNED" >> "$GITHUB_ENV"

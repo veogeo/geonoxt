@@ -62,3 +62,10 @@ Taskferry pilot notes, provider profiles, build instructions, and compatibility 
 ## Seguimiento de incidencias
 
 Consulte [el índice de incidencias y el procedimiento de seguimiento](ISSUE-TRACKING.md).
+
+
+### Silent OIDC authorization
+
+The Cloud profile handles anonymous authorization-code requests with `prompt=none` in `geonoxt.oidc_authorize.CloudAuthorizationView`. The toolkit validates the client and redirect URI before a `login_required` response is sent. The existing provider handles interactive, authenticated and non-Cloud requests.
+
+The final overlay patch `geonode-oidc-silent-authorization.patch` targets the GeoNoXT source at `ea7c50ef20a10c7593948b6b20a35faf2e284548`, after the thumbnail validation patch. It inserts the route before the toolkit include. The original namespaced route remains available for URL reversing. Run `python manage.py test geonoxt.tests.test_oidc_authorize` against a materialized runtime. See [#117](https://github.com/veogeo/geonoxt/issues/117) for runtime verification and deployment status.

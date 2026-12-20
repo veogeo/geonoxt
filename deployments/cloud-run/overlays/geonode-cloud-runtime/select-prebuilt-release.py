@@ -1,0 +1,79 @@
+#!/usr/bin/env python3
+"""Select a locally built release only when its source matches the merged code."""
+import argparse
+import json
+import re
+import subprocess
+
+LOCK = "deployments/cloud-run/overlays/geonode-cloud-runtime/environment.lock.json"
+REGISTRY = "us-central1-docker.pkg.dev/geonoxt-dev-1/geonoxt-dev-images/geonoxt"
+# Release metadata and workflow changes do not alter the application runtime.
+RELEASE_METADATA = {
+    LOCK,
+    "deployments/cloud-run/overlays/geonode-cloud-runtime/select-prebuilt-release.py",
+    "deployments/cloud-run/overlays/geonode-cloud-runtime/test_select_prebuilt_release.py",
+    ".github/workflows/cloud-run-on-merge.yml",
+    "reports/ISSUE-TRACKING.md",
+    "veogeo/cloud-automation/ISSUE-TRACKING.md",
+}
+
+
+def validate_release(lock):
+    build = lock["build"]
+    source = build["source_commit"]
+    image = build["prebuilt_image"]
+    if not re.fullmatch(r"[0-9a-f]{40}", source):
+        raise ValueError("Invalid prebuilt source commit")
+    match = re.fullmatch(re.escape(REGISTRY) + r"@(sha256:[0-9a-f]{64})", image)
+    if not match:
+        raise ValueError("Invalid prebuilt image reference")
+    digest = match.group(1)
+    for profile in lock["profiles"].values():
+        if profile["geonode_image_tag"] != "git-" + source or profile["geonode_image_digest"] != digest:
+            raise ValueError("Prebuilt image differs from the release profiles")
+    return source, image, digest
+
+
+def validate_paths(paths):
+    unexpected = sorted(set(paths) - RELEASE_METADATA)
+    if unexpected:
+        raise ValueError("Prebuilt source differs in application inputs: " + ", ".join(unexpected))
+
+
+def git(*args):
+    return subprocess.check_output(["git", *args], text=True).strip()
+
+
+def read_lock(ref):
+    try:
+        return json.loads(git("show", f"{ref}:{LOCK}"))
+    except subprocess.CalledProcessError:
+        return {}
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--before", required=True)
+    parser.add_argument("--head", required=True)
+    args = parser.parse_args()
+    for ref in (args.before, args.head):
+        if not re.fullmatch(r"[0-9a-f]{40}", ref):
+            raise SystemExit("Invalid Git reference")
+    current = read_lock(args.head)
+    previous = read_lock(args.before)
+    image = current.get("build", {}).get("prebuilt_image")
+    if not image or image == previous.get("build", {}).get("prebuilt_image"):
+        print("prebuilt=false")
+        return
+    source, image, digest = validate_release(current)
+    subprocess.run(["git", "fetch", "--no-tags", "--depth=1", "origin", source], check=True)
+    paths = git("diff", "--name-only", "--no-renames", source, args.head, "--").splitlines()
+    validate_paths(paths)
+    print("prebuilt=true")
+    print("source=" + source)
+    print("digest=" + digest)
+    print("image=" + image)
+
+
+if __name__ == "__main__":
+    main()
