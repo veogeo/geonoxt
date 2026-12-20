@@ -85,3 +85,13 @@ seven service mappings after the new issuer is active and tests both an
 administrator and a temporary ordinary user with spoofed group names.
 The temporary user and groups are rolled back. See GeoServer #31 and GeoNoXT
 #27 for runtime verification.
+
+## Django dependency metadata compatibility
+
+The pinned MapStore, dynamic-rest and notification distributions declare
+Django <5.3 while the application uses 6.1.3. The isolated image build applies
+a bounded <6.2 compatibility declaration to these exact versions, updates
+their RECORD hashes and runs pip check. The script fails on version or
+metadata drift. This is a VeoGeo build override and does not assert upstream
+support. Regression tests cover the declared range, dynamic serialization
+and notification model imports. See GeoNoXT #145.

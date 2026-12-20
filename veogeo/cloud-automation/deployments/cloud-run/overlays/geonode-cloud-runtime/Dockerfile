@@ -73,7 +73,9 @@ RUN PIP_BUILD_CONSTRAINT=/opt/noxt-python-constraints.txt python -m pip install 
     && python -m pip install --no-cache-dir -r /tmp/requirements-taskferry-celery.txt \
     && python -m pip install --no-cache-dir -r /tmp/requirements-veogeo-gcs.txt \
     && python -m pip install --no-cache-dir --no-deps --no-build-isolation /tmp/veogeo-storage-packages/veogeo-geonode-storages \
-    && python -m pip install --no-cache-dir --no-deps --no-build-isolation /tmp/api-v4-packages/*
+    && python -m pip install --no-cache-dir --no-deps --no-build-isolation /tmp/api-v4-packages/* \
+    && python geonoxt/align_django_metadata.py \
+    && python -m pip check
 
 # WhiteNoise serves static files from the immutable image. Collect the assets
 # from the pinned GeoNode and MapStore packages with a manifest-backed storage
