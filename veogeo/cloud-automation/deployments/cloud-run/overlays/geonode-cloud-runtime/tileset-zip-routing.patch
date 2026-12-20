@@ -1,0 +1,121 @@
+--- a/geonode/upload/handlers/tiles3d/handler.py
++++ b/geonode/upload/handlers/tiles3d/handler.py
+@@ -22,6 +22,7 @@
+ from pathlib import Path
+ import math
+ import zipfile
++import stat
+ from geonode.assets.models import LocalAsset
+ from geonode.layers.models import Dataset
+ from geonode.resource.enumerator import ExecutionRequestAction as exa
+@@ -100,16 +101,34 @@
+         the handler is able to handle the file or not
+         """
+         base = _data.get("base_file")
++        if not base:
++            return False
+         try:
+-            base = _data.get("base_file")
+-            if not base:
++            if str(base).lower().endswith(".zip"):
++                with zipfile.ZipFile(base) as archive:
++                    members = archive.infolist()
++                    for member in members:
++                        path = Path(member.filename)
++                        if (path.is_absolute() or ".." in path.parts or "\\" in member.filename
++                                or stat.S_ISLNK(member.external_attr >> 16)):
++                            return False
++                    for member in members:
++                        if not member.is_dir() and member.filename.lower().endswith(".json"):
++                            try:
++                                with archive.open(member) as stream:
++                                    payload = json.load(stream)
++                                if isinstance(payload, dict) and all(
++                                    key in payload for key in ("asset", "geometricError", "root")
++                                ):
++                                    return True
++                            except (ValueError, UnicodeError):
++                                continue
+                 return False
+-            ext = base.split(".")[-1] if isinstance(base, str) else base.name.split(".")[-1]
+-            if ext in ["json"] and Tiles3DFileHandler.is_3dtiles_json(base, **_data):
+-                return True
+-        except Exception:
++            return str(base).lower().endswith(".json") and bool(
++                Tiles3DFileHandler.is_3dtiles_json(base, **_data)
++            )
++        except (OSError, ValueError, TypeError, zipfile.BadZipFile, Invalid3DTilesException):
+             return False
+-        return False
+ 
+     @staticmethod
+     def is_valid(files, user, **kwargs):
+@@ -208,6 +227,10 @@
+                 data = json.loads(data)
+             return {"title": data.pop("title"), "store_spatial_file": True}, _data
+ 
++        # Multipart uploads carry the archive in base_file. Mark it for the
++        # common extraction step after this handler has recognized its contents.
++        if str(_data.get("base_file", "")).lower().endswith(".zip"):
++            _data["zip_file"] = _data["base_file"]
+         return {
+             "skip_existing_layers": _data.pop("skip_existing_layers", "False"),
+             "store_spatial_file": _data.pop("store_spatial_files", "True"),
+@@ -260,7 +283,21 @@
+         if _exec_obj.action in (ira.REPLACE.value, ira.UPSERT.value):
+             raise Invalid3DTilesException("Upsert and replace are not available for 3dtiles")
+         _data, execution_id = super().pre_processing(files, execution_id, **kwargs)
+-        # removing the content file from the files location
++        # Archives may contain a nested tileset and unrelated JSON files.
++        # Select the actual tileset, keeping its siblings available for storage.
++        if "zip_file" in files:
++            root = Path(files["base_file"]).parent
++            candidates = sorted(root.rglob("*.json"), key=lambda p: (p.name != "tileset.json", str(p)))
++            for candidate in candidates:
++                try:
++                    payload = self.is_3dtiles_json(candidate)
++                    self.validate_3dtile_payload(payload)
++                except (ValueError, Invalid3DTilesException):
++                    continue
++                _data["files"] = {"base_file": str(candidate)}
++                break
++            else:
++                raise Invalid3DTilesException("tileset.json file is missing")
+         if "content_file" in _data["files"]:
+             _data["files"].pop("content_file")
+ 
+--- /dev/null
++++ b/geonode/upload/handlers/tiles3d/test_tileset_zip_routing.py
+@@ -0,0 +1,32 @@
++import json
++import tempfile
++import zipfile
++from pathlib import Path
++
++from django.test import SimpleTestCase
++from geonode.upload.handlers.tiles3d.handler import Tiles3DFileHandler
++
++
++class TilesetArchiveTests(SimpleTestCase):
++    def test_nested_tileset_is_recognized_and_marked_for_extraction(self):
++        with tempfile.TemporaryDirectory() as directory:
++            path = Path(directory) / "model.zip"
++            with zipfile.ZipFile(path, "w") as archive:
++                archive.writestr("metadata.json", "{}")
++                archive.writestr("model/tileset.json", json.dumps({
++                    "asset": {"version": "1.1"}, "geometricError": 1,
++                    "root": {"geometricError": 0, "boundingVolume": {"region": [-2, .3, -1, .4, 0, 10]}},
++                }))
++            self.assertTrue(Tiles3DFileHandler.can_handle({"base_file": str(path)}))
++            _, files = Tiles3DFileHandler.extract_params_from_data({"base_file": str(path), "action": "upload"})
++            self.assertEqual(files["zip_file"], str(path))
++
++    def test_unsafe_and_unrelated_archives_are_rejected(self):
++        with tempfile.TemporaryDirectory() as directory:
++            path = Path(directory) / "model.zip"
++            with zipfile.ZipFile(path, "w") as archive:
++                archive.writestr("data.json", "{}")
++            self.assertFalse(Tiles3DFileHandler.can_handle({"base_file": str(path)}))
++            with zipfile.ZipFile(path, "a") as archive:
++                archive.writestr("../tileset.json", '{"asset":{},"geometricError":1,"root":{}}')
++            self.assertFalse(Tiles3DFileHandler.can_handle({"base_file": str(path)}))

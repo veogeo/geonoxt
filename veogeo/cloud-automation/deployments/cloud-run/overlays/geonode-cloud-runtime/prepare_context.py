@@ -138,6 +138,7 @@ def main() -> None:
         if cloud_run_patch.exists():
             apply_patch(staging, cloud_run_patch)
         apply_patch(staging, overlay_dir / "netcdf-route.patch")
+        apply_patch(staging, overlay_dir / "tileset-zip-routing.patch")
 
         shutil.rmtree(staging / "docker" / "geoserver-cloud-config", ignore_errors=True)
         shutil.copy2(root / "veogeo" / "src" / "seed-cloud-demo.sh", staging)

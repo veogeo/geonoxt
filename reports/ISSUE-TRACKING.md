@@ -207,3 +207,21 @@ por `paths-ignore`, por lo que GitHub no inició Cloud Run. Se eliminan esas
 dos exclusiones. El gate sigue exigiendo un PR fusionado en `cn-vg`.
 Las actualizaciones de pruebas o del propio workflow vuelven a desplegar y
 ejecutar los contratos. Los cambios exclusivos de índices siguen excluidos.
+
+## Correcciones de aceptación de ACL, 3D y servicios
+
+La prueba aislada de Cloud Run detectó que la ACL rechazaba Polygon
+cuando el contrato exige MultiPolygon. El overlay normaliza polígonos
+válidos a WGS84 y rechaza límites inválidos. La prueba
+[q4zsr](https://console.cloud.google.com/run/jobs/executions/details/us-central1/geonoxt-content-lab-q4zsr?project=geonoxt-dev-1)
+verificó reglas de usuario y grupo, eliminación repetida y fallo cerrado.
+La carga ZIP de 3D Tiles tampoco alcanzaba su manejador. El parche
+reconoce el tileset, verifica rutas y conserva archivos relacionados al
+extraerlo. La prueba aislada verificó el reconocimiento y el rechazo de
+rutas inseguras. La prueba completa de importación queda en la promoción.
+
+Las verificaciones de impresión recorren los diseños publicados. La
+prueba de WebUI inicia sesión por el gateway y comprueba controles ACL
+y CSP. La prueba de caché solicita teselas WMS y WMTS por rutas vigentes.
+La verificación de compilación y los resultados de ejecución se
+registran por separado. La promoción completa sigue pendiente.

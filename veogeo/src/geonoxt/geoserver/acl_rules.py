@@ -7,6 +7,8 @@
 import itertools
 import logging
 
+from django.contrib.gis.geos import GEOSGeometry, MultiPolygon
+
 logger = logging.getLogger(__name__)
 
 
@@ -52,7 +54,14 @@ class Noxt_ACLRule:
                 self.fields[field] = value
         limits = {}
         if geo_limit is not None:
-            limits["allowedArea"] = {"wkt": geo_limit}
+            geometry = GEOSGeometry(geo_limit)
+            if geometry.empty or not geometry.valid or geometry.geom_type not in ("Polygon", "MultiPolygon"):
+                raise ValueError("ACL spatial limits must be valid nonempty polygons")
+            if geometry.srid not in (None, 4326):
+                geometry.transform(4326)
+            if geometry.geom_type == "Polygon":
+                geometry = MultiPolygon(geometry, srid=4326)
+            limits["allowedArea"] = {"wkt": geometry.wkt}
             limits["spatialFilterType"] = "INTERSECT"
         if catalog_mode is not None:
             limits["catalogMode"] = catalog_mode
