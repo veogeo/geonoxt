@@ -3,7 +3,7 @@
   "geonoxt": {
     "repository": "https://github.com/veogeo/geonoxt",
     "base_commit": "a1b7778d562447df7b759fae7661c246ec481cea",
-    "overlay_commit": "9315e5be84afaebc2b25bf3e22b9da80b64a9a3c"
+    "overlay_commit": "285739138265c4cf7b24a6584d4fcc6677bf3e90"
   },
   "build": {
     "method": "Local build-local-image.sh, Artifact Registry, merge-gated Cloud Run promotion",
@@ -39,10 +39,10 @@
       }
     },
     "base_image": "geonode/geonode-base:latest-ubuntu-26.04@sha256:9e4016861b222a064c504be0bccb09e5e478383a0ee0430aa8a7d05495f5f5e3",
-    "source_commit": "9315e5be84afaebc2b25bf3e22b9da80b64a9a3c",
+    "source_commit": "285739138265c4cf7b24a6584d4fcc6677bf3e90",
     "python_constraints": "deployments/cloud-run/overlays/geonode-cloud-runtime/python-constraints.txt",
     "python_constraints_sha256": "6d371284a1472a72f91be784b3b758e415545928d59a529400e20f7aeec8df37",
-    "prebuilt_image": "us-central1-docker.pkg.dev/geonoxt-dev-1/geonoxt-dev-images/geonoxt@sha256:100062675def371c98aff10b41b76b09bdddd443ea8312afcff6260cfe26c71d"
+    "prebuilt_image": "us-central1-docker.pkg.dev/geonoxt-dev-1/geonoxt-dev-images/geonoxt@sha256:117d9e427d69af962b6ff3d21ddf391567dbac153ad3fd796211cad8ae4f12ed"
   },
   "mapstore": {
     "package": "django-geonode-mapstore-client",
@@ -75,13 +75,13 @@
   },
   "profiles": {
     "local": {
-      "geonode_image_tag": "git-9315e5be84afaebc2b25bf3e22b9da80b64a9a3c",
-      "geonode_image_digest": "sha256:100062675def371c98aff10b41b76b09bdddd443ea8312afcff6260cfe26c71d",
+      "geonode_image_tag": "git-285739138265c4cf7b24a6584d4fcc6677bf3e90",
+      "geonode_image_digest": "sha256:117d9e427d69af962b6ff3d21ddf391567dbac153ad3fd796211cad8ae4f12ed",
       "geoserver_cloud_tag": "cn-vg-13f224b525d7d0e99ccf4a17959c3009c0207355"
     },
     "cloud_run": {
-      "geonode_image_tag": "git-9315e5be84afaebc2b25bf3e22b9da80b64a9a3c",
-      "geonode_image_digest": "sha256:100062675def371c98aff10b41b76b09bdddd443ea8312afcff6260cfe26c71d",
+      "geonode_image_tag": "git-285739138265c4cf7b24a6584d4fcc6677bf3e90",
+      "geonode_image_digest": "sha256:117d9e427d69af962b6ff3d21ddf391567dbac153ad3fd796211cad8ae4f12ed",
       "geoserver_cloud_tag": "cn-vg-13f224b525d7d0e99ccf4a17959c3009c0207355",
       "project": "geonoxt-dev-1",
       "region": "us-central1",
