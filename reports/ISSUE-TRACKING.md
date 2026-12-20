@@ -157,3 +157,24 @@ GeoNoXT `geonoxt-dev-geonode-00122-dln` recibe el 100 % del tráfico con `sha256
 El primer intento de exportación COG recibió 502 por espera de 60 s. [La repetición](https://console.cloud.google.com/run/jobs/executions/details/us-central1/geonoxt-content-lab-jdlmg?project=166414900085) verificó COG y NetCDF clásico/4. El problema de latencia se sigue en #106. Las pruebas HTTP OIDC y el control de archivos sensibles pasaron en la imagen publicada. `pip check` detectó las mismas tres incompatibilidades declaradas en las imágenes anterior y actual, seguidas en #145.
 
 [Chrome manual](https://github.com/veogeo/geonoxt/actions/runs/50570143788) y [automático](https://github.com/veogeo/geonoxt/actions/runs/50570144261) pasaron en la revisión 00122-dln. Se verificaron los cinco recursos, el menú de formatos, el catálogo frío en unos 3 s y la navegación al primer toque. La demora intermitente continúa en #106.
+
+
+## Pruebas de ejecución del 20 de diciembre de 2026 UTC
+
+Se revisaron las 30 incidencias abiertas contra la revisión `geonoxt-dev-geonode-00122-dln`, que recibe el 100 % del tráfico. Se cerraron cinco. Durante las pruebas se detectó y reparó una secuencia atrasada en PostgreSQL. Se cerró [#149](https://github.com/veogeo/geonoxt/issues/149) tras una inserción revertida. [#150](https://github.com/veogeo/geonoxt/issues/150) sigue abierta para investigar el origen del desfase. Quedan 26 incidencias abiertas.
+
+### Cierres verificados
+
+- [GeoNoXT #108](https://github.com/veogeo/geonoxt/issues/108) completó generación y regeneración con almacenamiento real. Hubo 200 autorizado, 404 anónimo, 304 y cambio de ETag. Una imagen inválida conservó la miniatura anterior.
+- [MapStore #22](https://github.com/veogeo/geonoxt-mapstore-client/issues/22) pasó las pruebas aisladas de rotación y PKCE tras un token vencido. El proveedor Django completó autorización, intercambio y renovación, y rechazó el refresh anterior.
+- [GeoServer #26](https://github.com/veogeo/geoserver-cloud/issues/26) respondió directamente en WMS, WFS, WCS, WPS, GWC y REST con 200 para JWT válido y 401 para inválido.
+- [GeoServer #17](https://github.com/veogeo/geoserver-cloud/issues/17) respondió 200 en capacidades y clasificación SLD. El primer intento del proxy devolvió 502. La clasificación devolvió contenido SLD con cabecera JSON, seguido en MapStore #13.
+- [GeoServer #19](https://github.com/veogeo/geoserver-cloud/issues/19) registró 214 creaciones correctas con TTL de ocho días y 208 eliminaciones durante 24 horas. Se conservaron las 136 suscripciones anteriores con TTL de 31 días.
+
+### Pendientes
+
+- GeoNoXT mantiene abiertas [#26](https://github.com/veogeo/geonoxt/issues/26) paridad ACL, [#27](https://github.com/veogeo/geonoxt/issues/27) login WebUI, [#83](https://github.com/veogeo/geonoxt/issues/83) recargas 3D, [#85](https://github.com/veogeo/geonoxt/issues/85) visores, [#103](https://github.com/veogeo/geonoxt/issues/103) Firefox, [#105](https://github.com/veogeo/geonoxt/issues/105) arranques del gateway, [#106](https://github.com/veogeo/geonoxt/issues/106) teselas y tiempos de espera, [#119](https://github.com/veogeo/geonoxt/issues/119) ejecución completa de entrega, [#145](https://github.com/veogeo/geonoxt/issues/145) metadatos Django y [#150](https://github.com/veogeo/geonoxt/issues/150) origen del desfase.
+- MapStore mantiene abiertas [#9](https://github.com/veogeo/geonoxt-mapstore-client/issues/9) destino del navegador, [#11](https://github.com/veogeo/geonoxt-mapstore-client/issues/11) visores, [#12](https://github.com/veogeo/geonoxt-mapstore-client/issues/12) caché, [#13](https://github.com/veogeo/geonoxt-mapstore-client/issues/13) editor de estilos, [#14](https://github.com/veogeo/geonoxt-mapstore-client/issues/14) WFS-T, [#15](https://github.com/veogeo/geonoxt-mapstore-client/issues/15) sesión del catálogo, [#16](https://github.com/veogeo/geonoxt-mapstore-client/issues/16) edición WFS-T, [#18](https://github.com/veogeo/geonoxt-mapstore-client/issues/18) escritura de estilo y [#19](https://github.com/veogeo/geonoxt-mapstore-client/issues/19) auditoría de dependencias.
+- GeoServer mantiene abiertos [#18](https://github.com/veogeo/geoserver-cloud/issues/18) PDF, [#20](https://github.com/veogeo/geoserver-cloud/issues/20) sesiones entre instancias, [#21](https://github.com/veogeo/geoserver-cloud/issues/21) caché, [#28](https://github.com/veogeo/geoserver-cloud/issues/28) cobertura del proxy, [#30](https://github.com/veogeo/geoserver-cloud/issues/30) inicialización OIDC, [#31](https://github.com/veogeo/geoserver-cloud/issues/31) sesión compartida y [#32](https://github.com/veogeo/geoserver-cloud/issues/32) CSP. Cada issue contiene la evidencia y el plan restante.
+
+Las [pruebas reproducibles](diagnostics/README.md) distinguen CI, transporte simulado y ejecución en Cloud Run. No se ejecutó Compose ni se desplegó una imagen nueva. Las tareas temporales se eliminaron.
