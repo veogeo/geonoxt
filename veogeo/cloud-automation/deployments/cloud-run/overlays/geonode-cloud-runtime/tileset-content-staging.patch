@@ -1,0 +1,75 @@
+--- a/geonode/upload/handlers/tiles3d/handler.py
++++ b/geonode/upload/handlers/tiles3d/handler.py
+@@ -308,6 +308,16 @@
+         if "content_file" in _data["files"]:
+             _data["files"].pop("content_file")
+ 
++        # Persist referenced tile files with the entry point before Taskferry
++        # moves the next step to another worker.
++        from veogeo_geonode_storage_overlay.tiles3d import collect_tileset_content
++
++        entry = _data["files"].get("base_file")
++        if entry:
++            _data["files"]["tileset_content_files"] = [
++                str(path) for path in collect_tileset_content(entry) if path != Path(entry).resolve()
++            ]
++
+         _exec_obj = orchestrator.get_execution_object(execution_id)
+         orchestrator.update_execution_request_obj(_exec_obj, {"input_params": _data})
+ 
+diff --git a/geonode/upload/handlers/tiles3d/test_content_staging.py b/geonode/upload/handlers/tiles3d/test_content_staging.py
+new file mode 100644
+--- /dev/null
++++ b/geonode/upload/handlers/tiles3d/test_content_staging.py
+@@ -0,0 +1,51 @@
++from pathlib import Path
++from tempfile import TemporaryDirectory
++import json
++
++from django.test import SimpleTestCase, override_settings
++
++from veogeo_geonode_storage_overlay.task_files import ExecutionFileContext
++from veogeo_geonode_storage_overlay.tiles3d import collect_tileset_content
++
++
++class TilesetContentStagingTests(SimpleTestCase):
++    def test_nested_content_survives_worker_change(self):
++        with TemporaryDirectory() as temp:
++            root = Path(temp)
++            storage = root / "storage"
++            storage.mkdir()
++            storages = {"datasets": {
++                "BACKEND": "django.core.files.storage.FileSystemStorage",
++                "OPTIONS": {"location": str(storage)},
++            }}
++            with override_settings(STORAGES=storages, VEOGEO_STORAGES_TEMP_ROOT=str(root)):
++                first = ExecutionFileContext("first", [])
++                try:
++                    model = Path(first.tempdir) / "model"
++                    (model / "child").mkdir(parents=True)
++                    (model / "tileset.json").write_text(json.dumps({"root": {"content": {"uri": "child/part.json"}}}))
++                    (model / "child/part.json").write_text(json.dumps({"root": {"content": {"uri": "../mesh.glb"}}}))
++                    (model / "mesh.glb").write_bytes(b"synthetic mesh")
++                    entry = model / "tileset.json"
++                    content = collect_tileset_content(entry)
++                    self.assertEqual(len(content), 3)
++                    refs = first.persist({"base_file": str(entry), "tileset_content_files": [
++                        str(p) for p in content if p != entry
++                    ]})
++                finally:
++                    first.close()
++                second = ExecutionFileContext("second", [refs])
++                try:
++                    files = second.hydrate(refs)
++                    entry = Path(files["base_file"])
++                    self.assertEqual((entry.parent / "mesh.glb").read_bytes(), b"synthetic mesh")
++                    self.assertEqual(len(collect_tileset_content(entry)), 3)
++                finally:
++                    second.close()
++
++    def test_rejects_content_outside_tileset(self):
++        with TemporaryDirectory() as temp:
++            entry = Path(temp) / "tileset.json"
++            entry.write_text(json.dumps({"root": {"content": {"uri": "../outside.glb"}}}))
++            with self.assertRaises(ValueError):
++                collect_tileset_content(entry)

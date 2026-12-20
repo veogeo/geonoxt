@@ -5,6 +5,7 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import Client
 from django.urls import reverse
 from geonode.layers.models import Dataset
+from geonode.resource.models import ExecutionRequest
 from geonode.resource.registry import resource_manager_registry
 
 name="noxt3dprobe"+secrets.token_hex(8)
@@ -36,9 +37,15 @@ try:
  response=client.post(reverse("importer_upload"),{"base_file":SimpleUploadedFile(name+".zip",archive.getvalue(),"application/zip"),
                       "action":"upload","skip_existing_layers":"true"})
  assert response.status_code==201,("upload",response.status_code)
+ execution_id=response.json()["execution_id"]
+ print("PROBE_EXECUTION",execution_id,flush=True)
  for i in range(90):
   d=Dataset.objects.filter(owner=owner,subtype="3dtiles").filter(name=name).first()
   if d:break
+  e=ExecutionRequest.objects.filter(exec_id=execution_id).first()
+  if e and (i % 10 == 0 or e.status==ExecutionRequest.STATUS_FAILED):
+   print("PROBE_STATE",e.status,str(e.log)[:1200],flush=True)
+  if e and e.status==ExecutionRequest.STATUS_FAILED:raise AssertionError("3D import failed: "+str(e.log)[:1000])
   time.sleep(3)
  else:raise AssertionError("3D dataset was not created")
  assert d.bbox_polygon is not None,"Missing geographic extent"
