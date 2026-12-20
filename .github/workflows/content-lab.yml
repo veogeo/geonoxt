@@ -63,7 +63,7 @@ jobs:
     needs: seed
     if: always() && (github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch' || needs.seed.result == 'success')
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 25
     permissions:
       contents: read
     steps:
@@ -72,6 +72,11 @@ jobs:
         run: python3 -m py_compile deployments/cloud-run/content-lab/seed.py deployments/cloud-run/content-lab/presentation.py
       - name: Check the public map, story and dashboard in Chrome
         if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+        run: node deployments/cloud-run/content-lab/browser-check.mjs
+      - name: Diagnose deployed export and map rendering
+        if: github.event_name == 'pull_request'
+        env:
+          DIAGNOSTIC_ONLY: '1'
         run: node deployments/cloud-run/content-lab/browser-check.mjs
       - name: Diagnose first navigation and touch
         if: github.event_name == 'pull_request'

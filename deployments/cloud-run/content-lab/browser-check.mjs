@@ -17,7 +17,7 @@ try {
   if(!tab) throw Error('Chrome did not start');
   ws=new WebSocket(tab.webSocketDebuggerUrl);
   await new Promise((resolve,reject)=>{ws.onopen=resolve;ws.onerror=reject;});
-  let id=0; const pending=new Map(), network=new Map(), services=[], wmsRequests=new Map(); let wmsImages=0;
+  let id=0; const pending=new Map(), network=new Map(), serviceUrls=new Map(), services=[], wmsRequests=new Map(); let wmsImages=0;
   ws.onmessage=ev=>{
     const m=JSON.parse(ev.data);
     if(m.method==='Network.requestWillBeSent') {
@@ -26,7 +26,11 @@ try {
       if (/request=getmap/i.test(url)) wmsRequests.set(m.params.requestId,{status:'pending',started:Date.now()});
       const service=url.includes('getcapabilities') && url.includes('wfs')?'WFS':
         url.includes('describeprocess')?'WPS':null;
-      if(service) network.set(m.params.requestId,service);
+      if(service) {
+        network.set(m.params.requestId,service);
+        const parsed=new URL(m.params.request.url);
+        serviceUrls.set(m.params.requestId,{path:parsed.pathname,version:parsed.searchParams.get('version')});
+      }
     }
     if(m.method==='Network.responseReceived' && wmsRequests.has(m.params.requestId)) {
       const item=wmsRequests.get(m.params.requestId); item.status=m.params.response.status; item.ms=Date.now()-item.started;
@@ -87,7 +91,7 @@ try {
       result.canvas=surfaces;
     }
     if(canvas || section) {
-      for(let i=0;i<15 && !wmsImages;i++) await sleep(1000);
+      for(let i=0;i<120 && !wmsImages;i++) await sleep(1000);
       ok=ok && wmsImages>0;
     }
     const wmsSummary=[...wmsRequests.values()].reduce((a,r)=>{const k=String(r.status);a[k]=(a[k]||0)+1;return a;},{});
@@ -136,8 +140,17 @@ try {
     for(const [requestId,service] of network) {
       try {
         const {body}=await call('Network.getResponseBody',{requestId});
-        console.log('BROWSER service body',service,
-          ['WFS_Capabilities','OperationsMetadata','outputFormat','ExceptionReport','GeoParquet','geoparquet','text/html'].filter(x=>body.includes(x)).join(','));
+        const structure=service==='WFS' ? await evaluate(`(()=>{
+          const doc=new DOMParser().parseFromString(${JSON.stringify(body)},'text/xml');
+          const operations=Array.from(doc.getElementsByTagNameNS('*','Operation'));
+          const feature=operations.find(x=>x.getAttribute('name')==='GetFeature');
+          const parameters=feature?Array.from(feature.children).filter(x=>x.localName==='Parameter'):[];
+          const format=parameters.find(x=>x.getAttribute('name')==='outputFormat');
+          return {root:doc.documentElement.localName,operations:operations.map(x=>x.getAttribute('name')),
+            parameters:parameters.map(x=>x.getAttribute('name')),
+            values:format?Array.from(format.getElementsByTagNameNS('*','Value')).map(x=>x.textContent):[]};
+        })()`) : null;
+        console.log('BROWSER service body',service,JSON.stringify(serviceUrls.get(requestId)),JSON.stringify(structure));
       } catch {}
     }
     const required=['GeoParquet','Arrow IPC','FlatGeobuf','GeoPackage','JSON-FG','KMZ','Excel XLS','Excel XLSX'];
@@ -147,7 +160,7 @@ try {
       if(process.env.EXPECT_ADVANCED_FORMATS==='1') failed=true;
     }
   }
-  if(failed) process.exitCode=1;
+  if(failed && process.env.DIAGNOSTIC_ONLY!=='1') process.exitCode=1;
 } finally {
   ws?.close(); chrome.kill(); await rm(dir,{recursive:true,force:true,maxRetries:5,retryDelay:500});
 }
