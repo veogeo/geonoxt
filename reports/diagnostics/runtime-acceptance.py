@@ -335,7 +335,7 @@ def cache():
                           timeout=120, allow_redirects=False, stream=True) as r:
             first = next(r.iter_content(32), b'')
             etag = r.headers.get('ETag')
-            result.append({'status': r.status_code, 'png': first.startswith(b'\\x89PNG'),
+            result.append({'status': r.status_code, 'png': first.startswith(b'\x89PNG'),
                            'etag': bool(etag), 'cache': r.headers.get('Cache-Control'),
                            'gwc': r.headers.get('geowebcache-cache-result')})
     return result
