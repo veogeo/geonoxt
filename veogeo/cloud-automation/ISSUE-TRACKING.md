@@ -45,3 +45,7 @@ El contexto local también valida las credenciales antes de construir. La materi
 ## Revisión ampliada del 20 de diciembre de 2026 UTC
 
 [PR 144](https://github.com/veogeo/geonoxt/pull/144) alinea el registro principal con los pines activos y verifica las restricciones Python y el contexto materializado. La matriz de autenticación en Cloud Run y las pruebas de tipos de token se documentan en [el índice principal](../../reports/ISSUE-TRACKING.md). Las incidencias abiertas conservan sus planes individuales.
+
+## Promoción de la revisión de incidencias
+
+[PR 144](https://github.com/veogeo/geonoxt/pull/144) incorpora el registro de la imagen local y la promoción por digest. La fuente `9315e5be84afaebc2b25bf3e22b9da80b64a9a3c` se construyó y publicó como `sha256:100062675def371c98aff10b41b76b09bdddd443ea8312afcff6260cfe26c71d`. El despliegue y las comprobaciones de ejecución quedan pendientes de la fusión. El detalle por incidencia figura en [el índice principal](../../reports/ISSUE-TRACKING.md).
