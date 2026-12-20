@@ -4,7 +4,8 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 from django.http import HttpResponse
-from django.template.loader import render_to_string
+from django.template import Context
+from django.template.loader import get_template
 from django.test import RequestFactory, SimpleTestCase
 
 from geonode.documents.utils import get_download_response
@@ -31,17 +32,19 @@ class DocumentPreviewTests(SimpleTestCase):
         self.assertEqual(response["X-Content-Type-Options"], "nosniff")
         self.assertEqual(response.content, b"%PDF-1.4")
 
+    @patch("geonode.documents.utils.loader.render_to_string", return_value="Access denied")
     @patch("geonode.documents.utils.get_default_asset")
     @patch("geonode.documents.utils.get_object_or_404")
-    def test_denied_preview_never_reads_asset(self, get_document, get_asset):
+    def test_denied_preview_never_reads_asset(self, get_document, get_asset, render_error):
         get_document.return_value = self.document
         self.request.user.has_perm = lambda *args, **kwargs: False
         self.assertEqual(get_download_response(self.request, 1).status_code, 401)
         get_asset.assert_not_called()
 
     def test_template_embeds_pdf_and_links_other_formats(self):
-        html = render_to_string("documents/document_embed.html", {"is_pdf": True, "document_link": "/documents/1/link"})
+        template = get_template("documents/document_embed.html").template
+        html = template.render(Context({"is_pdf": True, "document_link": "/documents/1/link"}))
         self.assertIn('<iframe src="/documents/1/link"', html)
-        html = render_to_string("documents/document_embed.html", {"document_link": "/documents/1/link"})
+        html = template.render(Context({"document_link": "/documents/1/link"}))
         self.assertNotIn("<iframe", html)
         self.assertIn('href="/documents/1/link"', html)
