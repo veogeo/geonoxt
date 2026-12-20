@@ -59,44 +59,44 @@
     "wheel": "https://github.com/veogeo/geonoxt-mapstore-client/releases/download/mapstore-client-5.1.0.dev0-5fa70903f939/django_geonode_mapstore_client-5.1.0.dev0-py3-none-any.whl"
   },
   "geoserver_cloud": {
-    "commit": "8f5e89952394f6aac1f2e877af52d5114876e8de",
-    "actions_run": 50638141911,
-    "tag": "cn-vg-8f5e89952394f6aac1f2e877af52d5114876e8de",
+    "commit": "13f224b525d7d0e99ccf4a17959c3009c0207355",
+    "actions_run": 50645214576,
+    "tag": "cn-vg-13f224b525d7d0e99ccf4a17959c3009c0207355",
     "images": {
-      "rest": "us-central1-docker.pkg.dev/geonoxt-dev-1/geonoxt-dev-images/geoserver-cloud-rest@sha256:8704d908699d0baae299eb4fc8d246f2bce3d462504eca1071b426e8f046b8a0",
-      "webui": "us-central1-docker.pkg.dev/geonoxt-dev-1/geonoxt-dev-images/geoserver-cloud-webui@sha256:44d0234c42b0b2847f5e11e287db7910a08ba353751f551e586f64a784825650",
-      "wfs": "us-central1-docker.pkg.dev/geonoxt-dev-1/geonoxt-dev-images/geoserver-cloud-wfs@sha256:0e5c053ebc32f6731254618c64122f34e8e95afe022dae059440a56aec0c3b18",
-      "wms": "us-central1-docker.pkg.dev/geonoxt-dev-1/geonoxt-dev-images/geoserver-cloud-wms@sha256:4bc2e1c9f76fac826b5b808498e86d947686e7ae59ab398b5cdc6611052b78d3",
-      "wcs": "us-central1-docker.pkg.dev/geonoxt-dev-1/geonoxt-dev-images/geoserver-cloud-wcs@sha256:0d290a7202997228fcf300545d3d8bebd4b094eba39e37fd321291101752d62b",
-      "wps": "us-central1-docker.pkg.dev/geonoxt-dev-1/geonoxt-dev-images/geoserver-cloud-wps@sha256:91ab7b20aaffa35e2393e9cc4c56f1b60415c8a54aaf3d84868df410b40d2853",
-      "gwc": "us-central1-docker.pkg.dev/geonoxt-dev-1/geonoxt-dev-images/geoserver-cloud-gwc@sha256:2a094d271c8f6f823b22e72ce3319000071bfc5463c6fe343bb78eb2956064ef",
-      "gateway": "us-central1-docker.pkg.dev/geonoxt-dev-1/geonoxt-dev-images/geoserver-cloud-gateway@sha256:410c262a9ac38ed3d5da578acca47cd54f8e6be4e385dda38a3667301f565b79"
+      "rest": "us-central1-docker.pkg.dev/geonoxt-dev-1/geonoxt-dev-images/geoserver-cloud-rest@sha256:560710835d6de0e5cb4a0b991eb10f6a0df8239c79cf15e398cf0844a5f0cb3c",
+      "webui": "us-central1-docker.pkg.dev/geonoxt-dev-1/geonoxt-dev-images/geoserver-cloud-webui@sha256:1fca65800bd5ec12f52fd17a8877f9bede3e24506e1e11b445e71b29fceb7fb7",
+      "wfs": "us-central1-docker.pkg.dev/geonoxt-dev-1/geonoxt-dev-images/geoserver-cloud-wfs@sha256:fd497f3cb4cf95c757067cb33e89fd1417c8e7a196a39c24626281abc7af0678",
+      "wms": "us-central1-docker.pkg.dev/geonoxt-dev-1/geonoxt-dev-images/geoserver-cloud-wms@sha256:1b694569edb4577ae2516b5b8e67dea7c746303f1f85677832f20aeab68e4631",
+      "wcs": "us-central1-docker.pkg.dev/geonoxt-dev-1/geonoxt-dev-images/geoserver-cloud-wcs@sha256:fd9d2379d6bad1be534f221d49199c18517533026b78db734eb8a2def271aa09",
+      "wps": "us-central1-docker.pkg.dev/geonoxt-dev-1/geonoxt-dev-images/geoserver-cloud-wps@sha256:ea0fe68ad31b56d0cbb179b178f84e9c79a7f220ccba38b33a503cea15ae4418",
+      "gwc": "us-central1-docker.pkg.dev/geonoxt-dev-1/geonoxt-dev-images/geoserver-cloud-gwc@sha256:50603655c09cab220d5b70edb9733629fb7e69d18879a5816c48230193332db9",
+      "gateway": "us-central1-docker.pkg.dev/geonoxt-dev-1/geonoxt-dev-images/geoserver-cloud-gateway@sha256:30b262c2fe3e1b1151108541d9cb4ab1feb8e4ff2405ff8cb92b60142f68c067"
     }
   },
   "profiles": {
     "local": {
       "geonode_image_tag": "git-9315e5be84afaebc2b25bf3e22b9da80b64a9a3c",
       "geonode_image_digest": "sha256:100062675def371c98aff10b41b76b09bdddd443ea8312afcff6260cfe26c71d",
-      "geoserver_cloud_tag": "cn-vg-8f5e89952394f6aac1f2e877af52d5114876e8de"
+      "geoserver_cloud_tag": "cn-vg-13f224b525d7d0e99ccf4a17959c3009c0207355"
     },
     "cloud_run": {
       "geonode_image_tag": "git-9315e5be84afaebc2b25bf3e22b9da80b64a9a3c",
       "geonode_image_digest": "sha256:100062675def371c98aff10b41b76b09bdddd443ea8312afcff6260cfe26c71d",
-      "geoserver_cloud_tag": "cn-vg-8f5e89952394f6aac1f2e877af52d5114876e8de",
+      "geoserver_cloud_tag": "cn-vg-13f224b525d7d0e99ccf4a17959c3009c0207355",
       "project": "geonoxt-dev-1",
       "region": "us-central1",
       "repository": "geonoxt-dev-images",
       "service": "geonoxt-dev-geoserver",
       "acl_image": "us-central1-docker.pkg.dev/geonoxt-dev-1/geonoxt-dev-images/geoserver-cloud-acl@sha256:8cc54afe9ffbe2abcfa00abd19243a023dd7a2322e697c28fed67b6f69b0e1a5",
       "geoserver_images": {
-        "rest": "us-central1-docker.pkg.dev/geonoxt-dev-1/geonoxt-dev-images/geoserver-cloud-rest@sha256:8704d908699d0baae299eb4fc8d246f2bce3d462504eca1071b426e8f046b8a0",
-        "webui": "us-central1-docker.pkg.dev/geonoxt-dev-1/geonoxt-dev-images/geoserver-cloud-webui@sha256:44d0234c42b0b2847f5e11e287db7910a08ba353751f551e586f64a784825650",
-        "wfs": "us-central1-docker.pkg.dev/geonoxt-dev-1/geonoxt-dev-images/geoserver-cloud-wfs@sha256:0e5c053ebc32f6731254618c64122f34e8e95afe022dae059440a56aec0c3b18",
-        "wms": "us-central1-docker.pkg.dev/geonoxt-dev-1/geonoxt-dev-images/geoserver-cloud-wms@sha256:4bc2e1c9f76fac826b5b808498e86d947686e7ae59ab398b5cdc6611052b78d3",
-        "wcs": "us-central1-docker.pkg.dev/geonoxt-dev-1/geonoxt-dev-images/geoserver-cloud-wcs@sha256:0d290a7202997228fcf300545d3d8bebd4b094eba39e37fd321291101752d62b",
-        "wps": "us-central1-docker.pkg.dev/geonoxt-dev-1/geonoxt-dev-images/geoserver-cloud-wps@sha256:91ab7b20aaffa35e2393e9cc4c56f1b60415c8a54aaf3d84868df410b40d2853",
-        "gwc": "us-central1-docker.pkg.dev/geonoxt-dev-1/geonoxt-dev-images/geoserver-cloud-gwc@sha256:2a094d271c8f6f823b22e72ce3319000071bfc5463c6fe343bb78eb2956064ef",
-        "gateway": "us-central1-docker.pkg.dev/geonoxt-dev-1/geonoxt-dev-images/geoserver-cloud-gateway@sha256:410c262a9ac38ed3d5da578acca47cd54f8e6be4e385dda38a3667301f565b79"
+        "rest": "us-central1-docker.pkg.dev/geonoxt-dev-1/geonoxt-dev-images/geoserver-cloud-rest@sha256:560710835d6de0e5cb4a0b991eb10f6a0df8239c79cf15e398cf0844a5f0cb3c",
+        "webui": "us-central1-docker.pkg.dev/geonoxt-dev-1/geonoxt-dev-images/geoserver-cloud-webui@sha256:1fca65800bd5ec12f52fd17a8877f9bede3e24506e1e11b445e71b29fceb7fb7",
+        "wfs": "us-central1-docker.pkg.dev/geonoxt-dev-1/geonoxt-dev-images/geoserver-cloud-wfs@sha256:fd497f3cb4cf95c757067cb33e89fd1417c8e7a196a39c24626281abc7af0678",
+        "wms": "us-central1-docker.pkg.dev/geonoxt-dev-1/geonoxt-dev-images/geoserver-cloud-wms@sha256:1b694569edb4577ae2516b5b8e67dea7c746303f1f85677832f20aeab68e4631",
+        "wcs": "us-central1-docker.pkg.dev/geonoxt-dev-1/geonoxt-dev-images/geoserver-cloud-wcs@sha256:fd9d2379d6bad1be534f221d49199c18517533026b78db734eb8a2def271aa09",
+        "wps": "us-central1-docker.pkg.dev/geonoxt-dev-1/geonoxt-dev-images/geoserver-cloud-wps@sha256:ea0fe68ad31b56d0cbb179b178f84e9c79a7f220ccba38b33a503cea15ae4418",
+        "gwc": "us-central1-docker.pkg.dev/geonoxt-dev-1/geonoxt-dev-images/geoserver-cloud-gwc@sha256:50603655c09cab220d5b70edb9733629fb7e69d18879a5816c48230193332db9",
+        "gateway": "us-central1-docker.pkg.dev/geonoxt-dev-1/geonoxt-dev-images/geoserver-cloud-gateway@sha256:30b262c2fe3e1b1151108541d9cb4ab1feb8e4ff2405ff8cb92b60142f68c067"
       }
     }
   }
