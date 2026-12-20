@@ -53,3 +53,5 @@ El contexto local también valida las credenciales antes de construir. La materi
 ## Resultado de la revisión en la versión desplegada
 
 La revisión `geonoxt-dev-geonode-00122-dln` recibe todo el tráfico con el digest registrado en el lock principal. [Actions](https://github.com/veogeo/geonoxt/actions/runs/50567836980) documenta la promoción y los intentos de verificación. GeoNoXT #111, #117 y #114, MapStore #20 y GeoServer #24 se cerraron tras comprobar sus criterios. Quedan 30 incidencias abiertas con motivos y planes en [el índice principal](../../reports/ISSUE-TRACKING.md). La latencia de WCS se sigue en #106 y los requisitos declarados de Django en #145.
+
+[Las dos comprobaciones de Chrome](https://github.com/veogeo/geonoxt/actions/runs/50570143788) y [la ejecución automática](https://github.com/veogeo/geonoxt/actions/runs/50570144261) pasaron sin reiniciar la aplicación. #106 conserva el seguimiento de latencia.
