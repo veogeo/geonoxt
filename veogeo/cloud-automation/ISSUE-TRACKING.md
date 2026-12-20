@@ -95,3 +95,20 @@ their RECORD hashes and runs pip check. The script fails on version or
 metadata drift. This is a VeoGeo build override and does not assert upstream
 support. Regression tests cover the declared range, dynamic serialization
 and notification model imports. See GeoNoXT #145.
+
+## Corrección del contrato REST de GeoServer
+
+La ACL REST desplegada exigía el rol local `ADMIN` en las reglas
+`/**:GET,HEAD` y `/**:POST,DELETE,PUT`. El filtro JWT entregaba
+`ROLE_ADMINISTRATOR`, por lo que la autorización rechazaba al administrador.
+
+La sincronización conserva `ADMIN` y añade `ROLE_ADMINISTRATOR` a esas
+reglas. Usa las credenciales de servicio existentes para el ajuste de
+arranque y verifica inmediatamente el acceso JWT. Revierte el cambio si
+la verificación falla. La prueba de roles comprueba que un usuario ordinario
+con nombres de grupo privilegiados sigue recibiendo 403.
+
+La prueba reversible de Cloud Run [ejecución q72bq](https://console.cloud.google.com/run/jobs/executions/details/us-central1/geonoxt-content-lab-q72bq?project=geonoxt-dev-1)
+obtuvo 200 para el administrador y 403 para el usuario ordinario.
+Se añade la prueba de edición WFS-T y del ciclo de estilos mediante GSXT.
+La promoción y las pruebas completas quedan pendientes de este PR.

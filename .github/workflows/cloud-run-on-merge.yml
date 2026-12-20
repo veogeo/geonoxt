@@ -164,10 +164,12 @@ jobs:
           set -euo pipefail
           code=$(base64 -w0 deployments/cloud-run/content-lab/verify-geoserver-roles.py)
           # Reject a pre-existing reserved group before enabling the mapping.
-          check="from django.contrib.auth.models import Group; assert not Group.objects.filter(name='__noxt_geoserver_admin__').exists()"
+          check="from django.contrib.auth.models import Group; from geonoxt.roles import GEOSERVER_ADMIN; assert not Group.objects.filter(name=GEOSERVER_ADMIN).exists()"
           check_code=$(printf '%s' "$check" | base64 -w0)
           gcloud run jobs execute geonoxt-content-lab --project=geonoxt-dev-1 --region=us-central1 --args="manage.py,shell,-c,exec(__import__('base64').b64decode('$check_code'))" --wait --quiet
           python3 "$BUNDLE/sync-geoserver-roles.py"
+          acl_code=$(base64 -w0 deployments/cloud-run/content-lab/sync-geoserver-rest-acl.py)
+          gcloud run jobs execute geonoxt-content-lab --project=geonoxt-dev-1 --region=us-central1 --args="manage.py,shell,-c,exec(__import__('base64').b64decode('$acl_code'))" --wait --quiet
           gcloud run jobs execute geonoxt-content-lab --project=geonoxt-dev-1 --region=us-central1 --args="manage.py,shell,-c,exec(__import__('base64').b64decode('$code'))" --wait --quiet
           gcloud run services describe geonoxt-dev-geonode --project=geonoxt-dev-1 --region=us-central1 --format='value(status.latestReadyRevisionName)'
       - name: Refresh WPS cache when requested
@@ -198,6 +200,8 @@ jobs:
           code=$( { printf 'WEBUI_ROOT = "%s"\n' "$webui"; cat deployments/cloud-run/content-lab/verify-webui.py; } | base64 -w0 )
           gcloud run jobs execute geonoxt-content-lab --project=geonoxt-dev-1 --region=us-central1 --args="manage.py,shell,-c,exec(__import__('base64').b64decode('$code'))" --wait --quiet
           code=$(base64 -w0 deployments/cloud-run/content-lab/verify-wfs-transaction.py)
+          gcloud run jobs execute geonoxt-content-lab --project=geonoxt-dev-1 --region=us-central1 --args="manage.py,shell,-c,exec(__import__('base64').b64decode('$code'))" --wait --quiet
+          code=$(base64 -w0 deployments/cloud-run/content-lab/verify-editing.py)
           gcloud run jobs execute geonoxt-content-lab --project=geonoxt-dev-1 --region=us-central1 --args="manage.py,shell,-c,exec(__import__('base64').b64decode('$code'))" --wait --quiet
           code=$(base64 -w0 deployments/cloud-run/content-lab/verify-geoserver-cache.py)
           gcloud run jobs execute geonoxt-content-lab --project=geonoxt-dev-1 --region=us-central1 --args="manage.py,shell,-c,exec(__import__('base64').b64decode('$code'))" --wait --quiet
