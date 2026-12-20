@@ -101,6 +101,7 @@ def main() -> None:
         "geonode-thumbnail-render-validation.patch",
         "geonode-document-preview.patch",
         "geonode-oidc-silent-authorization.patch",
+        "geonode-geoserver-userinfo-roles.patch",
     )
     patches = []
     for patch_name in patch_names:

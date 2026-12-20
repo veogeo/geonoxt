@@ -244,7 +244,7 @@ locals {
       GEOSERVER_EXTENSION_SECURITY_BEARER_AUTH_JWK_SET_URI    = local.geonode_oidc_jwks
       GEOSERVER_EXTENSION_SECURITY_BEARER_AUTH_AUDIENCE       = "geoserver-cloud"
       GEOSERVER_EXTENSION_SECURITY_BEARER_AUTH_USERNAME_CLAIM = "preferred_username"
-      GEOSERVER_EXTENSION_SECURITY_BEARER_AUTH_ROLES_CLAIM    = "groups"
+      GEOSERVER_EXTENSION_SECURITY_BEARER_AUTH_ROLES_CLAIM    = "roles"
       GEOSERVER_EXTENSION_SECURITY_BEARER_AUTH_ROLE_PREFIX    = ""
       SPRING_APPLICATION_JSON = jsonencode({
         geoserver = {
@@ -252,7 +252,7 @@ locals {
             security = {
               "bearer-auth" = {
                 "role-mappings" = {
-                  admin           = "ADMIN"
+                  "__noxt_geoserver_admin__" = "ROLE_ADMINISTRATOR"
                   authenticated   = "ROLE_AUTHENTICATED"
                   private_readers = "ROLE_PRIVATE_READERS"
                 }
@@ -297,7 +297,8 @@ locals {
       GEOSERVER_EXTENSION_SECURITY_OIDC_LOGIN_DISCOVERY_URI            = local.geonode_oidc_discovery
       GEOSERVER_EXTENSION_SECURITY_OIDC_LOGIN_LOGOUT_URI               = (var.enable_geonode && port == 8102) ? "${local.geonode_site_origin}/o/logout/" : ""
       GEOSERVER_EXTENSION_SECURITY_OIDC_LOGIN_ALLOW_ADMIN_LOGIN        = "true"
-      GEOSERVER_EXTENSION_SECURITY_OIDC_LOGIN_ROLE_CONVERTER           = "admin=ROLE_ADMINISTRATOR;authenticated=ROLE_AUTHENTICATED;private_readers=ROLE_PRIVATE_READERS"
+      GEOSERVER_EXTENSION_SECURITY_OIDC_LOGIN_ROLES_CLAIM              = "geoserver_roles"
+      GEOSERVER_EXTENSION_SECURITY_OIDC_LOGIN_ROLE_CONVERTER           = "__noxt_geoserver_admin__=ROLE_ADMINISTRATOR;authenticated=ROLE_AUTHENTICATED;private_readers=ROLE_PRIVATE_READERS"
       GEOSERVER_EXTENSION_SECURITY_OIDC_LOGIN_PUBLIC_URL               = local.geoserver_cloud_url
       GEOSERVER_EXTENSION_SECURITY_OIDC_LOGIN_POST_LOGOUT_REDIRECT_URI = "${local.geoserver_cloud_url}/web/"
     }

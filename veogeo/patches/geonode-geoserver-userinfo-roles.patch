@@ -1,0 +1,18 @@
+--- a/geonode/api/views.py
++++ b/geonode/api/views.py
+@@ -31,6 +31,7 @@
+ from allauth.account.utils import user_field, user_email, user_username
+ 
+ from geonode.security.registry import permissions_registry
++from geonoxt.roles import geoserver_roles
+ from ..utils import json_response
+ from ..decorators import superuser_or_apiauth
+ from ..base.auth import get_token_object_from_session, get_auth_token
+@@ -79,6 +80,7 @@
+             "email": user_email(user),
+             "preferred_username": user_username(user),
+             "groups": groups,
++            "geoserver_roles": geoserver_roles(groups, user.is_superuser),
+             "access_token": str(access_token),
+             "perms": permissions_registry.get_perms(user=user, use_cache=True),
+         }
