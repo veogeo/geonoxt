@@ -61,21 +61,29 @@
          return {
              "skip_existing_layers": _data.pop("skip_existing_layers", "False"),
              "store_spatial_file": _data.pop("store_spatial_files", "True"),
-@@ -260,7 +283,21 @@
+@@ -259,8 +282,29 @@
+         _exec_obj = orchestrator.get_execution_object(execution_id)
          if _exec_obj.action in (ira.REPLACE.value, ira.UPSERT.value):
              raise Invalid3DTilesException("Upsert and replace are not available for 3dtiles")
++        # Record only members of this upload before the common handler removes the archive.
++        members = []
++        if "zip_file" in files:
++            with zipfile.ZipFile(files["base_file"]) as archive:
++                members = [member.filename for member in archive.infolist()
++                           if not member.is_dir() and member.filename.lower().endswith(".json")]
          _data, execution_id = super().pre_processing(files, execution_id, **kwargs)
 -        # removing the content file from the files location
-+        # Archives may contain a nested tileset and unrelated JSON files.
-+        # Select the actual tileset, keeping its siblings available for storage.
-+        if "zip_file" in files:
-+            root = Path(files["base_file"]).parent
-+            candidates = sorted(root.rglob("*.json"), key=lambda p: (p.name != "tileset.json", str(p)))
++        if members:
++            root = Path(files["base_file"]).parent.resolve()
++            candidates = sorted((root / name for name in members),
++                                key=lambda p: (p.name != "tileset.json", str(p)))
 +            for candidate in candidates:
++                if not candidate.resolve().is_relative_to(root):
++                    raise Invalid3DTilesException("Invalid tileset archive path")
 +                try:
 +                    payload = self.is_3dtiles_json(candidate)
 +                    self.validate_3dtile_payload(payload)
-+                except (ValueError, Invalid3DTilesException):
++                except (OSError, ValueError, Invalid3DTilesException):
 +                    continue
 +                _data["files"] = {"base_file": str(candidate)}
 +                break
@@ -84,6 +92,8 @@
          if "content_file" in _data["files"]:
              _data["files"].pop("content_file")
  
+diff --git a/geonode/upload/handlers/tiles3d/test_tileset_zip_routing.py b/geonode/upload/handlers/tiles3d/test_tileset_zip_routing.py
+new file mode 100644
 --- /dev/null
 +++ b/geonode/upload/handlers/tiles3d/test_tileset_zip_routing.py
 @@ -0,0 +1,32 @@
