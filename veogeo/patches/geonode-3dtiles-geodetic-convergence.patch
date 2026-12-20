@@ -45,10 +45,10 @@ diff --git a/geonode/upload/handlers/tiles3d/test_geodetic_projection.py b/geono
 new file mode 100644
 --- /dev/null
 +++ b/geonode/upload/handlers/tiles3d/test_geodetic_projection.py
-@@ -0,0 +1,26 @@
+@@ -0,0 +1,31 @@
 +from django.test import SimpleTestCase
 +
-+from geonode.upload.handlers.tiles3d.utils import fromCartesian, sphere_to_wgs84
++from geonode.upload.handlers.tiles3d.utils import box_to_wgs84, fromCartesian, sphere_to_wgs84
 +
 +
 +class GeodeticProjectionTests(SimpleTestCase):
@@ -72,3 +72,8 @@ new file mode 100644
 +        import numpy as np
 +        with self.assertRaises(ValueError):
 +            fromCartesian(np.zeros(3))
++
++    def test_ecef_box_without_transform(self):
++        bounds = box_to_wgs84([6378137.0, 0.0, 0.0, 10, 0, 0, 0, 10, 0, 0, 0, 10], [])
++        self.assertLess(bounds["minx"], 0)
++        self.assertGreater(bounds["maxx"], 0)
