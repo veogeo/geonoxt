@@ -29,7 +29,7 @@ IMAGES = (
     "geoserver-cloud-gateway",
 )
 TAG = os.environ.get("GEOSERVER_CLOUD_IMAGE_TAG", "")
-SOURCE_NAMESPACE = os.environ.get("GEOSERVER_CLOUD_IMAGE_NAMESPACE", "ghcr.io/veogeo")
+SOURCE_NAMESPACE = os.environ.get("GEOSERVER_CLOUD_IMAGE_NAMESPACE", "veogeo").removeprefix("ghcr.io/").strip("/")
 PROJECT = os.environ.get("GCP_PROJECT_ID", "geonoxt-dev-1")
 REGION = os.environ.get("GCP_REGION", "us-central1")
 REPOSITORY = os.environ.get("ARTIFACT_REPOSITORY", "geonoxt-dev-images")

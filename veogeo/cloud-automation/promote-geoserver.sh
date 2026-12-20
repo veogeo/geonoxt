@@ -55,6 +55,16 @@ for i in "${!services[@]}"; do
   image="${images[i]}"
   digest=$(gcloud artifacts docker images describe "$image" --project="$project" --format='value(image_summary.digest)')
   [[ "$digest" == sha256:* ]] || exit 1
+  if [[ "$image" == "$registry/geoserver-cloud-"* ]]; then
+    component="${image##*/}"
+    component="${component%%:*}"
+    expected=$(python3 - "$lock" "$component" <<'PY'
+import json, sys
+print(json.load(open(sys.argv[1]))["geoserver_cloud"]["artifact_registry_image_digests"][sys.argv[2]])
+PY
+)
+    [[ "$digest" == "$expected" ]] || { echo "Unexpected digest for $component" >&2; exit 1; }
+  fi
   pinned="${image%:*}@$digest"
   gcloud run services update "${services[i]}" --project="$project" --region="$region" --image="$pinned" --quiet
   completed=$((i+1))
