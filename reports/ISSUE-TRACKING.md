@@ -180,3 +180,5 @@ Se revisaron las 30 incidencias abiertas contra la revisión `geonoxt-dev-geonod
 Las [pruebas reproducibles](diagnostics/README.md) distinguen CI, transporte simulado y ejecución en Cloud Run. No se ejecutó Compose ni se desplegó una imagen nueva. Las tareas temporales se eliminaron.
 
 La prueba GWC directa devolvió PNG 200 con MISS y luego HIT. Ambas respuestas incluyeron `no-store` y no tuvieron ETag. [GeoServer #21](https://github.com/veogeo/geoserver-cloud/issues/21) sigue abierto. Los intentos de lectura de estilos devolvieron 502, 404 y 406 según la solicitud. La impresión sintética devolvió 502 por el proxy y 404 en el servicio. Los detalles se registraron en los issues correspondientes.
+
+La incidencia [#152](https://github.com/veogeo/geonoxt/issues/152) documenta el visor PDF vacío. El detalle de la corrección y la validación pendiente está en [el índice de despliegue](../veogeo/cloud-automation/ISSUE-TRACKING.md).

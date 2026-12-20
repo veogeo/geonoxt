@@ -66,3 +66,9 @@ GeoNoXT `00122-dln` continúa activo con la imagen `sha256:100062675def371c98aff
 [GeoNoXT #149](https://github.com/veogeo/geonoxt/issues/149) registró la reparación puntual de la secuencia de ResourceBase de 4 a 65. Una inserción posterior se revirtió correctamente. [#150](https://github.com/veogeo/geonoxt/issues/150) investiga el origen. No se cambió el esquema ni se modificaron filas existentes.
 
 La [documentación de diagnósticos](../../reports/diagnostics/README.md) conserva los comandos y los límites de cada prueba. Los issues restantes mantienen su plan individual. La sesión del gateway sin Bearer devolvió 403 y el PDF sintético 404. La revisión del código y los builds de CI se registran por separado de la ejecución en Cloud Run.
+
+## Visor de documentos y acceso REST
+
+- [GeoNoXT #152](https://github.com/veogeo/geonoxt/issues/152) sigue abierto hasta verificar el despliegue. El HTML de `document_embed.html` estaba vacío y el almacenamiento entregaba PDF como `application/octet-stream`. El parche agrega imagen, marco PDF o enlace según el tipo. `get_download_response` asigna MIME PDF e inline después del permiso, y las vistas permiten marcos del mismo origen. La descarga adjunta conserva su comportamiento.
+- El cliente `gsxt_rest._upstream_request` usaba Basic para REST. Ahora reenvía el Bearer del usuario o genera uno desde su sesión. Si falta la identidad devuelve 401 sin contactar GeoServer. Las pruebas de regresión se ejecutan con la imagen desplegada en Cloud Run.
+- La evidencia de diagnóstico corresponde a la revisión `geonoxt-dev-geonode-00122-dln`. La verificación del navegador y del servicio queda pendiente de la nueva revisión.

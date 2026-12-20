@@ -121,3 +121,20 @@ zero transferred bytes for all 72 MapStore JS resources on two ordinary
 `location.reload()` calls. WebDriver's forced refresh sent `Cache-Control:
 no-cache` and still fetched parser-loaded resources. A forced refresh can
 override browser caching.
+
+## Document preview and GeoServer authentication
+
+The document preview patch is applied after the thumbnail validation patches.
+It targets the pinned GeoNode base in the environment lock. It replaces the
+empty document template with an image, same-origin PDF frame, or download link.
+The document view retains its permission check. PDF links receive the PDF MIME
+type, inline disposition and nosniff only after a successful authorized read.
+Other formats and attachment downloads retain their existing handling.
+Verify with `geonoxt.tests.test_document_preview` and the deployed document
+catalogue and PDF response headers. See GeoNoXT #152.
+
+The dataset REST gateway forwards the caller's Bearer token or mints a token
+for the authenticated GeoNode session. It fails closed when identity cannot
+be established. The previous upstream Basic credentials were incompatible
+with the deployed GeoServer Cloud Bearer contract. Verify with
+`geonoxt.tests.test_gsxt_rest` and authenticated `/gsxt` requests.
