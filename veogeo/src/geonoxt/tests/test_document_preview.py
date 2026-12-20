@@ -42,7 +42,7 @@ class DocumentPreviewTests(SimpleTestCase):
         get_asset.assert_not_called()
 
     def test_template_embeds_pdf_and_links_other_formats(self):
-        template = get_template("documents/document_embed.html").template
+        template = get_template("geonoxt/document_embed.html").template
         html = template.render(Context({"is_pdf": True, "document_link": "/documents/1/link"}))
         self.assertIn('<iframe src="/documents/1/link"', html)
         html = template.render(Context({"document_link": "/documents/1/link"}))
