@@ -17,15 +17,22 @@ try {
   if(!tab) throw Error('Chrome did not start');
   ws=new WebSocket(tab.webSocketDebuggerUrl);
   await new Promise((resolve,reject)=>{ws.onopen=resolve;ws.onerror=reject;});
-  let id=0; const pending=new Map(), network=new Map(), services=[]; let wmsImages=0;
+  let id=0; const pending=new Map(), network=new Map(), services=[], wmsRequests=new Map(); let wmsImages=0;
   ws.onmessage=ev=>{
     const m=JSON.parse(ev.data);
     if(m.method==='Network.requestWillBeSent') {
       let url=m.params.request.url.toLowerCase();
       try { url=decodeURIComponent(url); } catch {}
+      if (/request=getmap/i.test(url)) wmsRequests.set(m.params.requestId,{status:'pending',started:Date.now()});
       const service=url.includes('getcapabilities') && url.includes('wfs')?'WFS':
         url.includes('describeprocess')?'WPS':null;
       if(service) network.set(m.params.requestId,service);
+    }
+    if(m.method==='Network.responseReceived' && wmsRequests.has(m.params.requestId)) {
+      const item=wmsRequests.get(m.params.requestId); item.status=m.params.response.status; item.ms=Date.now()-item.started;
+    }
+    if(m.method==='Network.loadingFailed' && wmsRequests.has(m.params.requestId)) {
+      const item=wmsRequests.get(m.params.requestId); item.status='failed'; item.ms=Date.now()-item.started;
     }
     if(m.method==='Network.responseReceived' && /request=getmap/i.test(m.params.response.url) &&
        /^image\//i.test(m.params.response.mimeType) && m.params.response.status===200) wmsImages++;
@@ -54,7 +61,7 @@ try {
   for(const [path,phrase,canvas,section] of pages) {
     await call('Page.navigate',{url:'about:blank'});
     await sleep(300);
-    wmsImages=0;
+    wmsImages=0; wmsRequests.clear();
     await call('Page.navigate',{url:base+path});
     let result={};
     for(let i=0;i<60;i++) {
@@ -83,7 +90,8 @@ try {
       for(let i=0;i<15 && !wmsImages;i++) await sleep(1000);
       ok=ok && wmsImages>0;
     }
-    console.log('BROWSER',path,ok?'OK':'FAIL','map surfaces',result.canvas||0,'WMS images',wmsImages);
+    const wmsSummary=[...wmsRequests.values()].reduce((a,r)=>{const k=String(r.status);a[k]=(a[k]||0)+1;return a;},{});
+    console.log('BROWSER',path,ok?'OK':'FAIL','map surfaces',result.canvas||0,'WMS images',wmsImages,'WMS requests',JSON.stringify(wmsSummary));
     failed ||= !ok;
   }
   await call('Page.navigate',{url:'https://geonoxt-dev-geonode-346buzolaa-uc.a.run.app/maps#/'});
