@@ -137,7 +137,7 @@ def placement():
             result[name] = 'rejected'
     return result
 
-def sld_direct():
+def sld_gateway():
     import time
     ds = Dataset.objects.filter(name='lab_cdmx_zonas').first()
     root = settings.GEOSERVER_PUBLIC_LOCATION.rstrip('/')
@@ -313,19 +313,31 @@ def style():
         return {'status': r.status_code, 'sld': b'StyledLayerDescriptor' in r.content, 'type': r.headers.get('Content-Type', '').split(';')[0]}
 
 def cache():
-    root = settings.GEOSERVER_PUBLIC_LOCATION.rstrip('/')
-    url = root + '/gwc/service/wms'
-    params = {'service': 'WMS', 'version': '1.1.1', 'request': 'GetMap', 'layers': 'geonode:lab_cdmx_zonas', 'styles': '', 'srs': 'EPSG:4326', 'bbox': '-180,-90,0,90', 'width': 256, 'height': 256, 'format': 'image/png', 'tiled': 'true'}
+    from google.auth.transport.requests import Request
+    from google.oauth2.id_token import fetch_id_token
+    ds = Dataset.objects.filter(name='lab_cdmx_zonas').first()
+    if not ds:
+        return {'sample': False}
+    root = 'https://geonoxt-dev-geoserver-gwc-346buzolaa-uc.a.run.app'
+    iam = fetch_id_token(Request(), root)
+    h = {**headers, 'X-Serverless-Authorization': 'Bearer ' + iam}
+    params = {'service': 'WMS', 'version': '1.1.1', 'request': 'GetMap',
+              'layers': ds.alternate or ds.name, 'styles': '', 'srs': 'EPSG:3857',
+              'bbox': '-20037508.342789244,-20037508.342789244,20037508.342789244,20037508.342789244',
+              'width': 256, 'height': 256, 'format': 'image/png', 'tiled': 'true'}
     result = []
     etag = None
     for i in range(2):
-        h = dict(headers)
+        request_headers = dict(h)
         if i and etag:
-            h['If-None-Match'] = etag
-        with requests.get(url, params=params, headers=h, timeout=120, allow_redirects=False, stream=True) as r:
+            request_headers['If-None-Match'] = etag
+        with requests.get(root + '/gwc/service/wms', params=params, headers=request_headers,
+                          timeout=120, allow_redirects=False, stream=True) as r:
             first = next(r.iter_content(32), b'')
             etag = r.headers.get('ETag')
-            result.append({'status': r.status_code, 'png': first.startswith(b'\x89PNG'), 'etag': bool(etag), 'cache': r.headers.get('Cache-Control'), 'gwc': r.headers.get('geowebcache-cache-result')})
+            result.append({'status': r.status_code, 'png': first.startswith(b'\\x89PNG'),
+                           'etag': bool(etag), 'cache': r.headers.get('Cache-Control'),
+                           'gwc': r.headers.get('geowebcache-cache-result')})
     return result
 
 def preflight():
@@ -333,7 +345,7 @@ def preflight():
     with requests.options(root + '/wps', headers={'Origin': settings.SITEURL.rstrip('/'), 'Access-Control-Request-Method': 'POST', 'Access-Control-Request-Headers': 'authorization,content-type'}, timeout=60, allow_redirects=False) as r:
         return {'status': r.status_code, 'origin_allowed': r.headers.get('Access-Control-Allow-Origin') in ('*', settings.SITEURL.rstrip('/')), 'authorization_allowed': 'authorization' in r.headers.get('Access-Control-Allow-Headers', '').lower()}
 if __name__ == '__main__':
-    for name, fn in [('placement', placement), ('oidc-cors', cors), ('sld-direct', sld_direct), ('sld-classify', sld), ('direct-services', direct), ('jwt-matrix', jwt_matrix), ('gateway-session', gateway), ('print-diagnostic', printing), ('sequence-read-only', sequence), ('style-read', style), ('gwc-cache', cache), ('cors-wps', preflight)]:
+    for name, fn in [('placement', placement), ('oidc-cors', cors), ('sld-gateway', sld_gateway), ('sld-classify', sld), ('direct-services', direct), ('jwt-matrix', jwt_matrix), ('gateway-session', gateway), ('print-diagnostic', printing), ('sequence-read-only', sequence), ('style-read', style), ('gwc-cache', cache), ('cors-wps', preflight)]:
         run(name, fn)
     if os.getenv('NOXT_AUDIT_TRANSACTION_TESTS') == '1':
         run('oidc-refresh', oidc)
