@@ -4,7 +4,7 @@ import argparse
 import json
 import subprocess
 
-ADMIN = "__noxt_geoserver_admin__"
+ADMIN = "noxtgeoserveradmin"
 OLD = {"admin": "ADMIN", "authenticated": "ROLE_AUTHENTICATED", "private_readers": "ROLE_PRIVATE_READERS"}
 NEW = {ADMIN: "ROLE_ADMINISTRATOR", "authenticated": "ROLE_AUTHENTICATED", "private_readers": "ROLE_PRIVATE_READERS"}
 OLD_OIDC = "admin=ROLE_ADMINISTRATOR;authenticated=ROLE_AUTHENTICATED;private_readers=ROLE_PRIVATE_READERS"

@@ -79,7 +79,7 @@ The GeoNoXT JWT previously sent raw group names as roles and the Cloud Run
 mapping translated `admin` to `ADMIN`. GeoServer requires
 `ROLE_ADMINISTRATOR`. A group called admin could also appear on a regular
 user. The overlay now issues a separate roles claim and reserves the
-`__noxt_geoserver_admin__` authority for actual superusers. The OIDC UserInfo
+`noxtgeoserveradmin` authority for actual superusers. The OIDC UserInfo
 response exposes the same filtered roles. The deployment synchronizes the
 seven service mappings after the new issuer is active and tests both an
 administrator and a temporary ordinary user with spoofed group names.

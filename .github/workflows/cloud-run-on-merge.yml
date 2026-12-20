@@ -164,7 +164,7 @@ jobs:
           set -euo pipefail
           code=$(base64 -w0 deployments/cloud-run/content-lab/verify-geoserver-roles.py)
           # Reject a pre-existing reserved group before enabling the mapping.
-          check="from django.contrib.auth.models import Group; assert not Group.objects.filter(name='__noxt_geoserver_admin__').exists()"
+          check="from django.contrib.auth.models import Group; assert not Group.objects.filter(name='noxtgeoserveradmin').exists()"
           check_code=$(printf '%s' "$check" | base64 -w0)
           gcloud run jobs execute geonoxt-content-lab --project=geonoxt-dev-1 --region=us-central1 --args="manage.py,shell,-c,exec(__import__('base64').b64decode('$check_code'))" --wait --quiet
           python3 "$BUNDLE/sync-geoserver-roles.py"

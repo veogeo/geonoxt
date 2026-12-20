@@ -252,7 +252,7 @@ locals {
             security = {
               "bearer-auth" = {
                 "role-mappings" = {
-                  "__noxt_geoserver_admin__" = "ROLE_ADMINISTRATOR"
+                  "noxtgeoserveradmin" = "ROLE_ADMINISTRATOR"
                   authenticated   = "ROLE_AUTHENTICATED"
                   private_readers = "ROLE_PRIVATE_READERS"
                 }
@@ -298,7 +298,7 @@ locals {
       GEOSERVER_EXTENSION_SECURITY_OIDC_LOGIN_LOGOUT_URI               = (var.enable_geonode && port == 8102) ? "${local.geonode_site_origin}/o/logout/" : ""
       GEOSERVER_EXTENSION_SECURITY_OIDC_LOGIN_ALLOW_ADMIN_LOGIN        = "true"
       GEOSERVER_EXTENSION_SECURITY_OIDC_LOGIN_ROLES_CLAIM              = "geoserver_roles"
-      GEOSERVER_EXTENSION_SECURITY_OIDC_LOGIN_ROLE_CONVERTER           = "__noxt_geoserver_admin__=ROLE_ADMINISTRATOR;authenticated=ROLE_AUTHENTICATED;private_readers=ROLE_PRIVATE_READERS"
+      GEOSERVER_EXTENSION_SECURITY_OIDC_LOGIN_ROLE_CONVERTER           = "noxtgeoserveradmin=ROLE_ADMINISTRATOR;authenticated=ROLE_AUTHENTICATED;private_readers=ROLE_PRIVATE_READERS"
       GEOSERVER_EXTENSION_SECURITY_OIDC_LOGIN_PUBLIC_URL               = local.geoserver_cloud_url
       GEOSERVER_EXTENSION_SECURITY_OIDC_LOGIN_POST_LOGOUT_REDIRECT_URI = "${local.geoserver_cloud_url}/web/"
     }

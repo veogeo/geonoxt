@@ -1,6 +1,6 @@
 """Map GeoNode membership to the explicit GeoServer role contract."""
 
-GEOSERVER_ADMIN = "__noxt_geoserver_admin__"
+GEOSERVER_ADMIN = "noxtgeoserveradmin"
 
 
 def geoserver_roles(group_names, is_superuser):
