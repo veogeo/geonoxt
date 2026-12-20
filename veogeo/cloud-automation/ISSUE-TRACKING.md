@@ -57,3 +57,12 @@ La revisión `geonoxt-dev-geonode-00122-dln` recibe todo el tráfico con el dige
 [Las dos comprobaciones de Chrome](https://github.com/veogeo/geonoxt/actions/runs/50570143788) y [la ejecución automática](https://github.com/veogeo/geonoxt/actions/runs/50570144261) pasaron sin reiniciar la aplicación. #106 conserva el seguimiento de latencia.
 
 El entorno guardado de Codex Cloud para estos repositorios figura como no ejecutable y usa master/main. #119 sigue abierto hasta publicar una configuración con cn-vg y validar la sesión.
+
+
+## Verificación de aceptación del 20 de diciembre de 2026 UTC
+
+GeoNoXT `00122-dln` continúa activo con la imagen `sha256:100062675def371c98aff10b41b76b09bdddd443ea8312afcff6260cfe26c71d`. La revisión de pruebas cerró [GeoNoXT #108](https://github.com/veogeo/geonoxt/issues/108), [MapStore #22](https://github.com/veogeo/geonoxt-mapstore-client/issues/22) y [GeoServer #17](https://github.com/veogeo/geoserver-cloud/issues/17), [#19](https://github.com/veogeo/geoserver-cloud/issues/19) y [#26](https://github.com/veogeo/geoserver-cloud/issues/26).
+
+[GeoNoXT #149](https://github.com/veogeo/geonoxt/issues/149) registró la reparación puntual de la secuencia de ResourceBase de 4 a 65. Una inserción posterior se revirtió correctamente. [#150](https://github.com/veogeo/geonoxt/issues/150) investiga el origen. No se cambió el esquema ni se modificaron filas existentes.
+
+La [documentación de diagnósticos](../../reports/diagnostics/README.md) conserva los comandos y los límites de cada prueba. Los issues restantes mantienen su plan individual. La sesión del gateway sin Bearer devolvió 403 y el PDF sintético 404. La revisión del código y los builds de CI se registran por separado de la ejecución en Cloud Run.
