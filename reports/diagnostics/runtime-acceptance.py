@@ -111,8 +111,8 @@ def direct():
         try:
             iam = fetch_id_token(Request(), root)
             result = {}
-            for label, token in (('valid', jwt_token), ('invalid', 'invalid.jwt.token')):
-                with requests.get(root + path, params=params, headers={'X-Serverless-Authorization': 'Bearer ' + iam, 'Authorization': 'Bearer ' + token}, timeout=(10, 90), stream=True, allow_redirects=False) as r:
+            for label, credential in (('valid', token), ('invalid', 'invalid.jwt.token')):
+                with requests.get(root + path, params=params, headers={'X-Serverless-Authorization': 'Bearer ' + iam, 'Authorization': 'Bearer ' + credential}, timeout=(10, 90), stream=True, allow_redirects=False) as r:
                     first = next(r.iter_content(512), b'')
                     result[label] = [r.status_code, r.headers.get('Content-Type', '').split(';')[0], b'ExceptionReport' in first or b'ServiceException' in first]
             return (name, result)
