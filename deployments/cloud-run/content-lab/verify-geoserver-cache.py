@@ -13,7 +13,7 @@ params = {"service": "WMS", "version": "1.1.1", "request": "GetMap", "layers": "
           "styles": "", "srs": "EPSG:3857", "bbox": "-20037508.342789244,-20037508.342789244,20037508.342789244,20037508.342789244",
           "width": 256, "height": 256, "format": "image/png", "tiled": "true"}
 response = requests.get(url, params=params, headers=headers, timeout=180, allow_redirects=False)
-assert response.status_code == 200 and response.content.startswith(b"\x89PNG"), ("tile", response.status_code, response.headers.get("Content-Type"))
+assert response.status_code == 200 and response.content.startswith(bytes([137, 80, 78, 71])), ("tile", response.status_code, response.headers.get("Content-Type"))
 etag = response.headers.get("ETag")
 cache = response.headers.get("Cache-Control", "").lower()
 assert etag and "private" in cache and "no-cache" in cache and "no-store" not in cache, ("cache", bool(etag), cache)
