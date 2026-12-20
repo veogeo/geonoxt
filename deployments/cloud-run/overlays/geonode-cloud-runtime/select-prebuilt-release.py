@@ -15,6 +15,8 @@ RELEASE_METADATA = {
     ".github/workflows/cloud-run-on-merge.yml",
     "reports/ISSUE-TRACKING.md",
     "veogeo/cloud-automation/ISSUE-TRACKING.md",
+    "deployments/cloud-run/content-lab/verify-print.py",
+    "deployments/cloud-run/content-lab/catalogue-diagnostic.mjs",
 }
 
 
@@ -62,9 +64,14 @@ def main():
     current = read_lock(args.head)
     previous = read_lock(args.before)
     image = current.get("build", {}).get("prebuilt_image")
-    if not image or image == previous.get("build", {}).get("prebuilt_image"):
+    if not image:
         print("prebuilt=false")
         return
+    if image == previous.get("build", {}).get("prebuilt_image"):
+        changed = git("diff", "--name-only", "--no-renames", args.before, args.head, "--").splitlines()
+        if not changed or not set(changed).issubset(RELEASE_METADATA):
+            print("prebuilt=false")
+            return
     source, image, digest = validate_release(current)
     subprocess.run(["git", "fetch", "--no-tags", "--depth=1", "origin", source], check=True)
     paths = git("diff", "--name-only", "--no-renames", source, args.head, "--").splitlines()
