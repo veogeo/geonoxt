@@ -49,3 +49,7 @@ El contexto local también valida las credenciales antes de construir. La materi
 ## Promoción de la revisión de incidencias
 
 [PR 144](https://github.com/veogeo/geonoxt/pull/144) incorpora el registro de la imagen local y la promoción por digest. La fuente `9315e5be84afaebc2b25bf3e22b9da80b64a9a3c` se construyó y publicó como `sha256:100062675def371c98aff10b41b76b09bdddd443ea8312afcff6260cfe26c71d`. El despliegue y las comprobaciones de ejecución quedan pendientes de la fusión. El detalle por incidencia figura en [el índice principal](../../reports/ISSUE-TRACKING.md).
+
+## Resultado de la revisión en la versión desplegada
+
+La revisión `geonoxt-dev-geonode-00122-dln` recibe todo el tráfico con el digest registrado en el lock principal. [Actions](https://github.com/veogeo/geonoxt/actions/runs/50567836980) documenta la promoción y los intentos de verificación. GeoNoXT #111, #117 y #114, MapStore #20 y GeoServer #24 se cerraron tras comprobar sus criterios. Quedan 30 incidencias abiertas con motivos y planes en [el índice principal](../../reports/ISSUE-TRACKING.md). La latencia de WCS se sigue en #106 y los requisitos declarados de Django en #145.
