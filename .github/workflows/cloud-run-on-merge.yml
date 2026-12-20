@@ -84,7 +84,7 @@ jobs:
           echo "MAPSTORE_SOURCE_REPO_ROOT=$GITHUB_WORKSPACE/_sources/mapstore" >> "$GITHUB_ENV"
           echo "NOXT_GEONODE_REPO_ROOT=$GITHUB_WORKSPACE" >> "$GITHUB_ENV"
       - name: Verify pinned inputs
-        run: python3 "$BUNDLE/deployments/cloud-run/overlays/geonode-cloud-runtime/verify-environment.py"
+        run: python3 deployments/cloud-run/overlays/geonode-cloud-runtime/verify-environment-lock.py
       - name: Materialize and check overlay
         run: |
           python3 "$BUNDLE/deployments/cloud-run/overlays/geonode-cloud-runtime/test_build_context_guard.py"
@@ -93,7 +93,7 @@ jobs:
         if: needs.gate.outputs.deploy == 'true'
         run: |
           export IMAGE="geonoxt-local:git-$GITHUB_SHA"
-          bash "$BUNDLE/deployments/cloud-run/overlays/geonode-cloud-runtime/build-local-image.sh"
+          bash deployments/cloud-run/overlays/geonode-cloud-runtime/build-local-image.sh "$IMAGE"
       - name: Authenticate to Google Cloud
         if: needs.gate.outputs.deploy == 'true'
         uses: google-github-actions/auth@v3

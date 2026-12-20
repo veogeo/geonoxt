@@ -27,3 +27,16 @@ has maxScale 2 and concurrency 4; see the deployment changelog for pool estimate
 No infrastructure changes are made by this profile.
 
 The MapStore wheel declares Django <5.3. The Dockerfile installs the pinned wheel with --no-deps after installing GeoNoXT, which requires Django 6.1.3. Verify runtime compatibility in Cloud Run.
+
+
+The canonical lock is compared with the shared runtime lock before building.
+The local build entry point delegates to the existing shared runtime build.
+Set `MAPSTORE_SOURCE_REPO_ROOT` and `MAPSTORE_CLIENT_WHEEL_PATH` to the pinned
+source checkout and verified release wheel. Local and Cloud Run release
+references are updated together after a new image is verified.
+
+The Python constraints are the package versions observed in the active
+Cloud Run revision. The shared Docker build uses them for runtime and build
+dependencies. Local source packages, the checksum-verified MapStore wheel and
+the pinned PyCSW archive retain their existing sources. The build uses the
+current Git checkout; the lock's GeoNoXT commits identify the deployed baseline.

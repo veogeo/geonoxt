@@ -187,6 +187,7 @@ def main() -> None:
             output / "taskferry-celery-requirements.txt",
         )
         shutil.copy2(storage_overlay / "requirements-gcs.txt", output / "veogeo-gcs-requirements.txt")
+        shutil.copy2(root / "deployments/cloud-run/overlays/geonode-cloud-runtime/python-constraints.txt", output / "python-constraints.txt")
         validate_build_context(output)
         print(f"Clean shared runtime context ready: {output}")
         print(

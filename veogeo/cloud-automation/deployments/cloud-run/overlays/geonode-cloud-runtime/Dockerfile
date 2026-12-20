@@ -7,6 +7,10 @@ ENV LC_ALL=C.UTF-8 \
     LANG=C.UTF-8 \
     PIP_RETRIES=10 \
     PIP_DEFAULT_TIMEOUT=120
+COPY python-constraints.txt /opt/noxt-python-constraints.txt
+ENV PIP_INDEX_URL=https://pypi.org/simple \
+    PIP_CONSTRAINT=/opt/noxt-python-constraints.txt \
+    PIP_BUILD_CONSTRAINT=/opt/noxt-python-constraints.txt
 WORKDIR /usr/src/geonode
 ENV STATIC_ROOT=/usr/src/geonode/staticfiles/
 

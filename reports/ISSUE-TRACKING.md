@@ -130,3 +130,12 @@ El diagnóstico de autenticación usó una ejecución temporal de Cloud Run con 
 - El diagnóstico temporal `geonoxt-audit-live-892bba4c6f-p4bml` ejecutó el código OIDC propuesto en la imagen activa. Verificó error, state, callback, no-store, rechazo de cliente y URI inválidos, login interactivo y delegación de sesión autenticada. El trabajo temporal se eliminó. La corrección todavía requiere publicación y prueba del endpoint real.
 - En WMS hubo 200 PNG y 401. Otros servicios tardaron hasta 67 s según los registros; REST registró también 503. Las respuestas tardías no acreditan por sí solas la matriz completa de autorización. No se cambió la configuración de escalado.
 - Las verificaciones pendientes conservan sus planes individuales anteriores. Las pruebas de compilación, de configuración y de ejecución se registran por separado.
+
+## Verificación ampliada del 20 de diciembre de 2026 UTC
+
+- Se actualizaron las 34 incidencias abiertas con versión, resultado y plan individual. Los cierres anteriores conservan su evidencia.
+- En la revisión 00120-nw6, WMS, WFS, WPS, WCS, GWC y REST devolvieron 200 con JWT válido y 401 con token inválido y vencido. REST necesitó un segundo intento tras un 503 transitorio. La ruta probada pasa por el gateway.
+- WMS rechazó con 401 JWT de emisor y audiencia incorrectos, firma inválida, token opaco e ID token. La prueba de sesión pública no demuestra por sí sola la identidad del gateway.
+- El planificador de GeoServer terminó un intento sin error. Faltan métricas de coste y reinicios durante un ciclo completo.
+- El registro principal y el perfil compartido ahora usan los mismos pines desplegados. Las restricciones Python se obtuvieron de los 226 paquetes presentes en la revisión activa. El [PR 144](https://github.com/veogeo/geonoxt/pull/144) conserva la validación de credenciales y OIDC pendiente de despliegue.
+- La verificación de procedencia y la materialización del contexto pasaron localmente. La compilación y el resultado de producción se registrarán por separado.
