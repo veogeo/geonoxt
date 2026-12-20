@@ -112,3 +112,11 @@ La prueba reversible de Cloud Run [ejecución q72bq](https://console.cloud.googl
 obtuvo 200 para el administrador y 403 para el usuario ordinario.
 Se añade la prueba de edición WFS-T y del ciclo de estilos mediante GSXT.
 La promoción y las pruebas completas quedan pendientes de este PR.
+
+## Disparador de despliegue y pruebas
+
+El merge del PR 160 solo modificó el workflow y las pruebas bajo rutas excluidas
+por `paths-ignore`, por lo que GitHub no inició Cloud Run. Se eliminan esas
+dos exclusiones. El gate sigue exigiendo un PR fusionado en `cn-vg`.
+Las actualizaciones de pruebas o del propio workflow vuelven a desplegar y
+ejecutar los contratos. Los cambios exclusivos de índices siguen excluidos.
