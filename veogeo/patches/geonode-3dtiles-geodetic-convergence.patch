@@ -1,0 +1,74 @@
+diff --git a/geonode/upload/handlers/tiles3d/utils.py b/geonode/upload/handlers/tiles3d/utils.py
+--- a/geonode/upload/handlers/tiles3d/utils.py
++++ b/geonode/upload/handlers/tiles3d/utils.py
+@@ -61,6 +61,8 @@
+     z2 = positionZ * positionZ * oneOverRadiiZ * oneOverRadiiZ
+ 
+     squaredNorm = x2 + y2 + z2
++    if not math.isfinite(squaredNorm) or squaredNorm <= 0:
++        raise ValueError("A finite nonzero Earth-centered position is required")
+     ratio = math.sqrt(1.0 / squaredNorm)
+ 
+     intersection = cartesian * ratio
+@@ -80,7 +82,7 @@
+     _lambda = ((1.0 - ratio) * np.linalg.norm(cartesian)) / (0.5 * np.linalg.norm(gradient))
+     correction = 0.0
+ 
+-    while True:
++    for _ in range(64):
+         _lambda -= correction
+ 
+         xMultiplier = 1.0 / (1.0 + _lambda * oneOverRadiiSquaredX)
+@@ -99,6 +101,9 @@
+ 
+         # "denominator" here refers to the use of this expression in the velocity and acceleration
+         # computations in the sections to follow.
++        if math.fabs(func) <= CesiumMath_EPSILON12:
++            break
++
+         denominator = (
+             x2 * xMultiplier3 * oneOverRadiiSquaredX
+             + y2 * yMultiplier3 * oneOverRadiiSquaredY
+@@ -108,8 +113,9 @@
+         derivative = -2.0 * denominator
+         correction = func / derivative
+ 
+-        if math.fabs(func) > CesiumMath_EPSILON12:
+-            break
++
++    else:
++        raise ValueError("Geodetic surface projection did not converge")
+ 
+     result = np.ones(3)
+     result[0] = positionX * xMultiplier
+diff --git a/geonode/upload/handlers/tiles3d/test_geodetic_projection.py b/geonode/upload/handlers/tiles3d/test_geodetic_projection.py
+new file mode 100644
+--- /dev/null
++++ b/geonode/upload/handlers/tiles3d/test_geodetic_projection.py
+@@ -0,0 +1,26 @@
++from django.test import SimpleTestCase
++
++from geonode.upload.handlers.tiles3d.utils import fromCartesian, sphere_to_wgs84
++
++
++class GeodeticProjectionTests(SimpleTestCase):
++    def test_surface_and_elevated_ecef_converge(self):
++        for x, height in ((6378137.0, 0.0), (6379137.0, 1000.0)):
++            with self.subTest(height=height):
++                import numpy as np
++                result = fromCartesian(np.array([x, 0.0, 0.0]))
++                self.assertAlmostEqual(result["longitude"], 0.0)
++                self.assertAlmostEqual(result["latitude"], 0.0)
++                self.assertAlmostEqual(result["height"], height, places=4)
++
++    def test_ecef_sphere_without_transform(self):
++        bounds = sphere_to_wgs84([6378137.0, 0.0, 0.0, 10.0], [])
++        self.assertLess(bounds["minx"], 0)
++        self.assertGreater(bounds["maxx"], 0)
++        self.assertLess(bounds["miny"], 0)
++        self.assertGreater(bounds["maxy"], 0)
++
++    def test_origin_is_rejected(self):
++        import numpy as np
++        with self.assertRaises(ValueError):
++            fromCartesian(np.zeros(3))
