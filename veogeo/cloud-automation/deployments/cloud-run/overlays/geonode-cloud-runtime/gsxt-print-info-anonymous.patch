@@ -22,10 +22,10 @@
          response._content_consumed = True
          return response
      try:
--        headers = {"Authorization": _geoserver_auth_header(request)}
+-        headers = {"Authorization": _print_auth_header(request)}
 +        headers = {}
 +        if not anonymous:
-+            headers["Authorization"] = _geoserver_auth_header(request)
++            headers["Authorization"] = _print_auth_header(request)
          for header in ("Accept", "Content-Type"):
              if request.headers.get(header):
                  headers[header] = request.headers[header]

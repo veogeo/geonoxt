@@ -150,6 +150,10 @@ jobs:
           [[ "$DIGEST" == sha256:* ]]
           PINNED="${IMAGE%:*}@$DIGEST"
           echo "PINNED=$PINNED" >> "$GITHUB_ENV"
+          # Start the candidate with the production runtime settings before
+          # shifting service traffic. The test job uses the existing lab identity.
+          gcloud run jobs update geonoxt-content-lab --project=geonoxt-dev-1 --region=us-central1 --image="$PINNED" --quiet
+          gcloud run jobs execute geonoxt-content-lab --project=geonoxt-dev-1 --region=us-central1 --args="manage.py,test,geonoxt.tests.test_document_preview,geonoxt.tests.test_gsxt_rest,--noinput" --wait --quiet
           gcloud run services update geonoxt-dev-geonode --project=geonoxt-dev-1 --region=us-central1 --image="$PINNED" --quiet
           gcloud run services describe geonoxt-dev-geonode --project=geonoxt-dev-1 --region=us-central1 --format='value(status.latestReadyRevisionName)'
       - name: Refresh WPS cache when requested
@@ -171,7 +175,6 @@ jobs:
           set -euo pipefail
           image=$(gcloud run services describe geonoxt-dev-geonode --project=geonoxt-dev-1 --region=us-central1 --format='value(spec.template.spec.containers[0].image)')
           gcloud run jobs update geonoxt-content-lab --project=geonoxt-dev-1 --region=us-central1 --image="$image" --quiet
-          gcloud run jobs execute geonoxt-content-lab --project=geonoxt-dev-1 --region=us-central1 --args="manage.py,test,geonoxt.tests.test_document_preview,geonoxt.tests.test_gsxt_rest,--noinput" --wait --quiet
           code=$(base64 -w0 deployments/cloud-run/content-lab/verify-raster.py)
           gcloud run jobs execute geonoxt-content-lab --project=geonoxt-dev-1 --region=us-central1 --args="manage.py,shell,-c,exec(__import__('base64').b64decode('$code'))" --wait --quiet
           code=$(base64 -w0 deployments/cloud-run/content-lab/verify-exports.py)

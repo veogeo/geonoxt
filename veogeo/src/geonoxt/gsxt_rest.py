@@ -189,7 +189,7 @@ def _upstream_request(method, rest_path, request=None, query_params=None, body=N
             headers.setdefault("Accept", accept)
     timeout = settings.OGC_SERVER["default"].get("TIMEOUT") or 60
     try:
-        headers["Authorization"] = _geoserver_auth_header(request)
+        headers["Authorization"] = _print_auth_header(request)
     except ValueError as error:
         response = requests.Response()
         response.status_code = 401
@@ -294,7 +294,7 @@ def _print_service_url(path, query_params=None):
     return f"{url}?{query}" if query else url
 
 
-def _geoserver_auth_header(request):
+def _print_auth_header(request):
     if request is None:
         raise ValueError("GeoServer Cloud Bearer token is required.")
     authorization = request.headers.get("Authorization", "")
@@ -322,7 +322,7 @@ def _print_upstream_request(method, path, request, query_params=None, body=None)
         response._content_consumed = True
         return response
     try:
-        headers = {"Authorization": _geoserver_auth_header(request)}
+        headers = {"Authorization": _print_auth_header(request)}
         for header in ("Accept", "Content-Type"):
             if request.headers.get(header):
                 headers[header] = request.headers[header]
