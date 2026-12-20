@@ -1,5 +1,5 @@
 FROM geonode/geonode-base:latest-ubuntu-26.04@sha256:9e4016861b222a064c504be0bccb09e5e478383a0ee0430aa8a7d05495f5f5e3
-ARG MAPSTORE_CLIENT_WHEEL_SHA256=cdf79991473b300773ae98a4df7779d28ccbeea042e81cf206eea77b51a408ce
+ARG MAPSTORE_CLIENT_WHEEL_SHA256=7b060919f12daec2d427028d747a1337e1124425b1106824e1751d2ff835ca98
 
 LABEL maintainer="GeoNode development team"
 
@@ -73,7 +73,9 @@ RUN PIP_BUILD_CONSTRAINT=/opt/noxt-python-constraints.txt python -m pip install 
     && python -m pip install --no-cache-dir -r /tmp/requirements-taskferry-celery.txt \
     && python -m pip install --no-cache-dir -r /tmp/requirements-veogeo-gcs.txt \
     && python -m pip install --no-cache-dir --no-deps --no-build-isolation /tmp/veogeo-storage-packages/veogeo-geonode-storages \
-    && python -m pip install --no-cache-dir --no-deps --no-build-isolation /tmp/api-v4-packages/*
+    && python -m pip install --no-cache-dir --no-deps --no-build-isolation /tmp/api-v4-packages/* \
+    && python geonoxt/align_django_metadata.py \
+    && python -m pip check
 
 # WhiteNoise serves static files from the immutable image. Collect the assets
 # from the pinned GeoNode and MapStore packages with a manifest-backed storage

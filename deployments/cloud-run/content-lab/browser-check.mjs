@@ -110,6 +110,24 @@ try {
   network.clear(); services.length=0;
   await call('Page.navigate',{url:base+'dataset/54'});
   const evaluate=async expression=>(await call('Runtime.evaluate',{expression,returnByValue:true})).result?.value;
+  await call('Page.navigate',{url:base+'document/62'});
+  let pdfReady=false;
+  for(let i=0;i<60 && !pdfReady;i++) {
+    await sleep(2000);
+    pdfReady=await evaluate(`(()=>{
+      const viewer=document.querySelector('.gn-pdf-viewer');
+      const canvas=viewer?.querySelector('canvas.react-pdf__Page__canvas');
+      if(!canvas || !viewer.querySelector('nav[aria-label="PDF pages"]')) return false;
+      try {
+        const data=canvas.getContext('2d').getImageData(0,0,canvas.width,canvas.height).data;
+        for(let p=0;p<data.length;p+=4) if(data[p+3]>0 && (data[p]<240 || data[p+1]<240 || data[p+2]<240)) return true;
+      } catch {}
+      return false;
+    })()`);
+  }
+  console.log('BROWSER document/62 PDF canvas',pdfReady?'OK':'FAIL');
+  failed ||= !pdfReady;
+  await call('Page.navigate',{url:base+'dataset/54'});
   const clickText=async label=>evaluate(
     '(()=>{const e=Array.from(document.querySelectorAll("button,a,[role=button]")).find(e=>e.offsetParent && e.textContent.trim().toLowerCase()==='+JSON.stringify(label.toLowerCase())+'); if(e){e.click();return true}return false})()');
   let download=false;

@@ -1,0 +1,19 @@
+--- a/geonode/api/views.py
++++ b/geonode/api/views.py
+@@ -75,6 +75,8 @@
+         if user.is_superuser:
+             groups.append("admin")
+ 
++        from geonoxt.roles import geoserver_roles
++
+         user_info = {
+             "sub": str(user.id),
+             "name": " ".join([user_field(user, "first_name"), user_field(user, "last_name")]),
+@@ -83,6 +85,7 @@
+             "email": user_email(user),
+             "preferred_username": user_username(user),
+             "groups": groups,
++            "geoserver_roles": geoserver_roles(groups, user.is_superuser),
+             "perms": permissions_registry.get_perms(user=user, use_cache=True),
+         }
+         if access_token:

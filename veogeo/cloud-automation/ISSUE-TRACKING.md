@@ -72,3 +72,26 @@ La [documentación de diagnósticos](../../reports/diagnostics/README.md) conser
 - [GeoNoXT #152](https://github.com/veogeo/geonoxt/issues/152) sigue abierto hasta verificar el despliegue. El HTML de `document_embed.html` estaba vacío y el almacenamiento entregaba PDF como `application/octet-stream`. El parche agrega imagen, marco PDF o enlace según el tipo. `get_download_response` asigna MIME PDF e inline después del permiso, y las vistas permiten marcos del mismo origen. La descarga adjunta conserva su comportamiento.
 - El cliente `gsxt_rest._upstream_request` usaba Basic para REST. Ahora reenvía el Bearer del usuario o genera uno desde su sesión. Si falta la identidad devuelve 401 sin contactar GeoServer. Las pruebas de regresión se ejecutan con la imagen desplegada en Cloud Run.
 - La evidencia de diagnóstico corresponde a la revisión `geonoxt-dev-geonode-00122-dln`. La verificación del navegador y del servicio queda pendiente de la nueva revisión.
+
+## GeoServer administrator role
+
+The GeoNoXT JWT previously sent raw group names as roles and the Cloud Run
+mapping translated `admin` to `ADMIN`. GeoServer requires
+`ROLE_ADMINISTRATOR`. A group called admin could also appear on a regular
+user. The overlay now issues a separate roles claim and reserves the
+`noxtgeoserveradmin` authority for actual superusers. The OIDC UserInfo
+response exposes the same filtered roles. The deployment synchronizes the
+seven service mappings after the new issuer is active and tests both an
+administrator and a temporary ordinary user with spoofed group names.
+The temporary user and groups are rolled back. See GeoServer #31 and GeoNoXT
+#27 for runtime verification.
+
+## Django dependency metadata compatibility
+
+The pinned MapStore, dynamic-rest and notification distributions declare
+Django <5.3 while the application uses 6.1.3. The isolated image build applies
+a bounded <6.2 compatibility declaration to these exact versions, updates
+their RECORD hashes and runs pip check. The script fails on version or
+metadata drift. This is a VeoGeo build override and does not assert upstream
+support. Regression tests cover the declared range, dynamic serialization
+and notification model imports. See GeoNoXT #145.

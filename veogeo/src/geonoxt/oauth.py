@@ -6,6 +6,7 @@ from functools import lru_cache
 import jwt
 from jwcrypto import jwk
 import requests
+from geonoxt.roles import geoserver_roles
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core.exceptions import ImproperlyConfigured
@@ -40,13 +41,15 @@ def geonode_cloud_access_token_generator(request, refresh_token=False):
     if "authenticated" not in groups:
         groups.append("authenticated")
 
+    roles = geoserver_roles(groups, user.is_superuser)
+
     claims = {
         "iss": issuer,
         "aud": audience,
         "sub": str(user.pk),
         "preferred_username": user.get_username(),
         "groups": groups,
-        "roles": groups,
+        "roles": roles,
         "iat": now,
         "exp": now + expires_in,
         "jti": str(uuid.uuid4()),
