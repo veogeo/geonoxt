@@ -9,8 +9,7 @@ ENV LC_ALL=C.UTF-8 \
     PIP_DEFAULT_TIMEOUT=120
 COPY python-constraints.txt /opt/noxt-python-constraints.txt
 ENV PIP_INDEX_URL=https://pypi.org/simple \
-    PIP_CONSTRAINT=/opt/noxt-python-constraints.txt \
-    PIP_BUILD_CONSTRAINT=/opt/noxt-python-constraints.txt
+    PIP_CONSTRAINT=/opt/noxt-python-constraints.txt
 WORKDIR /usr/src/geonode
 ENV STATIC_ROOT=/usr/src/geonode/staticfiles/
 
@@ -62,7 +61,7 @@ COPY veogeo-gcs-requirements.txt /tmp/requirements-veogeo-gcs.txt
 COPY api-v4-packages/ /tmp/api-v4-packages/
 COPY veogeo-storage-packages/ /tmp/veogeo-storage-packages/
 
-RUN python -m pip install --no-cache-dir -e . \
+RUN PIP_BUILD_CONSTRAINT=/opt/noxt-python-constraints.txt python -m pip install --no-cache-dir -e . \
     && python -m pip install --no-cache-dir "drf-spectacular==0.30.0" \
     && echo "${MAPSTORE_CLIENT_WHEEL_SHA256}  /tmp/django_geonode_mapstore_client-5.1.0.dev0-py3-none-any.whl" | sha256sum -c - \
     && python -m pip install --no-cache-dir --no-deps --force-reinstall /tmp/django_geonode_mapstore_client-5.1.0.dev0-py3-none-any.whl \
