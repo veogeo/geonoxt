@@ -193,6 +193,10 @@ jobs:
           gcloud run jobs execute geonoxt-content-lab --project=geonoxt-dev-1 --region=us-central1 --args="manage.py,shell,-c,exec(__import__('base64').b64decode('$code'))" --wait --quiet
           code=$(base64 -w0 deployments/cloud-run/content-lab/verify-resource-sequence.py)
           gcloud run jobs execute geonoxt-content-lab --project=geonoxt-dev-1 --region=us-central1 --args="manage.py,shell,-c,exec(__import__('base64').b64decode('$code'))" --wait --quiet
+          webui=$(gcloud run services describe geonoxt-dev-geoserver-webui --project=geonoxt-dev-1 --region=us-central1 --format='value(status.url)')
+          [[ "$webui" == https://*.run.app ]]
+          code=$( { printf 'WEBUI_ROOT = "%s"\n' "$webui"; cat deployments/cloud-run/content-lab/verify-webui.py; } | base64 -w0 )
+          gcloud run jobs execute geonoxt-content-lab --project=geonoxt-dev-1 --region=us-central1 --args="manage.py,shell,-c,exec(__import__('base64').b64decode('$code'))" --wait --quiet
           code=$(base64 -w0 deployments/cloud-run/content-lab/verify-wfs-transaction.py)
           gcloud run jobs execute geonoxt-content-lab --project=geonoxt-dev-1 --region=us-central1 --args="manage.py,shell,-c,exec(__import__('base64').b64decode('$code'))" --wait --quiet
           code=$(base64 -w0 deployments/cloud-run/content-lab/verify-geoserver-cache.py)
