@@ -154,7 +154,7 @@ jobs:
           # Start the candidate with the production runtime settings before
           # shifting service traffic. The test job uses the existing lab identity.
           gcloud run jobs update geonoxt-content-lab --project=geonoxt-dev-1 --region=us-central1 --image="$PINNED" --quiet
-          gcloud run jobs execute geonoxt-content-lab --project=geonoxt-dev-1 --region=us-central1 --args="manage.py,test,geonoxt.tests.test_document_preview,geonoxt.tests.test_gsxt_rest,geonoxt.tests.test_geoserver_roles,geonoxt.tests.test_dependency_contracts,geonode.upload.handlers.tiles3d.test_globe_placement,--noinput" --wait --quiet
+          gcloud run jobs execute geonoxt-content-lab --project=geonoxt-dev-1 --region=us-central1 --args="manage.py,test,geonoxt.tests.test_document_preview,geonoxt.tests.test_gsxt_rest,geonoxt.tests.test_geoserver_roles,geonoxt.tests.test_dependency_contracts,geonode.upload.handlers.tiles3d.test_globe_placement,geonoxt.tests.test_acl_geometry,geonode.upload.handlers.tiles3d.test_tileset_zip_routing,geonode.security.tests.SecurityTests.test_perm_specs_synchronization,geonode.security.tests.SecurityTests.test_set_bulk_permissions,--noinput" --wait --quiet
           gcloud run services update geonoxt-dev-geonode --project=geonoxt-dev-1 --region=us-central1 --image="$PINNED" --quiet
       - name: Synchronize and verify GeoServer roles
         if: needs.gate.outputs.deploy == 'true'
@@ -193,15 +193,17 @@ jobs:
           gcloud run jobs execute geonoxt-content-lab --project=geonoxt-dev-1 --region=us-central1 --args="manage.py,shell,-c,exec(__import__('base64').b64decode('$code'))" --wait --quiet
           code=$(base64 -w0 deployments/cloud-run/content-lab/verify-resource-sequence.py)
           gcloud run jobs execute geonoxt-content-lab --project=geonoxt-dev-1 --region=us-central1 --args="manage.py,shell,-c,exec(__import__('base64').b64decode('$code'))" --wait --quiet
-          webui=$(gcloud run services describe geonoxt-dev-geoserver-webui --project=geonoxt-dev-1 --region=us-central1 --format='value(status.url)')
-          [[ "$webui" == https://*.run.app ]]
-          code=$( { printf 'WEBUI_ROOT = "%s"\n' "$webui"; cat deployments/cloud-run/content-lab/verify-webui.py; } | base64 -w0 )
+          code=$(base64 -w0 deployments/cloud-run/content-lab/verify-webui.py)
           gcloud run jobs execute geonoxt-content-lab --project=geonoxt-dev-1 --region=us-central1 --args="manage.py,shell,-c,exec(__import__('base64').b64decode('$code'))" --wait --quiet
           code=$(base64 -w0 deployments/cloud-run/content-lab/verify-wfs-transaction.py)
           gcloud run jobs execute geonoxt-content-lab --project=geonoxt-dev-1 --region=us-central1 --args="manage.py,shell,-c,exec(__import__('base64').b64decode('$code'))" --wait --quiet
           code=$(base64 -w0 deployments/cloud-run/content-lab/verify-editing.py)
           gcloud run jobs execute geonoxt-content-lab --project=geonoxt-dev-1 --region=us-central1 --args="manage.py,shell,-c,exec(__import__('base64').b64decode('$code'))" --wait --quiet
           code=$(base64 -w0 deployments/cloud-run/content-lab/verify-geoserver-cache.py)
+          gcloud run jobs execute geonoxt-content-lab --project=geonoxt-dev-1 --region=us-central1 --args="manage.py,shell,-c,exec(__import__('base64').b64decode('$code'))" --wait --quiet
+          code=$(base64 -w0 deployments/cloud-run/content-lab/verify-acl-parity.py)
+          gcloud run jobs execute geonoxt-content-lab --project=geonoxt-dev-1 --region=us-central1 --args="manage.py,shell,-c,exec(__import__('base64').b64decode('$code'))" --wait --quiet
+          code=$(base64 -w0 deployments/cloud-run/content-lab/verify-3d-placement.py)
           gcloud run jobs execute geonoxt-content-lab --project=geonoxt-dev-1 --region=us-central1 --args="manage.py,shell,-c,exec(__import__('base64').b64decode('$code'))" --wait --quiet
           code=$(base64 -w0 deployments/cloud-run/content-lab/verify-raster.py)
           gcloud run jobs execute geonoxt-content-lab --project=geonoxt-dev-1 --region=us-central1 --args="manage.py,shell,-c,exec(__import__('base64').b64decode('$code'))" --wait --quiet

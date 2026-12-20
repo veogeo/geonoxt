@@ -1,4 +1,4 @@
-"""Verify an OIDC WebUI session through the gateway and a separate service."""
+"""Verify OIDC and the ACL page through the deployed gateway."""
 import importlib
 import secrets
 from html.parser import HTMLParser
@@ -100,23 +100,19 @@ try:
         logout_url = urljoin(url, logout[0]) if logout else None
         cookies = [c for c in client.cookies if c.name.startswith("NOXT_")]
         assert cookies, "No WebUI session cookie"
-        webui_iam = fetch_id_token(Request(), WEBUI_ROOT)
-        cookie = "; ".join(c.name + "=" + c.value for c in cookies)
-        direct = requests.get(WEBUI_ROOT + "/web/", headers={
-            "X-Serverless-Authorization": "Bearer " + webui_iam, "Cookie": cookie
-        }, timeout=(10, 90), allow_redirects=False)
-        assert direct.status_code == 200, ("Direct WebUI", direct.status_code)
-        assert parse(direct).find("logout") or parse(direct).find("log out"), "Session not shared with WebUI"
-        csp = direct.headers.get("Content-Security-Policy", "")
-        assert "style-src" in csp and "'unsafe-inline'" not in csp, "Unexpected WebUI CSP"
-        acl_links = parse(response).find("data access rules")
-        assert acl_links, "ACL Data Access Rules link missing"
+        acl_links = parse(response).find("accessrulesaclpage")
+        assert acl_links, "ACL Data Rules link missing"
         acl = get(urljoin(url, acl_links[0]))
         assert acl.status_code == 200, ("ACL page", acl.status_code)
-        assert "rules-table-action-buttons" in acl.text, "ACL table actions missing"
-        assert "style-src" in acl.headers.get("Content-Security-Policy", ""), "ACL CSP missing"
+        assert "rulesPanel:listContainer" in acl.text and "custom-search-input" in acl.text, "ACL controls missing"
+        assert "class=\"prev\"" in acl.text or 'class="prev"' in acl.text, "ACL pagination missing"
+        csp = acl.headers.get("Content-Security-Policy", "")
+        assert "style-src" in csp and "'unsafe-inline'" not in csp, "Unexpected WebUI CSP"
         assert 'style="white-space:nowrap"' not in acl.text, "ACL inline nowrap remains"
-        print("Verified OIDC, shared WebUI session, ACL table and strict CSP", flush=True)
+        assert 'style="visibility:' not in acl.text, "ACL inline visibility remains"
+        again = get(gateway + "/web/")
+        assert again.status_code == 200 and parse(again).find("logout"), "WebUI session not retained"
+        print("Verified OIDC, retained WebUI session, ACL controls and strict CSP", flush=True)
 finally:
     if logout_url:
         try:

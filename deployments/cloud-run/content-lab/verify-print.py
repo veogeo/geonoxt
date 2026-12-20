@@ -13,18 +13,19 @@ with requests.get(root + "/info.json", headers=headers, timeout=120) as response
     response.raise_for_status()
     layouts = response.json()["layouts"]
 assert layouts, "No printing layouts"
-spec = {
-    "layout": layouts[0]["name"], "srs": "EPSG:4326", "units": "degrees", "dpi": 72,
-    "pages": [{"center": [-99.15, 19.4], "scale": 100000, "rotation": 0}],
-    "layers": [{"type": "Vector", "styles": {"1": {"fillColor": "#237b85"}},
-                "styleProperty": "_style", "geoJson": {"type": "FeatureCollection",
-                "features": [{"type": "Feature", "geometry": {"type": "Point",
-                "coordinates": [-99.15, 19.4]}, "properties": {"_style": 1}}]}}],
-}
-with requests.post(root + "/print.pdf", json=spec, headers=headers, timeout=(10, 180),
-                   allow_redirects=False, stream=True) as response:
-    first = next(response.iter_content(16), b"")
-    assert response.status_code == 200, ("print status", response.status_code)
-    assert response.headers.get("Content-Type", "").split(";")[0] == "application/pdf"
-    assert first.startswith(b"%PDF"), "Response is not a PDF"
-print("Verified deployed MapFish PDF generation", flush=True)
+for layout in layouts:
+    spec = {
+        "layout": layout["name"], "srs": "EPSG:4326", "units": "degrees", "dpi": 72,
+        "pages": [{"center": [-99.15, 19.4], "scale": 100000, "rotation": 0}],
+        "layers": [{"type": "Vector", "styles": {"1": {"fillColor": "#237b85"}},
+                    "styleProperty": "_style", "geoJson": {"type": "FeatureCollection",
+                    "features": [{"type": "Feature", "geometry": {"type": "Point",
+                    "coordinates": [-99.15, 19.4]}, "properties": {"_style": 1}}]}}],
+    }
+    with requests.post(root + "/print.pdf", json=spec, headers=headers, timeout=(10, 180),
+                       allow_redirects=False, stream=True) as response:
+        first = next(response.iter_content(16), b"")
+        assert response.status_code == 200, ("print status", response.status_code)
+        assert response.headers.get("Content-Type", "").split(";")[0] == "application/pdf"
+        assert first.startswith(b"%PDF"), "Response is not a PDF"
+    print("Verified PDF layout", layout["name"], flush=True)

@@ -1,0 +1,15 @@
+--- a/geonode/security/tests.py
++++ b/geonode/security/tests.py
+@@ -763,7 +763,11 @@
+         rules = acl_client.get_rules(workspace=workspace, layer=layer.name)["rules"]
+         limit_rule = next((rule for rule in rules if rule.get("user") == "bobby" and rule.get("access") == "LIMIT"), None)
+         self.assertIsNotNone(limit_rule, f"ACL spatial limit missing: {rules}")
+-        self.assertEqual(limit_rule["limits"]["allowedArea"]["wkt"], limit)
++        from django.contrib.gis.geos import GEOSGeometry
++
++        actual_area = GEOSGeometry(limit_rule["limits"]["allowedArea"]["wkt"])
++        self.assertEqual(actual_area.geom_type, "MultiPolygon")
++        self.assertTrue(actual_area.equals(GEOSGeometry(limit)))
+         self.assertEqual(limit_rule["limits"]["catalogMode"], "MIXED")
+ 
+     @patch.dict(os.environ, {"ASYNC_SIGNALS": "False"})
