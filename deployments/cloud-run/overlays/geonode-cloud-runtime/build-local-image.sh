@@ -15,6 +15,7 @@ fi
 CONTEXT="$ROOT/veogeo/target/cloudrun-build-source"
 python3 veogeo/deployment/materialize_overlay.py --repo-root "$ROOT" --output "$CONTEXT" --exclude-local-env-files
 python3 "$PROFILE/verify-environment-lock.py" --context "$CONTEXT"
+python3 "$ROOT/veogeo/cloud-automation/deployments/cloud-run/overlays/geonode-cloud-runtime/validate_build_context.py" "$CONTEXT"
 python3 - "$CONTEXT/Dockerfile" "$PROFILE/environment.lock.json" <<'PYCODE'
 import json, sys
 from pathlib import Path

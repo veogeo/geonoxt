@@ -10,6 +10,8 @@ import subprocess
 import tempfile
 from pathlib import Path
 
+from validate_build_context import validate_build_context
+
 
 def apply_patch(tree: Path, patch: Path) -> None:
     # Some pinned GeoNoXT sources already contain storage integration patches.
@@ -185,6 +187,7 @@ def main() -> None:
             output / "taskferry-celery-requirements.txt",
         )
         shutil.copy2(storage_overlay / "requirements-gcs.txt", output / "veogeo-gcs-requirements.txt")
+        validate_build_context(output)
         print(f"Clean shared runtime context ready: {output}")
         print(
             "Materialized application source size: "

@@ -87,6 +87,7 @@ jobs:
         run: python3 "$BUNDLE/deployments/cloud-run/overlays/geonode-cloud-runtime/verify-environment.py"
       - name: Materialize and check overlay
         run: |
+          python3 "$BUNDLE/deployments/cloud-run/overlays/geonode-cloud-runtime/test_build_context_guard.py"
           python3 "$BUNDLE/deployments/cloud-run/overlays/geonode-cloud-runtime/prepare_context.py" --repo-root "$GITHUB_WORKSPACE" --output "$RUNNER_TEMP/context-check"
       - name: Build GeoNoXT image
         if: needs.gate.outputs.deploy == 'true'

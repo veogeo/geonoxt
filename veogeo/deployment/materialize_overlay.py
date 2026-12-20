@@ -51,7 +51,7 @@ def main() -> None:
     parser.add_argument(
         "--exclude-local-env-files",
         action="store_true",
-        help="Remove all root .env* files from the generated source (for image build contexts).",
+        help="Remove all .env* files at every depth from the generated source (for image build contexts).",
     )
     args = parser.parse_args()
 
@@ -99,6 +99,7 @@ def main() -> None:
         "geonode-styled-thumbnail-refresh.patch",
         "geonode-thumbnail-wms-response.patch",
         "geonode-thumbnail-render-validation.patch",
+        "geonode-oidc-silent-authorization.patch",
     )
     patches = []
     for patch_name in patch_names:
@@ -140,7 +141,7 @@ def main() -> None:
             shutil.copytree(source, destination, dirs_exist_ok=True, symlinks=True)
         shutil.copy2(root / "veogeo" / "src" / "seed-cloud-demo.sh", staging / "seed-cloud-demo.sh")
         if args.exclude_local_env_files:
-            for local_config in staging.glob(".env*"):
+            for local_config in staging.rglob(".env*"):
                 if local_config.is_file() or local_config.is_symlink():
                     local_config.unlink()
         else:

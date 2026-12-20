@@ -32,3 +32,12 @@ La [verificación de Cloud Run](https://github.com/veogeo/geonoxt/actions/runs/5
 Se revisaron 49 incidencias de GeoNoXT, MapStore y GeoServer Cloud. Quince se cerraron, cuatro por sustitución del objetivo histórico. Las 34 restantes tienen un plan individual en GitHub. Se conservaron los servicios y sus versiones.
 
 El detalle y las pruebas se encuentran en [reports/ISSUE-TRACKING.md](../../reports/ISSUE-TRACKING.md). La prueba OIDC encontró una redirección a login sin `login_required`; el sondeo WMS agotó su tiempo de espera y fue cancelado.
+
+
+## Revisión de las revisiones activas
+
+GeoNoXT `geonoxt-dev-geonode-00120-nw6` atiende el 100 % del tráfico. Su manifiesto AMD64 corresponde al índice OCI del commit `a1b7778d562447df7b759fae7661c246ec481cea`. Los ocho servicios principales de GeoServer coinciden con los digests del registro.
+
+[GeoNoXT #117](https://github.com/veogeo/geonoxt/issues/117) y [#114](https://github.com/veogeo/geonoxt/issues/114) tienen correcciones preparadas. La prueba OIDC sobre la imagen activa pasó y la protección del contexto pasó dos pruebas locales. El endpoint desplegado y el contexto completo requieren verificación posterior a la publicación. Las esperas de otros servicios y sus planes se detallan en [el índice principal](../../reports/ISSUE-TRACKING.md).
+
+El contexto local también valida las credenciales antes de construir. La materialización con exclusión de entorno elimina archivos .env* a cualquier profundidad.
