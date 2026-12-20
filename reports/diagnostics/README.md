@@ -36,3 +36,7 @@ Las pruebas de la revisión se ejecutaron inicialmente en tareas separadas. Se c
 ## Lectura de resultados
 
 Los registros `ISSUE_AUDIT` contienen estados y resultados resumidos. El fallo de un sondeo no detiene los demás. Las pruebas de navegador y la aceptación de cambios de estilo requieren verificaciones adicionales descritas en cada issue.
+
+## Estilos, teselas e impresión
+
+`style-tile-print-audit.py` reproduce los sondeos adicionales de negociación de estilos, GWC directo e impresión. Se ejecuta en la misma tarea aislada mediante `manage.py shell`. La solicitud de teselas puede poblar la caché del servidor. La impresión usa un ejemplo vectorial sintético.
