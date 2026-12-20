@@ -43,6 +43,7 @@ def parse(response):
 
 user = None
 session = None
+logout_url = None
 try:
     user = get_user_model().objects.create_user(username="noxt-webui-" + secrets.token_hex(6), is_staff=True, is_superuser=True)
     user.set_unusable_password()
@@ -95,6 +96,8 @@ try:
         assert any(path.endswith("/o/authorize/") for path, _ in history), history
         assert any("/login/oauth2/code/" in path for path, _ in history), history
         assert parse(response).find("logout") or parse(response).find("log out"), "No authenticated logout control"
+        logout = parse(response).find("logout") or parse(response).find("log out")
+        logout_url = urljoin(url, logout[0]) if logout else None
         cookies = [c for c in client.cookies if c.name.startswith("NOXT_")]
         assert cookies, "No WebUI session cookie"
         webui_iam = fetch_id_token(Request(), WEBUI_ROOT)
@@ -113,11 +116,13 @@ try:
         assert "rules-table-action-buttons" in acl.text, "ACL table actions missing"
         assert "style-src" in acl.headers.get("Content-Security-Policy", ""), "ACL CSP missing"
         assert 'style="white-space:nowrap"' not in acl.text, "ACL inline nowrap remains"
-        logout = parse(response).find("logout") or parse(response).find("log out")
-        if logout:
-            get(urljoin(url, logout[0]))
         print("Verified OIDC, shared WebUI session, ACL table and strict CSP", flush=True)
 finally:
+    if logout_url:
+        try:
+            get(logout_url)
+        except requests.RequestException:
+            pass
     if session and session.session_key:
         session.delete()
     if user:
