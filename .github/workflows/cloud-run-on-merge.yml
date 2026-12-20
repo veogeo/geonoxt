@@ -130,6 +130,29 @@ jobs:
             cp "$lock" "$RUNNER_TEMP/previous-lock.json"
           fi
           bash "$BUNDLE/promote-geoserver.sh" "$RUNNER_TEMP/previous-lock.json"
+      - name: Start clean GeoServer revisions for verified release
+        if: needs.gate.outputs.deploy == 'true' && steps.release.outputs.prebuilt == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          lock=deployments/cloud-run/overlays/geonode-cloud-runtime/environment.lock.json
+          suffix="c${GITHUB_RUN_ID: -8}a${GITHUB_RUN_ATTEMPT}"
+          while IFS=' ' read -r service image; do
+            current=$(gcloud run services describe "$service" --project=geonoxt-dev-1 --region=us-central1 --format='value(spec.template.spec.containers[0].image)')
+            [[ "$current" == "$image" ]] || { echo "Unexpected image for $service" >&2; exit 1; }
+            before=$(gcloud run services describe "$service" --project=geonoxt-dev-1 --region=us-central1 --format='value(status.latestReadyRevisionName)')
+            gcloud run services update "$service" --project=geonoxt-dev-1 --region=us-central1 --image="$image" --revision-suffix="$suffix" --quiet
+            after=$(gcloud run services describe "$service" --project=geonoxt-dev-1 --region=us-central1 --format='value(status.latestReadyRevisionName)')
+            [[ -n "$after" && "$after" != "$before" ]] || { echo "Revision did not change for $service" >&2; exit 1; }
+            echo "$service: $before -> $after"
+          done < <(python3 - "$lock" <<'PYLOCK'
+          import json,sys
+          p=json.load(open(sys.argv[1]))["profiles"]["cloud_run"]
+          names={"rest":"geonoxt-dev-geoserver-restconfig","webui":"geonoxt-dev-geoserver-webui","wfs":"geonoxt-dev-geoserver-wfs","wms":"geonoxt-dev-geoserver-wms","wcs":"geonoxt-dev-geoserver-wcs","wps":"geonoxt-dev-geoserver-wps","gwc":"geonoxt-dev-geoserver-gwc","gateway":"geonoxt-dev-geoserver"}
+          for key,service in names.items(): print(service,p["geoserver_images"][key])
+          print("geonoxt-dev-geoserver-acl",p["acl_image"])
+          PYLOCK
+          )
       - name: Publish immutable image and update GeoNoXT
         if: needs.gate.outputs.deploy == 'true'
         shell: bash
@@ -155,7 +178,11 @@ jobs:
           # shifting service traffic. The test job uses the existing lab identity.
           gcloud run jobs update geonoxt-content-lab --project=geonoxt-dev-1 --region=us-central1 --image="$PINNED" --quiet
           gcloud run jobs execute geonoxt-content-lab --project=geonoxt-dev-1 --region=us-central1 --args="manage.py,test,geonoxt.tests.test_document_preview,geonoxt.tests.test_gsxt_rest,geonoxt.tests.test_geoserver_roles,geonoxt.tests.test_dependency_contracts,geonode.upload.handlers.tiles3d.test_globe_placement,geonode.upload.handlers.tiles3d.test_geodetic_projection,geonoxt.tests.test_acl_geometry,geonode.upload.handlers.tiles3d.test_tileset_zip_routing,geonode.upload.handlers.tiles3d.test_content_staging,geonode.upload.handlers.tiles3d.test_dataset_creation,geonode.security.tests.SecurityTests.test_perm_specs_synchronization,geonode.security.tests.SecurityTests.test_set_bulk_permissions,--noinput" --wait --quiet
-          gcloud run services update geonoxt-dev-geonode --project=geonoxt-dev-1 --region=us-central1 --image="$PINNED" --quiet
+          revision_args=()
+          if [[ "${{ steps.release.outputs.prebuilt }}" == "true" ]]; then
+            revision_args+=(--revision-suffix="c${GITHUB_RUN_ID: -8}a${GITHUB_RUN_ATTEMPT}")
+          fi
+          gcloud run services update geonoxt-dev-geonode --project=geonoxt-dev-1 --region=us-central1 --image="$PINNED" "${revision_args[@]}" --quiet
       - name: Synchronize and verify GeoServer roles
         if: needs.gate.outputs.deploy == 'true'
         run: |
