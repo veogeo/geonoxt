@@ -3,6 +3,7 @@ import secrets
 from unittest.mock import patch
 from urllib.parse import urlsplit
 from django.conf import settings
+from django.contrib.gis.geos import GEOSGeometry
 from geonoxt.geoserver.acl_client import Noxt_GeoServerACLClient, Noxt_GeoServerACLException
 from geonoxt.geoserver.acl_rules import Noxt_ACLRule, Noxt_ACLRuleBatch
 url=settings.NOXT_GEOSERVER_ACL_URL
@@ -24,7 +25,8 @@ try:
  assert any(r.get("role")=="ROLE_"+workspace.upper() for r in rules),"group rule"
  assert all(r.get("access")=="LIMIT" and r.get("limits",{}).get("spatialFilterType")=="INTERSECT"
             and r["limits"].get("catalogMode")=="MIXED"
-            and r["limits"]["allowedArea"]["wkt"].startswith("MULTIPOLYGON") for r in rules),"spatial limit"
+            and GEOSGeometry(r["limits"]["allowedArea"]["wkt"]).geom_type == "MultiPolygon"
+            and GEOSGeometry(r["limits"]["allowedArea"]["wkt"]).srid == 4326 for r in rules),"spatial limit"
  ids=[r["id"] for r in rules]
  # A failed deletion must prevent subsequent insertion in a replacement batch.
  replace=Noxt_ACLRuleBatch();replace.add_delete_rule(ids[0]);replace.add_insert_rule(user)

@@ -15,8 +15,12 @@ with requests.get(root + "/info.json", headers=headers, timeout=120) as response
 assert layouts, "No printing layouts"
 for layout in layouts:
     spec = {
-        "layout": layout["name"], "srs": "EPSG:4326", "units": "degrees", "dpi": 72,
-        "pages": [{"center": [-99.15, 19.4], "scale": 100000, "rotation": 0}],
+        "mapTitle": "Prueba de impresión", "comment": "Datos sintéticos",
+        "layout": layout["name"], "srs": "EPSG:4326", "units": "degrees", "dpi": 75,
+        "pages": [{"center": [-99.15, 19.4], "scale": 100000, "rotation": 0,
+                   "mapTitle": "Prueba de impresión", "comment": "Datos sintéticos"}],
+        "data": [{"id": 1, "name": "Punto de prueba", "nameBackgroundColor": "#ffffff",
+                  "nameBorderColor": "#237b85", "icon": "point"}],
         "layers": [{"type": "Vector", "styles": {"1": {"fillColor": "#237b85"}},
                     "styleProperty": "_style", "geoJson": {"type": "FeatureCollection",
                     "features": [{"type": "Feature", "geometry": {"type": "Point",
