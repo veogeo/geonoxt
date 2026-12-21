@@ -92,7 +92,7 @@ class JSONAPIAutoSchema(AutoSchema):
 # Import the documentation views after JSONAPIAutoSchema exists. DRF-Spectacular
 # consults REST_FRAMEWORK.DEFAULT_SCHEMA_CLASS while its view module loads.
 _spectacular_views = import_module("drf_spectacular.views")
-SpectacularAPIView = _spectacular_views.SpectacularAPIView
+SpectacularJSONAPIView = _spectacular_views.SpectacularJSONAPIView
 SpectacularRedocView = _spectacular_views.SpectacularRedocView
 SpectacularSwaggerView = _spectacular_views.SpectacularSwaggerView
 
@@ -114,7 +114,7 @@ class _DocumentationAccessMixin(V4ExceptionMixin):
             raise PermissionDenied("Sign in to discover API contracts.")
 
 
-class OpenAPISchemaView(_DocumentationAccessMixin, SpectacularAPIView):
+class OpenAPISchemaView(_DocumentationAccessMixin, SpectacularJSONAPIView):
     urlconf = "veogeo_geonode_api.api_urls"
 
 

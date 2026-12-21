@@ -9,6 +9,7 @@ class OpenAPIDocumentationTests(SimpleTestCase):
         response = self.get_api("/api/v4/openapi.json")
 
         self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.headers["Content-Type"].split(";")[0], "application/vnd.oai.openapi+json")
         schema = response.json()
         self.assertEqual(schema["openapi"], "3.1.0")
         self.assertEqual(schema["servers"][0]["url"], "/api/v4")
@@ -17,6 +18,13 @@ class OpenAPIDocumentationTests(SimpleTestCase):
         self.assertIn("/resources/{pk}/thumbnail/", schema["paths"])
         content = schema["paths"]["/datasets/"]["get"]["responses"]["200"]["content"]
         self.assertIn("application/vnd.api+json", content)
+
+    def test_openapi_schema_accepts_application_json(self):
+        response = self.client.get("/api/v4/openapi.json", HTTP_HOST="api", HTTP_ACCEPT="application/json")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.headers["Content-Type"].split(";")[0], "application/json")
+        self.assertEqual(response.json()["openapi"], "3.1.0")
 
     def test_swagger_and_redoc_pages_link_to_the_openapi_document(self):
         swagger = self.get_api("/api/v4/swagger/")
