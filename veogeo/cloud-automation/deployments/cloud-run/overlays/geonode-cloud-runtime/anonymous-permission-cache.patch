@@ -1,0 +1,21 @@
+--- a/geonode/security/registry.py
++++ b/geonode/security/registry.py
+@@ -438,6 +438,18 @@
+             self._clear_cache_keys(cache_keys)
+ 
+         elif isinstance(instance, Profile):
++            # Anonymous permissions may come from groups or virtual rules that
++            # Guardian does not enumerate. Clear only anonymous keys for all
++            # resources in bounded batches when this profile is invalidated.
++            if user_clear_cache and self._user_identifier(instance) == "anonymous":
++                keys = []
++                for pk in ResourceBase.objects.order_by().values_list("pk", flat=True).iterator(chunk_size=1000):
++                    keys.append(f"resource_perms:{pk}:anonymous")
++                    if len(keys) == 1000:
++                        self._clear_cache_keys(keys)
++                        keys = []
++                if keys:
++                    self._clear_cache_keys(keys)
+             resource_pks = list(get_objects_for_user(instance, "base.view_resourcebase").values_list("pk", flat=True))
+ 
+             cache_keys = self._get_cache_key(
