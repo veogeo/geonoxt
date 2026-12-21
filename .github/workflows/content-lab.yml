@@ -87,3 +87,12 @@ jobs:
         env:
           CHECK_CATALOGUE_STRICT: '1'
         run: node deployments/cloud-run/content-lab/catalogue-diagnostic.mjs
+
+  viewer-proof:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check delayed identity discovery and COG rendering
+        run: node deployments/cloud-run/content-lab/viewer-proof.mjs
