@@ -39,10 +39,10 @@
       }
     },
     "base_image": "geonode/geonode-base:latest-ubuntu-26.04@sha256:9e4016861b222a064c504be0bccb09e5e478383a0ee0430aa8a7d05495f5f5e3",
-    "source_commit": "8700951304a3af1ca0e9f85f545817a09346d5a1",
+    "source_commit": "4478e7c828992db6c84ee25f74c344b54db25096",
     "python_constraints": "deployments/cloud-run/overlays/geonode-cloud-runtime/python-constraints.txt",
     "python_constraints_sha256": "6d371284a1472a72f91be784b3b758e415545928d59a529400e20f7aeec8df37",
-    "prebuilt_image": "us-central1-docker.pkg.dev/geonoxt-dev-1/geonoxt-dev-images/geonoxt@sha256:8840984d72b61a2e0f6cad77bec8d9e24bfbd5fa70ceb70ef898f2e0428915cf"
+    "prebuilt_image": "us-central1-docker.pkg.dev/geonoxt-dev-1/geonoxt-dev-images/geonoxt@sha256:af1dd23357575c308798454e344ddbc41ce19f500f1e6a01801ac748e0237bfd"
   },
   "mapstore": {
     "package": "django-geonode-mapstore-client",
@@ -75,13 +75,13 @@
   },
   "profiles": {
     "local": {
-      "geonode_image_tag": "git-8700951304a3af1ca0e9f85f545817a09346d5a1",
-      "geonode_image_digest": "sha256:8840984d72b61a2e0f6cad77bec8d9e24bfbd5fa70ceb70ef898f2e0428915cf",
+      "geonode_image_tag": "git-4478e7c828992db6c84ee25f74c344b54db25096",
+      "geonode_image_digest": "sha256:af1dd23357575c308798454e344ddbc41ce19f500f1e6a01801ac748e0237bfd",
       "geoserver_cloud_tag": "cn-vg-cea783d3f5b7fd9a83fbe2432d84f5410832dbfb"
     },
     "cloud_run": {
-      "geonode_image_tag": "git-8700951304a3af1ca0e9f85f545817a09346d5a1",
-      "geonode_image_digest": "sha256:8840984d72b61a2e0f6cad77bec8d9e24bfbd5fa70ceb70ef898f2e0428915cf",
+      "geonode_image_tag": "git-4478e7c828992db6c84ee25f74c344b54db25096",
+      "geonode_image_digest": "sha256:af1dd23357575c308798454e344ddbc41ce19f500f1e6a01801ac748e0237bfd",
       "geoserver_cloud_tag": "cn-vg-cea783d3f5b7fd9a83fbe2432d84f5410832dbfb",
       "project": "geonoxt-dev-1",
       "region": "us-central1",

@@ -12,7 +12,7 @@ PROFILE_PINS = {
     "veogeo/cloud-automation/overlays/veogeo-geonode-storages/local-storage.env.example": (
         "NOXT_GEOSERVER_CLOUD_TAG", "NOXT_GEOSERVER_CLOUD_CONFIG_IMAGE", "NOXT_GEOSERVER_CLOUD_GATEWAY_IMAGE"),
     "veogeo/cloud-automation/deployments/cloud-run/deployment-profile.tfvars": (
-        "geoserver_cloud_image_tag", "geoserver_cloud_base_image_tag"),
+        "geoserver_cloud_image_tag", "geoserver_cloud_base_image_tag", "capacity_profile", "geonode_image_tag"),
 }
 REGISTRY = "us-central1-docker.pkg.dev/geonoxt-dev-1/geonoxt-dev-images/geonoxt"
 # Release metadata and workflow changes do not alter the application runtime.
@@ -28,6 +28,10 @@ RELEASE_METADATA = {
     ".github/workflows/cloud-run-on-merge.yml",
     "reports/ISSUE-TRACKING.md",
     "veogeo/cloud-automation/ISSUE-TRACKING.md",
+    "deployments/cloud-run/content-lab/verify-exports.py",
+    "deployments/cloud-run/sizing/profiles.json",
+    "deployments/cloud-run/sizing/promote-wfs-pool.py",
+    "deployments/cloud-run/sizing/test_wfs_pool.py",
     "deployments/cloud-run/content-lab/verify-print.py",
     "deployments/cloud-run/content-lab/verify-wfs-startup.py",
     ".github/workflows/content-lab.yml",
@@ -85,7 +89,9 @@ def only_profile_pins_changed(previous, current, keys):
         for key in keys:
             pattern = r"(?m)^(" + re.escape(key) + r"[ \t]*=[ \t]*)[^\n]*$"
             text, count = re.subn(pattern, r"\g<1><pinned>", text)
-            if count != 1:
+            if key == "capacity_profile" and count == 0:
+                text += "\ncapacity_profile = <pinned>"
+            elif count != 1:
                 return None
         return text
 

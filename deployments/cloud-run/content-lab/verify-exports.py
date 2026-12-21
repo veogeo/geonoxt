@@ -5,6 +5,8 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from xml.sax.saxutils import escape
 import sqlite3
+import time
+import xml.etree.ElementTree as ET
 import requests
 from django.conf import settings
 from django.contrib.auth import get_user_model
@@ -17,21 +19,47 @@ headers={"Authorization":"Bearer "+geonode_cloud_access_token_generator(request)
 url=settings.GEOSERVER_PUBLIC_LOCATION.rstrip("/")+"/ows"
 layer="geonode:lab_cdmx_zonas"
 
-def check_wfs(fmt):
+def exception_detail(data):
+    """Return OGC exception text for classification, without logging response bodies."""
     try:
-        response=requests.get(url,headers=headers,params={
-            "service":"WFS","version":"2.0.0","request":"GetFeature",
-            "typeNames":layer,"count":1,"outputFormat":fmt},
-            timeout=240,allow_redirects=False)
-        ct=response.headers.get("Content-Type","")
-        data=response.content
-        error=(b"ExceptionReport" in data[:1000] or b"ServiceException" in data[:1000])
-        ok=response.status_code==200 and bool(data) and not error and "text/html" not in ct.lower()
-        print("EXPORT_WFS",fmt,response.status_code,ct,len(data),"OK" if ok else "FAIL",flush=True)
-        return ok
-    except requests.RequestException as e:
-        print("EXPORT_WFS",fmt,type(e).__name__,"FAIL",flush=True)
-        return False
+        root=ET.fromstring(data)
+    except ET.ParseError:
+        return ""
+    return " ".join((node.text or "") for node in root.iter()
+                    if node.tag.rsplit("}",1)[-1] in ("ExceptionText","ServiceException"))
+
+def check_wfs(fmt):
+    for attempt in range(1,4):
+        try:
+            response=requests.get(url,headers=headers,params={
+                "service":"WFS","version":"2.0.0","request":"GetFeature",
+                "typeNames":layer,"count":1,"outputFormat":fmt},
+                timeout=240,allow_redirects=False)
+            ct=response.headers.get("Content-Type","")
+            data=response.content
+            error=(b"ExceptionReport" in data[:1000] or b"ServiceException" in data[:1000])
+            ok=response.status_code==200 and bool(data) and not error and "text/html" not in ct.lower()
+            detail=exception_detail(data) if error or response.status_code!=200 else ""
+            transient=(response.status_code in (502,503,504) or
+                       (response.status_code in (200,400,500) and any(
+                           marker in detail.lower() for marker in
+                           ("jdbc", "hikaripool", "connection is not available",
+                            "failed to obtain jdbc", "pgconfig"))))
+            if not ok and transient and attempt<3:
+                print("EXPORT_WFS_RETRY",fmt,"status",response.status_code,"attempt",attempt,flush=True)
+                time.sleep(attempt)
+                continue
+            print("EXPORT_WFS",fmt,response.status_code,ct,len(data),"OK" if ok else "FAIL",
+                  "attempts",attempt,"catalog_connection_error",
+                  any(marker in detail.lower() for marker in ("jdbc","hikaripool","pgconfig")),flush=True)
+            return ok
+        except requests.RequestException as e:
+            if attempt<3 and isinstance(e,(requests.Timeout,requests.ConnectionError)):
+                print("EXPORT_WFS_RETRY",fmt,type(e).__name__,"attempt",attempt,flush=True)
+                time.sleep(attempt)
+                continue
+            print("EXPORT_WFS",fmt,type(e).__name__,"FAIL",flush=True)
+            return False
 
 def check_gpkg():
     mime="application/geopackage+sqlite3"
