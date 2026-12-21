@@ -24,7 +24,7 @@ try {
     }
     if(m.method==='Network.responseReceived'){
       const r=m.params.response;
-      if(r.status===200 && /^image\\//i.test(r.mimeType) && /request=getmap/i.test(r.url))images++;
+      if(r.status===200 && r.mimeType.toLowerCase().startsWith('image/') && /request=getmap/i.test(r.url))images++;
       if(r.status>=400)try{errors.push(r.status+' '+new URL(r.url).pathname);}catch{}
     }
   };
