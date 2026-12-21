@@ -7,10 +7,10 @@ Se verificaron las revisiones desplegadas y se registraron las correcciones en c
 - [GeoNoXT, fuente de la imagen](https://github.com/veogeo/geonoxt/commit/8700951304a3af1ca0e9f85f545817a09346d5a1).
 - Imagen `us-central1-docker.pkg.dev/geonoxt-dev-1/geonoxt-dev-images/geonoxt@sha256:8840984d72b61a2e0f6cad77bec8d9e24bfbd5fa70ceb70ef898f2e0428915cf`.
 - [Compilación y prueba del candidato WCS](https://github.com/veogeo/geonoxt/actions/runs/50786886993).
-- [Publicación de GeoServer Cloud](https://github.com/veogeo/geoserver-cloud/actions/runs/50766774874) y [publicación de MapStore](https://github.com/veogeo/geonoxt-mapstore-client/actions/runs/50740441125).
+- [Publicación de GeoServer Cloud](https://github.com/veogeo/geoserver-cloud/actions/runs/50852224200) y [publicación de MapStore](https://github.com/veogeo/geonoxt-mapstore-client/actions/runs/50740441125).
 - Se usaron `verify-environment-lock.py` y `build-local-image.sh` en Actions. El despliegue limpio reutilizó el digest verificado y creó revisiones nuevas de GeoNoXT y GeoServer.
-- [MapStore 3efde1b89713](https://github.com/veogeo/geonoxt-mapstore-client/commit/3efde1b89713b9bd2121aca6152902a77346bb9e) y [GeoServer Cloud 66e56f383c6f](https://github.com/veogeo/geoserver-cloud/commit/66e56f383c6f16ae6f256e61d0edc268282a02b4).
-- [Despliegue limpio](https://github.com/veogeo/geonoxt/actions/runs/50794899661) y [navegador con OIDC lento y COG](https://github.com/veogeo/geonoxt/actions/runs/50743399562).
+- [MapStore 3efde1b89713](https://github.com/veogeo/geonoxt-mapstore-client/commit/3efde1b89713b9bd2121aca6152902a77346bb9e) y [GeoServer Cloud cea783d3f5b7f](https://github.com/veogeo/geoserver-cloud/commit/cea783d3f5b7f16ae6f256e61d0edc268282a02b4).
+- [Despliegue limpio](https://github.com/veogeo/geonoxt/actions/runs/50861113989/attempts/2) y [navegador con OIDC lento y COG](https://github.com/veogeo/geonoxt/actions/runs/50743399562).
 - La comprobación entre revisiones de gateway y WebUI verificó la sesión y la página ACL.
 
 | Repositorio | Incidencia | Estado |
@@ -20,7 +20,7 @@ Se verificaron las revisiones desplegadas y se registraron las correcciones en c
 | geonoxt | [#168 · Verificar entrada directa en frío y disponibilidad de impresión tras reinicios](https://github.com/veogeo/geonoxt/issues/168) | Cerrada |
 | geonoxt | [#159 · Corregir el contrato de roles administrativos de GeoServer](https://github.com/veogeo/geonoxt/issues/159) | Cerrada |
 | geonoxt | [#152 · El visor de documentos devuelve HTML vacío y PDF con MIME genérico](https://github.com/veogeo/geonoxt/issues/152) | Cerrada |
-| geonoxt | [#150 · Investigar el origen del desfase de la secuencia de ResourceBase](https://github.com/veogeo/geonoxt/issues/150) | Abierta |
+| geonoxt | [#150 · Investigar el origen del desfase de la secuencia de ResourceBase](https://github.com/veogeo/geonoxt/issues/150) | Cerrada |
 | geonoxt | [#145 · Alinear requisitos declarados de Django en las dependencias activas](https://github.com/veogeo/geonoxt/issues/145) | Cerrada |
 | geonoxt | [#119 · Coordinar compilación y despliegue de las tres ramas cn-vg en GitHub Actions](https://github.com/veogeo/geonoxt/issues/119) | Cerrada |
 | geonoxt | [#106 · GeoServer Cloud y GeoNoXT usan almacenamiento y rutas inconsistentes](https://github.com/veogeo/geonoxt/issues/106) | Cerrada |
@@ -53,9 +53,9 @@ Se verificaron las revisiones desplegadas y se registraron las correcciones en c
 
 La configuración guardada geonoxt-mapstore-client figura como no ejecutable y usa master/main. La [guía de continuidad](https://github.com/veogeo/geonoxt/blob/cn-vg/reports/CODEX-CLOUD-HANDOFF.md) recoge la configuración cn-vg necesaria. La lista de entornos no ofrece edición de esa configuración.
 
-### Pendiente documentado
+### Secuencia y caché verificadas
 
-[#150](https://github.com/veogeo/geonoxt/issues/150) conserva el seguimiento del escritor histórico de la secuencia. La revisión de 88 registros PostgreSQL y de las operaciones administrativas de Cloud SQL no identificó al escritor anterior. Las dos colisiones muestran INSERT sin ID explícito. La secuencia activa y la inserción revertida se verificaron.
+[#150](https://github.com/veogeo/geonoxt/issues/150) se cerró por mitigación verificada. El escritor histórico de la secuencia sigue sin atribución. La revisión de 88 registros PostgreSQL y de las operaciones administrativas de Cloud SQL no identificó al escritor anterior. Las dos colisiones muestran INSERT sin ID explícito. La secuencia activa y la inserción revertida se verificaron.
 
 ### Sesión entre revisiones
 
@@ -66,6 +66,10 @@ SESSION_REVISION webui geonoxt-dev-geoserver-webui-c76109939a1 200 True
 SESSION_REVISION webui geonoxt-dev-geoserver-webui-c94899661a1 200 True
 SESSION_CROSS_REVISION_COMPLETE
 ```
+
+- [Despliegue limpio final](https://github.com/veogeo/geonoxt/actions/runs/50861113989/attempts/2) y [PR 181](https://github.com/veogeo/geonoxt/pull/181) fijaron GeoServer Cloud y verificaron la reutilización local de WMS.
+- [PR 180](https://github.com/veogeo/geonoxt/pull/180) protegió la secuencia de ResourceBase en el preflight y añadió reparación explícita. [Despliegue y prueba](https://github.com/veogeo/geonoxt/actions/runs/50846127396).
+- [PR 46](https://github.com/veogeo/geoserver-cloud/pull/46) permitió cinco minutos de frescura en teselas anónimas y conservó la revalidación para solicitudes autenticadas. La prueba de Firefox en el mapa 65 registró cero bytes de red en las repeticiones.
 
 
 ## Revisión de incidencias del 19 de diciembre de 2026
