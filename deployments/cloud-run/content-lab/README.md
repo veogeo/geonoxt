@@ -20,6 +20,31 @@ de las historias y tableros.
 
 Seguimiento: https://github.com/veogeo/geonoxt/issues/121
 
+## Secuencia de ResourceBase
+
+El flujo comprueba la secuencia antes de escribir contenido y después de cada
+despliegue. `resource_sequence.py` lee el máximo de la tabla y el siguiente ID
+de PostgreSQL. Si el siguiente ID puede colisionar, la carga se detiene con los
+valores observados. La prueba de despliegue reproduce el desfase y su reparación
+en una tabla temporal, y comprueba una alta real revertida.
+
+La reparación requiere una intervención explícita. Investigue primero el
+origen y detenga importadores y escritores externos que preasignen IDs. En una
+ventana de mantenimiento ejecute en el shell Django, dentro del trabajo de
+Cloud Run, la concatenación de `resource_sequence.py` y
+`repair-resource-sequence.py`. La función adquiere un bloqueo de escritura con
+`NOWAIT`, vuelve a leer los valores y adelanta la secuencia solo si está
+atrasada. Si el bloqueo falla, no se modifica la secuencia. PostgreSQL conserva
+los efectos de `setval` aunque la transacción se revierta. Después ejecute
+`resource_sequence.py` junto con `preflight-resource-sequence.py` y compruebe
+una alta revertida mediante la verificación de despliegue. Las secuencias con
+incremento o caché distintos de uno, o con ciclo, requieren revisión manual.
+
+El historial disponible del incidente #150 no identifica al escritor original.
+Las cargas del laboratorio usan el ORM o las API para asignar IDs. Las
+restauraciones externas y las inserciones con ID explícito deben comprobar la
+secuencia al terminar y conservar su registro de ejecución.
+
 ## Exportaciones raster
 
 Tras desplegar, `cloud-run-on-merge.yml` ejecuta `verify-raster.py` en

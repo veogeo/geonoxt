@@ -29,6 +29,13 @@ RELEASE_METADATA = {
     "veogeo/cloud-automation/ISSUE-TRACKING.md",
     "deployments/cloud-run/content-lab/verify-print.py",
     "deployments/cloud-run/content-lab/verify-wfs-startup.py",
+    ".github/workflows/content-lab.yml",
+    "deployments/cloud-run/content-lab/README.md",
+    "deployments/cloud-run/content-lab/resource_sequence.py",
+    "deployments/cloud-run/content-lab/preflight-resource-sequence.py",
+    "deployments/cloud-run/content-lab/repair-resource-sequence.py",
+    "deployments/cloud-run/content-lab/test_resource_sequence.py",
+    "deployments/cloud-run/content-lab/verify-resource-sequence.py",
     "deployments/cloud-run/content-lab/catalogue-diagnostic.mjs",
     "deployments/cloud-run/verification/catalogue-diagnostic.mjs",
 }
