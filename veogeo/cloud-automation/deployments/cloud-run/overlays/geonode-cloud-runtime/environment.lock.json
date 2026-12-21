@@ -83,7 +83,7 @@
     "cloud_run_current_tag": "git-{sha}",
     "supersedes_observed_live_tag": "thumbnail-persist-from-location-e78e8e5c-20261214",
     "artifact_registry": "us-central1-docker.pkg.dev/geonoxt-dev-1/geonoxt-dev-images/geonoxt",
-    "artifact_registry_digest": null
+    "artifact_registry_digest": "sha256:a88f7532354c5742f2b582d2c20b1cd8200d37fdb5f55d045e8bdd83e05ad788"
   },
   "storage_profile": {
     "local": "Django FileSystemStorage via overlays/veogeo-geonode-storages/local-storage.env.example",

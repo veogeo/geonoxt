@@ -10,12 +10,16 @@ REGISTRY = "us-central1-docker.pkg.dev/geonoxt-dev-1/geonoxt-dev-images/geonoxt"
 # Release metadata and workflow changes do not alter the application runtime.
 RELEASE_METADATA = {
     LOCK,
+    "veogeo/cloud-automation/deployments/cloud-run/overlays/geonode-cloud-runtime/environment.lock.json",
+    "veogeo/cloud-automation/deployments/cloud-run/overlays/geonode-cloud-runtime/anonymous-permission-cache.md",
+    "deployments/cloud-run/verification/viewer-proof.mjs",
     "deployments/cloud-run/overlays/geonode-cloud-runtime/select-prebuilt-release.py",
     "deployments/cloud-run/overlays/geonode-cloud-runtime/test_select_prebuilt_release.py",
     ".github/workflows/cloud-run-on-merge.yml",
     "reports/ISSUE-TRACKING.md",
     "veogeo/cloud-automation/ISSUE-TRACKING.md",
     "deployments/cloud-run/content-lab/verify-print.py",
+    "deployments/cloud-run/content-lab/verify-wfs-startup.py",
     "deployments/cloud-run/content-lab/catalogue-diagnostic.mjs",
     "deployments/cloud-run/verification/catalogue-diagnostic.mjs",
 }
