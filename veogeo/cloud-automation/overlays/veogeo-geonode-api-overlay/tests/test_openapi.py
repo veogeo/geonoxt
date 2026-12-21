@@ -26,25 +26,26 @@ class OpenAPIDocumentationTests(SimpleTestCase):
         self.assertEqual(response.headers["Content-Type"].split(";")[0], "application/json")
         self.assertEqual(response.json()["openapi"], "3.1.0")
 
-    def test_swagger_and_redoc_pages_link_to_the_openapi_document(self):
-        swagger = self.get_api("/api/v4/swagger/")
-        redoc = self.get_api("/api/v4/redoc/")
-
-        self.assertEqual(swagger.status_code, 200)
-        self.assertIn("swagger-ui-bundle.js", swagger.content.decode())
-        self.assertIn("swagger-ui-standalone-preset.js", swagger.content.decode())
-        self.assertIn("/api/v4/openapi.json", swagger.content.decode())
-        self.assertEqual(redoc.status_code, 200)
-        self.assertIn("redoc.standalone.js", redoc.content.decode())
-        self.assertIn("/api/v4/openapi.json", redoc.content.decode())
+    def test_public_docs_pages_use_first_party_assets(self):
+        for name, script in (("swagger", "swagger-ui-bundle.js"), ("redoc", "redoc.standalone.js")):
+            with self.subTest(name=name):
+                response = self.get_api(f"/api/v4/{name}/")
+                self.assertContains(response, f"../docs-assets/{script}")
+                self.assertIn("connect-src 'self'", response.headers["Content-Security-Policy"])
+                asset = self.get_api(f"/api/v4/docs-assets/{script}")
+                self.assertEqual(asset.status_code, 200)
+                self.assertEqual(asset.headers["X-Content-Type-Options"], "nosniff")
+        self.assertEqual(self.get_api("/api/v4/docs-assets/unlisted.js").status_code, 404)
 
     @override_settings(API_LOCKDOWN=True)
-    def test_openapi_and_browsable_docs_obey_api_lockdown(self):
-        for path in (
-            "/api/v4/openapi.json",
-            "/api/v4/swagger/",
-            "/api/v4/redoc/",
-        ):
-            with self.subTest(path=path):
-                response = self.get_api(path)
-                self.assertEqual(response.status_code, 403)
+    def test_lockdown_preserves_full_schema_but_allows_public_docs(self):
+        self.assertEqual(self.get_api("/api/v4/openapi.json").status_code, 403)
+        for name in ("swagger/", "redoc/"):
+            self.assertEqual(self.get_api(f"/api/v4/{name}").status_code, 200)
+        public = self.get_api("/api/v4/openapi-public.json").json()
+        self.assertEqual(public["openapi"], "3.1.0")
+        self.assertIn("filter[ids]", str(public["paths"]["/resources/"]))
+        self.assertNotIn("/identity/token-info/", public["paths"])
+        self.assertNotIn("/management/jobs/", public["paths"])
+        self.assertTrue(all(set(operations) == {"get"} for operations in public["paths"].values()))
+        self.assertEqual(public["paths"]["/userinfo/"]["get"]["security"], [{"BearerAuth": []}])
