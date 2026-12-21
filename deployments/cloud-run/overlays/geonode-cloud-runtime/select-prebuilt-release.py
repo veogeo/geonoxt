@@ -12,7 +12,7 @@ PROFILE_PINS = {
     "veogeo/cloud-automation/overlays/veogeo-geonode-storages/local-storage.env.example": (
         "NOXT_GEOSERVER_CLOUD_TAG", "NOXT_GEOSERVER_CLOUD_CONFIG_IMAGE", "NOXT_GEOSERVER_CLOUD_GATEWAY_IMAGE"),
     "veogeo/cloud-automation/deployments/cloud-run/deployment-profile.tfvars": (
-        "geoserver_cloud_image_tag", "geoserver_cloud_base_image_tag", "capacity_profile"),
+        "geoserver_cloud_image_tag", "geoserver_cloud_base_image_tag", "capacity_profile", "geonode_image_tag"),
 }
 REGISTRY = "us-central1-docker.pkg.dev/geonoxt-dev-1/geonoxt-dev-images/geonoxt"
 # Release metadata and workflow changes do not alter the application runtime.
