@@ -52,6 +52,13 @@ class PrebuiltReleaseTests(unittest.TestCase):
         self.assertFalse(release.only_profile_pins_changed(before, after.replace("other = 1", "other = 2"), keys))
         self.assertFalse(release.only_profile_pins_changed(before, after.replace("geoserver_cloud_image_tag", "unknown"), keys))
 
+    def test_capacity_profile_can_be_added_without_changing_other_settings(self):
+        keys = ("geoserver_cloud_image_tag", "capacity_profile")
+        before = 'geoserver_cloud_image_tag = "old"\nother = 1'
+        after = 'geoserver_cloud_image_tag = "new"\nother = 1\ncapacity_profile = "medium"'
+        self.assertTrue(release.only_profile_pins_changed(before, after, keys))
+        self.assertFalse(release.only_profile_pins_changed(before, after.replace("other = 1", "other = 2"), keys))
+
     def test_reject_application_changes(self):
         release.validate_paths([release.LOCK, ".github/workflows/cloud-run-on-merge.yml"])
         with self.assertRaises(ValueError):

@@ -89,3 +89,16 @@ tableros usan /api/v2/geoapps con resource_type geostory o dashboard.
 Los endpoints de recursos generales sirven para consultar el catálogo.
 Se conservan los identificadores existentes para mantener los enlaces.
 La tarea valida los tipos, las capas y los datos devueltos por las APIs.
+
+## Conexiones de catálogo durante exportaciones WFS
+
+WFS admite varias solicitudes simultáneas y algunas lecturas de catálogo
+necesitan una segunda conexión durante la inicialización de EPSG. El perfil
+de capacidad asigna al pool WFS dos conexiones por solicitud concurrente.
+El flujo de despliegue valida el presupuesto SQL y actualiza solo el entorno
+del servicio WFS cuando cambia el límite. La configuración Terraform usa el
+mismo perfil de `sizing/profiles.json`.
+
+La verificación de exportaciones registra los reintentos de fallos transitorios
+de conexión. Un formato inválido o un error persistente sigue haciendo fallar
+el despliegue. Los formatos se verifican con la capa sintética y JWT.
