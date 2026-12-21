@@ -125,6 +125,10 @@ owner, member, outsider, anonymous = client(ADMIN), client(MEMBER), client(OUTSI
 for docs_path in ("/api/v4/openapi.json", "/api/v4/swagger/", "/api/v4/redoc/"):
     docs_response = request(owner, "GET", docs_path, 200)
     assert docs_response.content, f"{docs_path} returned an empty response"
+    if docs_path.endswith("/openapi.json"):
+        assert docs_response.headers["Content-Type"].split(";")[0] == "application/vnd.oai.openapi+json"
+        openapi = docs_response.json()
+        assert openapi["openapi"] == "3.1.0" and "/resources/" in openapi["paths"]
 rules = request(owner, "GET", "/api/v2/reqrules", 200).json()["rules"]
 bearer_rules = [
     rule for rule in rules
