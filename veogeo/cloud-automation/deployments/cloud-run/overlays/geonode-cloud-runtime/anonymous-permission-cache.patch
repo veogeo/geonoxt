@@ -1,6 +1,49 @@
 --- a/geonode/security/registry.py
 +++ b/geonode/security/registry.py
-@@ -437,7 +437,34 @@
+@@ -409,18 +409,30 @@
+         from geonode.people.models import Profile
+ 
+         if isinstance(instance, ResourceBase):
+-            permissions = self.get_perms(instance=instance)
+-            users = Profile.objects.filter(
+-                Q(groups__in=permissions["groups"].keys()) | Q(id__in=[x.id for x in permissions["users"].keys()])
+-            ).distinct()
+-
+-            cache_keys = self._get_cache_key(
+-                resource_pks=[instance.pk],
+-                users=users if user_clear_cache else None,
+-                groups=permissions["groups"].keys() if group_clear_cache else None,
+-                remove_all_cache=True,  # This will ensure that the __ALL__ cache key is included
+-            )
+-            self._clear_cache_keys(cache_keys if cache_keys else [])
++            # Cached results may be empty or virtual and absent from the
++            # resource's current permission lists. Invalidate every identity
++            # for this resource, keeping cache operations bounded.
++            self._clear_cache_keys(f"resource_perms:{instance.pk}:__ALL__")
++            if user_clear_cache:
++                anonymous = get_anonymous_user()
++                keys = []
++                for user in Profile.objects.order_by().iterator(chunk_size=1000):
++                    identifier = self._user_identifier(user, anonymous)
++                    keys.append(f"resource_perms:{instance.pk}:{identifier}")
++                    if len(keys) == 1000:
++                        self._clear_cache_keys(keys)
++                        keys = []
++                if keys:
++                    self._clear_cache_keys(keys)
++            if group_clear_cache:
++                keys = []
++                for pk in Group.objects.order_by().values_list("pk", flat=True).iterator(chunk_size=1000):
++                    keys.append(f"resource_perms:{instance.pk}:group:{pk}")
++                    if len(keys) == 1000:
++                        self._clear_cache_keys(keys)
++                        keys = []
++                if keys:
++                    self._clear_cache_keys(keys)
+ 
+         elif isinstance(instance, Group):
+             # membership changes only affect the given users, not the whole group
+@@ -437,7 +449,34 @@
              cache_keys = self._add_global_keys(cache_keys, group_users if user_clear_cache else [])
              self._clear_cache_keys(cache_keys)
  
