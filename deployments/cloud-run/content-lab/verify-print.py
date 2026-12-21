@@ -1,5 +1,6 @@
 """Verify a real MapFish PDF response through the deployed GeoNoXT route."""
 import requests
+import time
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.test import RequestFactory
@@ -9,9 +10,29 @@ request = RequestFactory().get("/")
 request.user = get_user_model().objects.get(username="admin", is_active=True)
 headers = {"Authorization": "Bearer " + geonode_cloud_access_token_generator(request)}
 root = settings.SITEURL.rstrip("/") + "/gsxt/pdf"
-with requests.get(root + "/info.json", headers=headers, timeout=120) as response:
-    response.raise_for_status()
-    layouts = response.json()["layouts"]
+# Cloud Run can accept requests before the restarted printing service is ready.
+# Retry only transient gateway failures and connection errors, within a budget.
+deadline = time.monotonic() + 300
+delay = 3
+while True:
+    try:
+        response = requests.get(root + "/info.json", headers=headers, timeout=(10, 45))
+    except (requests.ConnectionError, requests.Timeout):
+        if time.monotonic() >= deadline:
+            raise
+    else:
+        if response.status_code not in (502, 503, 504):
+            with response:
+                response.raise_for_status()
+                layouts = response.json()["layouts"]
+            break
+        status = response.status_code
+        response.close()
+        if time.monotonic() >= deadline:
+            raise RuntimeError("Printing service not ready: HTTP " + str(status))
+        print("Printing service warming up", status, flush=True)
+    time.sleep(min(delay, max(0, deadline - time.monotonic())))
+    delay = min(delay * 2, 20)
 assert layouts, "No printing layouts"
 for layout in layouts:
     spec = {

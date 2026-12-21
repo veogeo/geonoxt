@@ -45,6 +45,21 @@ try {
     } while(Date.now()-start<60000);
     return {...state,elapsedMs:Date.now()-start};
   };
+  // Exercise a direct resource URL with a fresh browser and no cached assets.
+  await call('Network.setCacheDisabled',{cacheDisabled:true});
+  await call('Page.navigate',{url:base+'/catalogue/#/dataset/54'});
+  const directStart=Date.now();
+  let direct=false;
+  do {
+    await sleep(1000);
+    direct=await evaluate("!!document.querySelector('.page-dataset-viewer .ol-viewport, .page-dataset-viewer canvas')");
+    if(direct) break;
+  } while(Date.now()-directStart<60000);
+  console.log('CATALOGUE direct',JSON.stringify({ready:direct,elapsedMs:Date.now()-directStart}),JSON.stringify(failures.slice(0,12)));
+  if(!direct) failed=true;
+  failures.length=0;
+  await call('Page.navigate',{url:'about:blank'});
+  await call('Network.clearBrowserCache');
   await call('Page.navigate',{url:base+'/#/'});
   const cold=await waitForCards();
   console.log('CATALOGUE cold',JSON.stringify(cold),JSON.stringify(failures.slice(0,12)));
