@@ -141,6 +141,7 @@ def main() -> None:
         apply_patch(staging, overlay_dir / "tileset-zip-routing.patch")
         apply_patch(staging, overlay_dir / "tileset-content-staging.patch")
         apply_patch(staging, overlay_dir / "acl-test-compat.patch")
+        apply_patch(staging, overlay_dir / "anonymous-permission-cache.patch")
 
         shutil.rmtree(staging / "docker" / "geoserver-cloud-config", ignore_errors=True)
         shutil.copy2(root / "veogeo" / "src" / "seed-cloud-demo.sh", staging)
