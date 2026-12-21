@@ -1,8 +1,24 @@
 --- a/geonode/security/registry.py
 +++ b/geonode/security/registry.py
-@@ -438,6 +438,18 @@
+@@ -437,7 +437,34 @@
+             cache_keys = self._add_global_keys(cache_keys, group_users if user_clear_cache else [])
              self._clear_cache_keys(cache_keys)
  
++            # A cached group or member result can be empty. Guardian's list
++            # of granted resources omits those entries, so invalidate the
++            # affected identities for every resource in bounded batches.
++            if group_clear_cache or user_clear_cache:
++                users = list(group_users) if user_clear_cache else None
++                groups = [instance] if group_clear_cache else None
++                batch = []
++                for pk in ResourceBase.objects.order_by().values_list("pk", flat=True).iterator(chunk_size=1000):
++                    batch.append(pk)
++                    if len(batch) == 1000:
++                        self._clear_cache_keys(self._get_cache_key(batch, users=users, groups=groups))
++                        batch = []
++                if batch:
++                    self._clear_cache_keys(self._get_cache_key(batch, users=users, groups=groups))
++
          elif isinstance(instance, Profile):
 +            # Anonymous permissions may come from groups or virtual rules that
 +            # Guardian does not enumerate. Clear only anonymous keys for all
