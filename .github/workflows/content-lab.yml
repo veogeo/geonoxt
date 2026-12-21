@@ -47,6 +47,12 @@ jobs:
           workload_identity_provider: projects/166414900085/locations/global/workloadIdentityPools/geonoxt-github/providers/cn-vg
           service_account: geonoxt-github-deploy@geonoxt-dev-1.iam.gserviceaccount.com
       - uses: google-github-actions/setup-gcloud@v3
+      - name: Check ResourceBase sequence before content writes
+        if: steps.changes.outputs.seed == 'true'
+        run: |
+          set -euo pipefail
+          code=$(cat deployments/cloud-run/content-lab/resource_sequence.py deployments/cloud-run/content-lab/preflight-resource-sequence.py | base64 -w0)
+          gcloud run jobs execute geonoxt-content-lab --project=geonoxt-dev-1 --region=us-central1 --args="manage.py,shell,-c,exec(__import__('base64').b64decode('$code'))" --wait --quiet
       - name: Run content creation inside Cloud Run
         if: steps.changes.outputs.seed == 'true'
         run: |
@@ -69,7 +75,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Check Python syntax
-        run: python3 -m py_compile deployments/cloud-run/content-lab/seed.py deployments/cloud-run/content-lab/presentation.py
+        run: |
+          python3 -m py_compile deployments/cloud-run/content-lab/seed.py deployments/cloud-run/content-lab/presentation.py
+          python3 deployments/cloud-run/content-lab/test_resource_sequence.py
       - name: Check the public map, story and dashboard in Chrome
         if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
         run: node deployments/cloud-run/content-lab/browser-check.mjs

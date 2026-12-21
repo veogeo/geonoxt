@@ -87,6 +87,7 @@ jobs:
         run: |
           python3 "$BUNDLE/deployments/cloud-run/overlays/geonode-cloud-runtime/test_build_context_guard.py"
           python3 deployments/cloud-run/overlays/geonode-cloud-runtime/test_select_prebuilt_release.py
+          python3 deployments/cloud-run/content-lab/test_resource_sequence.py
           python3 "$BUNDLE/deployments/cloud-run/overlays/geonode-cloud-runtime/prepare_context.py" --repo-root "$GITHUB_WORKSPACE" --output "$RUNNER_TEMP/context-check"
       - name: Select verified local release
         id: release
@@ -220,7 +221,7 @@ jobs:
           gcloud run jobs execute geonoxt-content-lab --project=geonoxt-dev-1 --region=us-central1 --args="manage.py,shell,-c,exec(__import__('base64').b64decode('$code'))" --wait --quiet
           code=$(base64 -w0 deployments/cloud-run/content-lab/verify-print.py)
           gcloud run jobs execute geonoxt-content-lab --project=geonoxt-dev-1 --region=us-central1 --args="manage.py,shell,-c,exec(__import__('base64').b64decode('$code'))" --wait --quiet
-          code=$(base64 -w0 deployments/cloud-run/content-lab/verify-resource-sequence.py)
+          code=$(cat deployments/cloud-run/content-lab/resource_sequence.py deployments/cloud-run/content-lab/verify-resource-sequence.py | base64 -w0)
           gcloud run jobs execute geonoxt-content-lab --project=geonoxt-dev-1 --region=us-central1 --args="manage.py,shell,-c,exec(__import__('base64').b64decode('$code'))" --wait --quiet
           code=$(base64 -w0 deployments/cloud-run/content-lab/verify-webui.py)
           gcloud run jobs execute geonoxt-content-lab --project=geonoxt-dev-1 --region=us-central1 --args="manage.py,shell,-c,exec(__import__('base64').b64decode('$code'))" --wait --quiet
