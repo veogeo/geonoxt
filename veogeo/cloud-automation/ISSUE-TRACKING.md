@@ -1,5 +1,73 @@
 # Cloud delivery tracking
 
+## Verificación de la entrega actual
+
+Se verificaron las revisiones desplegadas y se registraron las correcciones en cada incidencia. Los resultados de CI y de ejecución se enlazan por separado.
+
+- [GeoNoXT, fuente de la imagen](https://github.com/veogeo/geonoxt/commit/8700951304a3af1ca0e9f85f545817a09346d5a1).
+- Imagen `us-central1-docker.pkg.dev/geonoxt-dev-1/geonoxt-dev-images/geonoxt@sha256:8840984d72b61a2e0f6cad77bec8d9e24bfbd5fa70ceb70ef898f2e0428915cf`.
+- [Compilación y prueba del candidato WCS](https://github.com/veogeo/geonoxt/actions/runs/50786886993).
+- [Publicación de GeoServer Cloud](https://github.com/veogeo/geoserver-cloud/actions/runs/50766774874) y [publicación de MapStore](https://github.com/veogeo/geonoxt-mapstore-client/actions/runs/50740441125).
+- Se usaron `verify-environment-lock.py` y `build-local-image.sh` en Actions. El despliegue limpio reutilizó el digest verificado y creó revisiones nuevas de GeoNoXT y GeoServer.
+- [MapStore 3efde1b89713](https://github.com/veogeo/geonoxt-mapstore-client/commit/3efde1b89713b9bd2121aca6152902a77346bb9e) y [GeoServer Cloud 66e56f383c6f](https://github.com/veogeo/geoserver-cloud/commit/66e56f383c6f16ae6f256e61d0edc268282a02b4).
+- [Despliegue limpio](https://github.com/veogeo/geonoxt/actions/runs/50794899661) y [navegador con OIDC lento y COG](https://github.com/veogeo/geonoxt/actions/runs/50743399562).
+- La comprobación entre revisiones de gateway y WebUI verificó la sesión y la página ACL.
+
+| Repositorio | Incidencia | Estado |
+| --- | --- | --- |
+| geonoxt | [#176 · Evitar que la primera exportación ráster falle por el arranque de WCS](https://github.com/veogeo/geonoxt/issues/176) | Cerrada |
+| geonoxt | [#170 · Invalidar permisos anónimos cuando Guardian no enumera los recursos visibles](https://github.com/veogeo/geonoxt/issues/170) | Cerrada |
+| geonoxt | [#168 · Verificar entrada directa en frío y disponibilidad de impresión tras reinicios](https://github.com/veogeo/geonoxt/issues/168) | Cerrada |
+| geonoxt | [#159 · Corregir el contrato de roles administrativos de GeoServer](https://github.com/veogeo/geonoxt/issues/159) | Cerrada |
+| geonoxt | [#152 · El visor de documentos devuelve HTML vacío y PDF con MIME genérico](https://github.com/veogeo/geonoxt/issues/152) | Cerrada |
+| geonoxt | [#150 · Investigar el origen del desfase de la secuencia de ResourceBase](https://github.com/veogeo/geonoxt/issues/150) | Abierta |
+| geonoxt | [#145 · Alinear requisitos declarados de Django en las dependencias activas](https://github.com/veogeo/geonoxt/issues/145) | Cerrada |
+| geonoxt | [#119 · Coordinar compilación y despliegue de las tres ramas cn-vg en GitHub Actions](https://github.com/veogeo/geonoxt/issues/119) | Cerrada |
+| geonoxt | [#106 · GeoServer Cloud y GeoNoXT usan almacenamiento y rutas inconsistentes](https://github.com/veogeo/geonoxt/issues/106) | Cerrada |
+| geonoxt | [#103 · Miniaturas privadas se descargan de nuevo en cada apertura](https://github.com/veogeo/geonoxt/issues/103) | Cerrada |
+| geonoxt | [#85 · Catalogue viewer: 3D imagery zoom and ArcGIS extent failures](https://github.com/veogeo/geonoxt/issues/85) | Cerrada |
+| geonoxt | [#83 · 3D Tiles uploads derive false geographic extents from local coordinates](https://github.com/veogeo/geonoxt/issues/83) | Cerrada |
+| geonoxt | [#27 · [GNX-GS-004] GeoServer Cloud WebUI no ofrece login OIDC](https://github.com/veogeo/geonoxt/issues/27) | Cerrada |
+| geonoxt | [#26 · Completar la paridad de ACL y retirar la compatibilidad heredada de GeoFence](https://github.com/veogeo/geonoxt/issues/26) | Cerrada |
+| geonoxt-mapstore-client | [#35 · Evitar espera duplicada de configuración OIDC durante el arranque](https://github.com/veogeo/geonoxt-mapstore-client/issues/35) | Cerrada |
+| geonoxt-mapstore-client | [#30 · Render PDF document previews without a native browser PDF viewer](https://github.com/veogeo/geonoxt-mapstore-client/issues/30) | Cerrada |
+| geonoxt-mapstore-client | [#19 · Triage and remediate MapStore client dependency advisories](https://github.com/veogeo/geonoxt-mapstore-client/issues/19) | Cerrada |
+| geonoxt-mapstore-client | [#18 · Send the active OIDC JWT to GeoNode APIs](https://github.com/veogeo/geonoxt-mapstore-client/issues/18) | Cerrada |
+| geonoxt-mapstore-client | [#16 · Use the active OIDC issuer's JWT access token for OGC requests](https://github.com/veogeo/geonoxt-mapstore-client/issues/16) | Cerrada |
+| geonoxt-mapstore-client | [#15 · Callback OIDC bloquea el catálogo y fuerza inicio de sesión](https://github.com/veogeo/geonoxt-mapstore-client/issues/15) | Cerrada |
+| geonoxt-mapstore-client | [#14 · WFS-T pierde QName o envía Bearer vacío](https://github.com/veogeo/geonoxt-mapstore-client/issues/14) | Cerrada |
+| geonoxt-mapstore-client | [#13 · Editor de estilos pierde el contexto del dataset y el descubrimiento de formatos](https://github.com/veogeo/geonoxt-mapstore-client/issues/13) | Cerrada |
+| geonoxt-mapstore-client | [#12 · URLs de teselas cambian al volver a abrir el mismo dataset](https://github.com/veogeo/geonoxt-mapstore-client/issues/12) | Cerrada |
+| geonoxt-mapstore-client | [#11 · Rutas de visor y cámara incorrectas para 3D Tiles y COG](https://github.com/veogeo/geonoxt-mapstore-client/issues/11) | Cerrada |
+| geonoxt-mapstore-client | [#9 · Solicitudes OGC al GeoServer propio pasan innecesariamente por proxy](https://github.com/veogeo/geonoxt-mapstore-client/issues/9) | Cerrada |
+| geoserver-cloud | [#44 · Evitar la carrera al inicializar el almacén de claves en lecturas WFS concurrentes](https://github.com/veogeo/geoserver-cloud/issues/44) | Cerrada |
+| geoserver-cloud | [#32 · Make the ACL Data Access Rules page compatible with strict Content Security Policy](https://github.com/veogeo/geoserver-cloud/issues/32) | Cerrada |
+| geoserver-cloud | [#31 · Accept standard JWT access tokens and bridge validated identity to GeoServer security](https://github.com/veogeo/geoserver-cloud/issues/31) | Cerrada |
+| geoserver-cloud | [#30 · Make the optional WebUI OIDC filter initializer idempotent](https://github.com/veogeo/geoserver-cloud/issues/30) | Cerrada |
+| geoserver-cloud | [#28 · Remove gateway opaque-token expectations after moving JWT validation to GeoServer services](https://github.com/veogeo/geoserver-cloud/issues/28) | Cerrada |
+| geoserver-cloud | [#21 · Teselas GWC se vuelven a transferir al navegador](https://github.com/veogeo/geoserver-cloud/issues/21) | Cerrada |
+| geoserver-cloud | [#20 · Sesiones de gateway y WebUI se pierden entre instancias](https://github.com/veogeo/geoserver-cloud/issues/20) | Cerrada |
+| geoserver-cloud | [#18 · Impresión WebUI y MapFish fallan en la imagen Cloud](https://github.com/veogeo/geoserver-cloud/issues/18) | Cerrada |
+
+### Continuidad de Codex Cloud
+
+La configuración guardada geonoxt-mapstore-client figura como no ejecutable y usa master/main. La [guía de continuidad](https://github.com/veogeo/geonoxt/blob/cn-vg/reports/CODEX-CLOUD-HANDOFF.md) recoge la configuración cn-vg necesaria. La lista de entornos no ofrece edición de esa configuración.
+
+### Pendiente documentado
+
+[#150](https://github.com/veogeo/geonoxt/issues/150) conserva el seguimiento del escritor histórico de la secuencia. La revisión de 88 registros PostgreSQL y de las operaciones administrativas de Cloud SQL no identificó al escritor anterior. Las dos colisiones muestran INSERT sin ID explícito. La secuencia activa y la inserción revertida se verificaron.
+
+### Sesión entre revisiones
+
+```text
+SESSION_REVISION gateway geonoxt-dev-geoserver-c76109939a1 200 True
+SESSION_REVISION gateway geonoxt-dev-geoserver-c94899661a1 200 True
+SESSION_REVISION webui geonoxt-dev-geoserver-webui-c76109939a1 200 True
+SESSION_REVISION webui geonoxt-dev-geoserver-webui-c94899661a1 200 True
+SESSION_CROSS_REVISION_COMPLETE
+```
+
+
 - [GeoNoXT #119](https://github.com/veogeo/geonoxt/issues/119) · open until user confirmation.
 - [GeoNoXT PR #118](https://github.com/veogeo/geonoxt/pull/118) · merge-gated deployment and pinned inputs.
 - [MapStore PR #23](https://github.com/veogeo/geonoxt-mapstore-client/pull/23) · merged, release workflow started.
