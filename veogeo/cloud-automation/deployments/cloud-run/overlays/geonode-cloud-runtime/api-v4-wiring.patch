@@ -1,10 +1,18 @@
 diff --git a/geonoxt/settings_gsxt_overlay.py b/geonoxt/settings_gsxt_overlay.py
 --- a/geonoxt/settings_gsxt_overlay.py
 +++ b/geonoxt/settings_gsxt_overlay.py
-@@ -5,6 +5,51 @@
+@@ -5,6 +5,59 @@
  from geonode.settings import *  # noqa: F401,F403
  
  
++# GeoNode's custom LoginRequiredMiddleware uses AUTH_EXEMPT_URLS directly.
++# Open documentation and named assets only; keep the full schema and API protected.
++AUTH_EXEMPT_URLS = (
++    *AUTH_EXEMPT_URLS,
++    rf"^{FORCE_SCRIPT_NAME or ''}/api/v4/(?:swagger/|redoc/|openapi-public\.json|docs-assets/"
++    r"(?:swagger-ui\.css|swagger-ui-bundle\.js|swagger-init\.js|redoc\.standalone\.js))$",
++)
++
 +# API v4 remains additive: legacy GeoNode APIs are kept enabled.
 +INSTALLED_APPS = [
 +    *INSTALLED_APPS,

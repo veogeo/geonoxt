@@ -62,7 +62,7 @@ COPY api-v4-packages/ /tmp/api-v4-packages/
 COPY veogeo-storage-packages/ /tmp/veogeo-storage-packages/
 
 RUN PIP_BUILD_CONSTRAINT=/opt/noxt-python-constraints.txt python -m pip install --no-cache-dir -e . \
-    && python -m pip install --no-cache-dir "drf-spectacular==0.30.0" \
+    && python -m pip install --no-cache-dir "drf-spectacular==0.30.0" "drf-spectacular-sidecar==2026.10.1" \
     && echo "${MAPSTORE_CLIENT_WHEEL_SHA256}  /tmp/django_geonode_mapstore_client-5.1.0.dev0-py3-none-any.whl" | sha256sum -c - \
     && python -m pip install --no-cache-dir --no-deps --force-reinstall /tmp/django_geonode_mapstore_client-5.1.0.dev0-py3-none-any.whl \
     && python -m pip install --no-cache-dir --no-deps \
