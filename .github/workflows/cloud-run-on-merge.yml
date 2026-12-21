@@ -247,6 +247,10 @@ jobs:
           EXPECT_ADVANCED_FORMATS: '1'
         run: node deployments/cloud-run/content-lab/browser-check.mjs
 
+      - name: Verify local reuse of public WMS tiles in Chrome
+        if: needs.gate.outputs.deploy == 'true'
+        run: node deployments/cloud-run/verification/verify-wms-browser.mjs
+
       - name: Verify cold catalogue and touch after deployment
         if: needs.gate.outputs.deploy == 'true'
         env:

@@ -21,6 +21,7 @@ RELEASE_METADATA = {
     *PROFILE_PINS,
     "veogeo/cloud-automation/deployments/cloud-run/overlays/geonode-cloud-runtime/environment.lock.json",
     "veogeo/cloud-automation/deployments/cloud-run/overlays/geonode-cloud-runtime/anonymous-permission-cache.md",
+    "deployments/cloud-run/verification/verify-wms-browser.mjs",
     "deployments/cloud-run/verification/viewer-proof.mjs",
     "deployments/cloud-run/overlays/geonode-cloud-runtime/select-prebuilt-release.py",
     "deployments/cloud-run/overlays/geonode-cloud-runtime/test_select_prebuilt_release.py",
