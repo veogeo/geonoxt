@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
 """Select a locally built release only when its source matches the merged code."""
 import argparse
+import copy
 import json
 import re
 import subprocess
 
 LOCK = "deployments/cloud-run/overlays/geonode-cloud-runtime/environment.lock.json"
+BUNDLE_LOCK = "veogeo/cloud-automation/" + LOCK
 REGISTRY = "us-central1-docker.pkg.dev/geonoxt-dev-1/geonoxt-dev-images/geonoxt"
 # Release metadata and workflow changes do not alter the application runtime.
 RELEASE_METADATA = {
@@ -41,6 +43,27 @@ def validate_release(lock):
     return source, image, digest
 
 
+def only_geoserver_pins_changed(previous, current):
+    """Ignore only external GeoServer references when comparing release locks."""
+    def without_geoserver_pins(lock):
+        result = copy.deepcopy(lock)
+        result.pop("geoserver_cloud", None)
+        for profile in result.get("profiles", {}).values():
+            profile.pop("geoserver_cloud_tag", None)
+            profile.pop("geoserver_images", None)
+        return result
+
+    return bool(previous) and without_geoserver_pins(previous) == without_geoserver_pins(current)
+
+
+def only_bundle_geoserver_pins_changed(previous, current):
+    """Keep the shared runtime configuration fixed when promoting GeoServer."""
+    before, after = copy.deepcopy(previous), copy.deepcopy(current)
+    before.pop("geoserver_cloud", None)
+    after.pop("geoserver_cloud", None)
+    return bool(previous) and before == after
+
+
 def validate_paths(paths):
     unexpected = sorted(set(paths) - RELEASE_METADATA)
     if unexpected:
@@ -51,9 +74,9 @@ def git(*args):
     return subprocess.check_output(["git", *args], text=True).strip()
 
 
-def read_lock(ref):
+def read_lock(ref, path=LOCK):
     try:
-        return json.loads(git("show", f"{ref}:{LOCK}"))
+        return json.loads(git("show", f"{ref}:{path}"))
     except subprocess.CalledProcessError:
         return {}
 
@@ -74,7 +97,11 @@ def main():
         return
     if image == previous.get("build", {}).get("prebuilt_image"):
         changed = git("diff", "--name-only", "--no-renames", args.before, args.head, "--").splitlines()
-        if not changed or LOCK in changed or not set(changed).issubset(RELEASE_METADATA):
+        if (not changed or not set(changed).issubset(RELEASE_METADATA)
+                or (bool({LOCK, BUNDLE_LOCK}.intersection(changed)) and (
+                    not only_geoserver_pins_changed(previous, current)
+                    or not only_bundle_geoserver_pins_changed(
+                        read_lock(args.before, BUNDLE_LOCK), read_lock(args.head, BUNDLE_LOCK))))):
             print("prebuilt=false")
             return
     source, image, digest = validate_release(current)
