@@ -9,7 +9,7 @@ Se verificaron las revisiones desplegadas y se registraron las correcciones en c
 - [Compilación y prueba del candidato WCS](https://github.com/veogeo/geonoxt/actions/runs/50786886993).
 - [Publicación de GeoServer Cloud](https://github.com/veogeo/geoserver-cloud/actions/runs/50852224200) y [publicación de MapStore](https://github.com/veogeo/geonoxt-mapstore-client/actions/runs/50740441125).
 - Se usaron `verify-environment-lock.py` y `build-local-image.sh` en Actions. El despliegue limpio reutilizó el digest verificado y creó revisiones nuevas de GeoNoXT y GeoServer.
-- [MapStore 3efde1b89713](https://github.com/veogeo/geonoxt-mapstore-client/commit/3efde1b89713b9bd2121aca6152902a77346bb9e) y [GeoServer Cloud cea783d3f5b7f](https://github.com/veogeo/geoserver-cloud/commit/cea783d3f5b7f16ae6f256e61d0edc268282a02b4).
+- [MapStore 3efde1b89713](https://github.com/veogeo/geonoxt-mapstore-client/commit/3efde1b89713b9bd2121aca6152902a77346bb9e) y [GeoServer Cloud cea783d3f5b7f](https://github.com/veogeo/geoserver-cloud/commit/cea783d3f5b7fd9a83fbe2432d84f5410832dbfb).
 - [Despliegue limpio](https://github.com/veogeo/geonoxt/actions/runs/50861113989/attempts/2) y [navegador con OIDC lento y COG](https://github.com/veogeo/geonoxt/actions/runs/50743399562).
 - La comprobación entre revisiones de gateway y WebUI verificó la sesión y la página ACL.
 
