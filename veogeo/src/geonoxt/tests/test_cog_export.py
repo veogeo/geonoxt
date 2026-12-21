@@ -12,9 +12,9 @@ class COGExportTests(SimpleTestCase):
         dataset = SimpleNamespace(typename="ws:coverage")
         query = {"bbox": "-1,-2,3,4", "crs": "EPSG:4326", "outputCrs": "EPSG:3857", "width": "512"}
         params = coverage_parameters(dataset, query)
-        self.assertEqual(params["coverage"], "ws:coverage")
-        self.assertEqual(params["response_crs"], "EPSG:3857")
-        self.assertEqual(params["width"], 512)
+        self.assertEqual(params["coverageId"], "ws:coverage")
+        self.assertEqual(params["outputCrs"], "EPSG:3857")
+        self.assertEqual(params["scaleSize"], "i(512),j(1024)")
         for change in ({"width": "99999"}, {"bbox": "nan,0,1,2"}, {"crs": "file:///etc/passwd"},
                        {"bbox": "1,2,0,0"}, {"outputCrs": "https://example.org"}):
             with self.assertRaises(ValueError):

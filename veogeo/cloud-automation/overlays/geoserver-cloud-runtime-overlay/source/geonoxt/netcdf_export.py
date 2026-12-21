@@ -14,7 +14,8 @@ from rest_framework.views import APIView
 
 from geonode.layers.models import Dataset
 from geonoxt.gsxt_rest import _has_permission, _print_auth_header
-from geonoxt.cog_export import coverage_parameters, MAX_SOURCE_BYTES
+from geonoxt.cog_export import coverage_parameters
+from geonoxt.wcs_download import download_coverage
 from geonoxt.oauth import GeoNodeCloudJWTAuthentication
 
 logger = logging.getLogger(__name__)
@@ -69,21 +70,7 @@ class DatasetNetCDFExportView(APIView):
         source = Path(directory.name) / "coverage.tif"
         result = Path(directory.name) / "export.nc"
         try:
-            with requests.get(
-                location.rstrip("/") + "/wcs", params=params,
-                headers={"Authorization": authorization}, stream=True,
-                timeout=(10, 60), allow_redirects=False,
-            ) as upstream:
-                if upstream.status_code != 200 or "tiff" not in upstream.headers.get("Content-Type", "").lower():
-                    directory.cleanup()
-                    return HttpResponse("GeoServer did not return a TIFF coverage.", status=502)
-                total = 0
-                with source.open("wb") as stream:
-                    for chunk in upstream.iter_content(1024 * 1024):
-                        total += len(chunk)
-                        if total > MAX_SOURCE_BYTES:
-                            raise ValueError("Coverage exceeds the export limit.")
-                        stream.write(chunk)
+            download_coverage(location, params, authorization, source)
             raster = gdal.Open(str(source))
             if raster is None:
                 raise ValueError("Invalid TIFF coverage.")
