@@ -19,6 +19,39 @@ class PrebuiltReleaseTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             release.validate_release(lock)
 
+    def test_only_geoserver_pins_can_change(self):
+        before = {"build": {"source_commit": "a" * 40}, "mapstore": {"commit": "b" * 40},
+                  "geoserver_cloud": {"commit": "c" * 40},
+                  "profiles": {"local": {"geoserver_cloud_tag": "old"},
+                               "cloud_run": {"geoserver_cloud_tag": "old", "geoserver_images": {"wfs": "old"}}}}
+        import copy
+        after = copy.deepcopy(before)
+        after["geoserver_cloud"]["commit"] = "d" * 40
+        after["profiles"]["local"]["geoserver_cloud_tag"] = "new"
+        after["profiles"]["cloud_run"].update(geoserver_cloud_tag="new", geoserver_images={"wfs": "new"})
+        self.assertTrue(release.only_geoserver_pins_changed(before, after))
+        for section, key in (("build", "source_commit"), ("mapstore", "commit")):
+            changed = copy.deepcopy(after)
+            changed[section][key] = "changed"
+            self.assertFalse(release.only_geoserver_pins_changed(before, changed))
+        after["profiles"]["cloud_run"]["geonode_image_digest"] = "changed"
+        self.assertFalse(release.only_geoserver_pins_changed(before, after))
+
+    def test_shared_runtime_changes_are_rejected(self):
+        before = {"geoserver_cloud": {"source_commit": "a"}, "mapstore": {"commit": "b"}}
+        after = {"geoserver_cloud": {"source_commit": "c"}, "mapstore": {"commit": "b"}}
+        self.assertTrue(release.only_bundle_geoserver_pins_changed(before, after))
+        after["mapstore"]["commit"] = "changed"
+        self.assertFalse(release.only_bundle_geoserver_pins_changed(before, after))
+
+    def test_profile_pins_only(self):
+        keys = ("geoserver_cloud_image_tag", "geoserver_cloud_base_image_tag")
+        before = 'geoserver_cloud_image_tag = "old"\ngeoserver_cloud_base_image_tag = "old"\nother = 1'
+        after = before.replace('"old"', '"new"')
+        self.assertTrue(release.only_profile_pins_changed(before, after, keys))
+        self.assertFalse(release.only_profile_pins_changed(before, after.replace("other = 1", "other = 2"), keys))
+        self.assertFalse(release.only_profile_pins_changed(before, after.replace("geoserver_cloud_image_tag", "unknown"), keys))
+
     def test_reject_application_changes(self):
         release.validate_paths([release.LOCK, ".github/workflows/cloud-run-on-merge.yml"])
         with self.assertRaises(ValueError):
