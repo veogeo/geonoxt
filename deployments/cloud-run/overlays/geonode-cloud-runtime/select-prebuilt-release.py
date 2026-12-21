@@ -69,7 +69,7 @@ def main():
         return
     if image == previous.get("build", {}).get("prebuilt_image"):
         changed = git("diff", "--name-only", "--no-renames", args.before, args.head, "--").splitlines()
-        if not changed or not set(changed).issubset(RELEASE_METADATA):
+        if not changed or LOCK in changed or not set(changed).issubset(RELEASE_METADATA):
             print("prebuilt=false")
             return
     source, image, digest = validate_release(current)
