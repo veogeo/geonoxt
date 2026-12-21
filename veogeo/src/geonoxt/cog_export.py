@@ -16,10 +16,10 @@ from rest_framework.views import APIView
 from geonode.layers.models import Dataset
 from geonoxt.gsxt_rest import _dataset_typename, _has_permission, _print_auth_header
 from geonoxt.oauth import GeoNodeCloudJWTAuthentication
+from geonoxt.wcs_download import download_coverage
 
 logger = logging.getLogger(__name__)
 MAX_SIDE = 2048
-MAX_SOURCE_BYTES = 128 * 1024 * 1024
 EPSG = re.compile(r"EPSG:[0-9]{1,6}", re.IGNORECASE)
 
 
@@ -101,21 +101,7 @@ class DatasetCOGExportView(APIView):
         source = Path(directory.name) / "coverage.tif"
         result = Path(directory.name) / "export.tif"
         try:
-            with requests.get(
-                location.rstrip("/") + "/wcs", params=params,
-                headers={"Authorization": authorization}, stream=True,
-                timeout=(10, 60), allow_redirects=False,
-            ) as upstream:
-                if upstream.status_code != 200 or "tiff" not in upstream.headers.get("Content-Type", "").lower():
-                    directory.cleanup()
-                    return HttpResponse("GeoServer did not return a TIFF coverage.", status=502)
-                total = 0
-                with source.open("wb") as stream:
-                    for chunk in upstream.iter_content(1024 * 1024):
-                        total += len(chunk)
-                        if total > MAX_SOURCE_BYTES:
-                            raise ValueError("Coverage exceeds the export limit.")
-                        stream.write(chunk)
+            download_coverage(location, params, authorization, source)
             output = gdal.Translate(str(result), str(source), format="COG",
                                     creationOptions=["COMPRESS=DEFLATE", "BLOCKSIZE=512"])
             if output is None:
