@@ -17,6 +17,7 @@ RELEASE_METADATA = {
     "veogeo/cloud-automation/ISSUE-TRACKING.md",
     "deployments/cloud-run/content-lab/verify-print.py",
     "deployments/cloud-run/content-lab/catalogue-diagnostic.mjs",
+    "deployments/cloud-run/verification/catalogue-diagnostic.mjs",
 }
 
 
