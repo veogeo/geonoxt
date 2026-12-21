@@ -1,4 +1,7 @@
-from django.test import SimpleTestCase, override_settings
+from types import SimpleNamespace
+
+from django.test import RequestFactory, SimpleTestCase, override_settings
+from veogeo_geonode_api.public_docs import public_swagger
 
 
 class OpenAPIDocumentationTests(SimpleTestCase):
@@ -49,3 +52,21 @@ class OpenAPIDocumentationTests(SimpleTestCase):
         self.assertNotIn("/management/jobs/", public["paths"])
         self.assertTrue(all(set(operations) == {"get"} for operations in public["paths"].values()))
         self.assertEqual(public["paths"]["/userinfo/"]["get"]["security"], [{"BearerAuth": []}])
+
+    @override_settings(CSRF_COOKIE_HTTPONLY=True)
+    def test_swagger_only_embeds_masked_csrf_in_signed_in_https_full_mode(self):
+        cases = [(False, True, True, False), (True, False, True, False),
+                 (True, True, False, False), (True, True, True, True)]
+        for signed_in, full, secure, expected in cases:
+            with self.subTest(signed_in=signed_in, full=full, secure=secure):
+                path = "/api/v4/swagger/?" + ("schema=full" if full else "")
+                request = RequestFactory().get(path, secure=secure)
+                request.user = SimpleNamespace(is_authenticated=signed_in)
+                response = public_swagger(request)
+                self.assertIn("no-store", response["Cache-Control"])
+                if expected:
+                    self.assertRegex(response.content.decode(), r'data-csrf-token="[A-Za-z0-9]{64}"')
+                    self.assertIn(b'data-csrf-header="X-CSRFTOKEN"', response.content)
+                else:
+                    self.assertNotIn(b"data-csrf-token", response.content)
+                    self.assertNotIn(b"data-csrf-header", response.content)
