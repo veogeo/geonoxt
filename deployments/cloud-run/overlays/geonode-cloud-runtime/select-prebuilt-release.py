@@ -8,10 +8,17 @@ import subprocess
 
 LOCK = "deployments/cloud-run/overlays/geonode-cloud-runtime/environment.lock.json"
 BUNDLE_LOCK = "veogeo/cloud-automation/" + LOCK
+PROFILE_PINS = {
+    "veogeo/cloud-automation/overlays/veogeo-geonode-storages/local-storage.env.example": (
+        "NOXT_GEOSERVER_CLOUD_TAG", "NOXT_GEOSERVER_CLOUD_CONFIG_IMAGE", "NOXT_GEOSERVER_CLOUD_GATEWAY_IMAGE"),
+    "veogeo/cloud-automation/deployments/cloud-run/deployment-profile.tfvars": (
+        "geoserver_cloud_image_tag", "geoserver_cloud_base_image_tag"),
+}
 REGISTRY = "us-central1-docker.pkg.dev/geonoxt-dev-1/geonoxt-dev-images/geonoxt"
 # Release metadata and workflow changes do not alter the application runtime.
 RELEASE_METADATA = {
     LOCK,
+    *PROFILE_PINS,
     "veogeo/cloud-automation/deployments/cloud-run/overlays/geonode-cloud-runtime/environment.lock.json",
     "veogeo/cloud-automation/deployments/cloud-run/overlays/geonode-cloud-runtime/anonymous-permission-cache.md",
     "deployments/cloud-run/verification/viewer-proof.mjs",
@@ -64,6 +71,27 @@ def only_bundle_geoserver_pins_changed(previous, current):
     return bool(previous) and before == after
 
 
+def only_profile_pins_changed(previous, current, keys):
+    """Allow only the named GeoServer pin values to change in a profile."""
+    def without_pins(text):
+        for key in keys:
+            pattern = r"(?m)^(" + re.escape(key) + r"[ \t]*=[ \t]*)[^\n]*$"
+            text, count = re.subn(pattern, r"\g<1><pinned>", text)
+            if count != 1:
+                return None
+        return text
+
+    before, after = without_pins(previous), without_pins(current)
+    return before is not None and before == after
+
+
+def validate_profile_changes(before, head, paths):
+    for path, keys in PROFILE_PINS.items():
+        if path in paths and not only_profile_pins_changed(
+                git("show", f"{before}:{path}"), git("show", f"{head}:{path}"), keys):
+            raise ValueError("Prebuilt source differs in profile settings: " + path)
+
+
 def validate_paths(paths):
     unexpected = sorted(set(paths) - RELEASE_METADATA)
     if unexpected:
@@ -108,6 +136,7 @@ def main():
     subprocess.run(["git", "fetch", "--no-tags", "--depth=1", "origin", source], check=True)
     paths = git("diff", "--name-only", "--no-renames", source, args.head, "--").splitlines()
     validate_paths(paths)
+    validate_profile_changes(source, args.head, paths)
     print("prebuilt=true")
     print("source=" + source)
     print("digest=" + digest)
