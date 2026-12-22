@@ -8,6 +8,8 @@ La [tabla por operación](method-parity.csv) enumera 306 métodos de negocio del
 | Protocolo o cliente con alias v4 | 17 | El alias usa el mismo handler. Los clientes pueden migrar de URL sin cambiar método. |
 | Sin sustituto demostrado | 12 | Requiere diseñar la operación v4 o documentar la exclusión. |
 
+Entre las 294 filas con destino, 12 cambian de verbo HTTP. Por tanto, la igualdad de métodos todavía no está alcanzada. Los casos son `PUT → POST` en copia y subida de metadatos, `POST → DELETE` en borrado de miniatura y `PATCH → POST` en inicio o parada de jobs, incluidas variantes de formato. Estos cambios requieren decidir si se conserva el verbo antiguo mediante un alias explícito o si cada consumidor migra al nuevo contrato. No se debe declarar paridad de métodos mientras falten esos 12 y las 12 operaciones sin destino.
+
 La cifra 277 incluye 16 filas marcadas cubiertas con adaptación y 261 parciales en la auditoría original. La función antigua `POST /api/o/v4/tokeninfo` se había inventariado erróneamente como GET. Su cuerpo útil se procesa por POST y v4 ofrece `POST /api/v4/identity/token-info/`. Esta corrección cambia la lectura de la fila, sin aumentar el número total.
 
 ## Alias para contratos que conservan su handler
@@ -32,6 +34,6 @@ No se debe marcar paridad funcional completa hasta probar esas filas y comparar 
 
 ## Fuente y comprobaciones
 
-El código base inspeccionado es GeoNoXT `8333ed174e0f8b211a7901c2ac4a6263237da8ff`, descendiente de `ad24c615f75b77da1d3a692eb133dd058d365e3b`. El despliegue observado es Cloud Run `geonoxt-dev-geonode-00144-hb7` con el 100 % del tráfico. El alias se añade al overlay mantenido y a la entrada del contexto local. La inspección aislada resolvió los pares OAuth, sesión y MapStore al mismo handler. Dos pruebas de resolución pasaron. El contexto materializado contiene los alias.
+El código base inspeccionado es GeoNoXT `8333ed174e0f8b211a7901c2ac4a6263237da8ff`, descendiente de `ad24c615f75b77da1d3a692eb133dd058d365e3b`. El despliegue observado es Cloud Run `geonoxt-dev-geonode-00144-hb7` con el 100 % del tráfico. Artifact Registry vincula su digest de servicio con la etiqueta `git-8333ed174e0f8b211a7901c2ac4a6263237da8ff`. El alias se añade al overlay mantenido y a la entrada del contexto local. La inspección aislada resolvió los pares OAuth, sesión y MapStore al mismo handler. Dos pruebas de resolución pasaron. El contexto materializado contiene los alias.
 
 El verificador de `environment.lock.json` se ejecutó y detectó que el commit del checkout MapStore no coincide con el lock. No se construyó ni desplegó imagen. Las pruebas de resolución usaron las dependencias locales de inspección, que difieren de la imagen vigente. Falta probar los alias y sus respuestas en GCP después de alinear la procedencia de ambos perfiles con una selección deliberada de fuente.
