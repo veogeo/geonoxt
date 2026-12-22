@@ -1,15 +1,16 @@
 """The v4 transition URLs dispatch to the existing protocol handlers."""
 
 from importlib.util import find_spec
+from types import SimpleNamespace
 
-from django.test import SimpleTestCase
+from django.test import RequestFactory, SimpleTestCase
 from django.urls import resolve
 
 
 class ProtocolAliasTests(SimpleTestCase):
     def test_oauth_provider_aliases_keep_the_same_handler(self):
         for suffix in (
-            "authorize/", "token/", "revoke_token/", "introspect/",
+            "token/", "revoke_token/", "introspect/",
             ".well-known/openid-configuration/", ".well-known/jwks.json", "userinfo/",
         ):
             with self.subTest(suffix=suffix):
@@ -17,6 +18,23 @@ class ProtocolAliasTests(SimpleTestCase):
                 alias = resolve(f"/api/v4/o/{suffix}").func
                 self.assertIs(original.view_class, alias.view_class)
                 self.assertEqual(original.view_initkwargs, alias.view_initkwargs)
+
+    def test_authorize_rejects_put_only_on_v4(self):
+        original = resolve("/o/authorize/").func.view_class
+        alias = resolve("/api/v4/o/authorize/").func
+        self.assertTrue(issubclass(alias.view_class, original))
+        self.assertIn("put", original.http_method_names)
+        self.assertNotIn("put", alias.view_class.http_method_names)
+        self.assertIn("get", alias.view_class.http_method_names)
+        self.assertIn("post", alias.view_class.http_method_names)
+
+        request = RequestFactory().put("/api/v4/o/authorize/")
+        request.user = SimpleNamespace(is_authenticated=True)
+        response = alias(request)
+        self.assertEqual(response.status_code, 405)
+        self.assertIn("GET", response["Allow"])
+        self.assertIn("POST", response["Allow"])
+        self.assertNotIn("PUT", response["Allow"])
 
     def test_cloud_run_oidc_handlers_are_aliased_when_installed(self):
         if find_spec("geonoxt") is None or find_spec("geonoxt.oidc_logout") is None:

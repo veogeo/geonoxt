@@ -5,10 +5,11 @@ La [tabla por operación](method-parity.csv) enumera 306 métodos de negocio del
 | Estado | Filas | Lectura |
 | --- | ---: | --- |
 | Operación v4 directa o alternativa parcial | 277 | Hay ruta candidata. Verificar cada contrato y sus consumidores. |
-| Protocolo o cliente con alias v4 | 17 | El alias usa el mismo handler. Los clientes pueden migrar de URL sin cambiar método. |
+| Protocolo o cliente con alias v4 | 16 | El alias usa el mismo handler. Los clientes pueden migrar de URL sin cambiar método. |
 | Sin sustituto demostrado | 12 | Requiere diseñar la operación v4 o documentar la exclusión. |
+| Exclusión deliberada de PUT en authorize v4 | 1 | El proveedor histórico conserva el verbo heredado. V4 responde 405. |
 
-Entre las 294 filas con destino, 12 cambian de verbo HTTP. Por tanto, la igualdad de métodos todavía no está alcanzada. Los casos son `PUT → POST` en copia y subida de metadatos, `POST → DELETE` en borrado de miniatura y `PATCH → POST` en inicio o parada de jobs, incluidas variantes de formato. Estos cambios requieren decidir si se conserva el verbo antiguo mediante un alias explícito o si cada consumidor migra al nuevo contrato. No se debe declarar paridad de métodos mientras falten esos 12 y las 12 operaciones sin destino.
+Entre las 293 filas con destino, 12 cambian de verbo HTTP. Por tanto, la igualdad de métodos todavía no está alcanzada. Los casos son `PUT → POST` en copia y subida de metadatos, `POST → DELETE` en borrado de miniatura y `PATCH → POST` en inicio o parada de jobs, incluidas variantes de formato. Estos cambios requieren decidir si se conserva el verbo antiguo mediante un alias explícito o si cada consumidor migra al nuevo contrato. No se debe declarar paridad de métodos mientras falten esos 12 y las 12 operaciones sin destino.
 
 La cifra 277 incluye 16 filas marcadas cubiertas con adaptación y 261 parciales en la auditoría original. La función antigua `POST /api/o/v4/tokeninfo` se había inventariado erróneamente como GET. Su cuerpo útil se procesa por POST y v4 ofrece `POST /api/v4/identity/token-info/`. Esta corrección cambia la lectura de la fila, sin aumentar el número total.
 
@@ -16,12 +17,14 @@ La cifra 277 incluye 16 filas marcadas cubiertas con adaptación y 261 parciales
 
 | Origen | Alias v4 | Manejador y alcance |
 | --- | --- | --- |
-| `/o/authorize/`, `/o/token/`, `/o/revoke_token/`, `/o/introspect/`, `/o/userinfo/`, descubrimiento y JWKS | Mismas subrutas bajo `/api/v4/o/` | Vistas del proveedor OAuth/OIDC. Conservan métodos y validación. Las rutas `/o/` y sus nombres canónicos permanecen disponibles durante la migración. |
+| `/o/authorize/`, `/o/token/`, `/o/revoke_token/`, `/o/introspect/`, `/o/userinfo/`, descubrimiento y JWKS | Mismas subrutas bajo `/api/v4/o/` | Vistas del proveedor OAuth/OIDC. Conservan métodos y validación, salvo PUT en authorize v4. Las rutas `/o/` y sus nombres canónicos permanecen disponibles durante la migración. |
 | `/o/logout/` y descubrimiento OIDC especial del perfil Cloud Run | `/api/v4/o/logout/` y `/api/v4/o/.well-known/openid-configuration/` | Vistas especializadas del perfil Cloud Run cuando el módulo está instalado. El documento de descubrimiento sigue publicando el emisor y logout canónicos. |
 | `/api/v2/api-auth/login/`, `/api/v2/api-auth/logout/` | `/api/v4/api-auth/login/`, `/api/v4/api-auth/logout/` | Las mismas vistas de sesión Django/DRF y sus controles CSRF. |
 | `/api/v2/reqrules`, `/api/v2/oidc/config` | `/api/v4/reqrules`, `/api/v4/oidc/config` | Las mismas vistas de MapStore cuando está instalado. |
 
-En `/o/authorize/` y su alias, `PUT` figura en el router porque la vista hereda `ProcessFormView.put()`, que llama a `post()`. El flujo OAuth documentado utiliza GET para presentar la autorización y POST para enviar la decisión. El éxito de PUT con un cuerpo de formulario no está demostrado.
+La ruta original `/o/authorize/` conserva el PUT heredado de `ProcessFormView`, que llama a `post()`. El flujo OAuth documentado utiliza GET para presentar la autorización y POST para enviar la decisión. Solo en `/api/v4/o/authorize/` se excluye PUT y se responde 405. Se evita publicar un verbo sin flujo OAuth propio en la nueva API.
+
+En `/api/v4/o/introspect/`, GET toma `token` de la URL y POST del cuerpo del formulario. El proveedor implementa ambos. Se recomienda POST para evitar tokens en URLs. En `/api/v4/o/userinfo/`, GET y POST están implementados explícitamente y comparten la función que genera la respuesta.
 
 Los alias mantienen el contrato del protocolo o cliente original. Se usan dentro de `/api/v4/` como paso de migración. Las colecciones de datos v4 siguen usando JSON:API y sus parámetros propios.
 
