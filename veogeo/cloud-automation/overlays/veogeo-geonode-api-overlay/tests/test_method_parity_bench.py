@@ -93,8 +93,8 @@ class MethodParityBenchTests(SimpleTestCase):
                     else:
                         self.fail(f"No method metadata on v4 callback for {target}")
                 targets += 1
-        self.assertEqual(targets, 304)
-        self.assertEqual(len(unsupported), 13)
+        self.assertEqual(targets, 309)
+        self.assertEqual(len(unsupported), 6)
         self.assertIn(("PUT", "/o/authorize/"), unsupported)
 
     def test_all_legacy_route_templates_still_resolve(self):
@@ -116,13 +116,6 @@ class MethodParityBenchTests(SimpleTestCase):
         gaps = {(row["metodo_anterior"], row["ruta_anterior"]) for row in ROWS if not row["operaciones_v4"]}
         self.assertEqual(gaps, {
             ("PUT", "/o/authorize/"),
-            ("DELETE", "/api/v2/resources/{pk}/extra_metadata/"),
-            ("POST", "/api/v2/resources/{pk}/extra_metadata/"),
-            ("GET", "/api/v2/resources/{pk}/data/"),
-            ("GET", "/api/v2/datasets/{pk}/data/"),
-            ("GET", "/api/v2/documents/{pk}/data/"),
-            ("POST", "/api/v2/management/commands/"),
-            ("POST", "/api/v2/management/commands/{cmd_name}/"),
             *(("POST", f"/api/v2/metadata/autocomplete/{kind}") for kind in
               ("users", "resources", "regions", "hkeywords", "groups")),
         })

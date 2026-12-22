@@ -5,9 +5,9 @@ La [tabla completa](compatibility-bench.csv) tiene una fila identificada por `M0
 | Cobertura | Cantidad | Evidencia actual |
 | --- | ---: | --- |
 | Operaciones anteriores inventariadas | 306 | Rutas resueltas con `django.urls.resolve()` en el entorno de inspección. |
-| Operaciones con al menos un destino v4 | 293 | 304 pares de verbo y ruta resueltos; algunos orígenes tienen varios destinos según tipo o uso. |
-| Operaciones sin destino demostrado | 12 | Marcadas `SIN DESTINO`; no cuentan como equivalentes. |
-| Exclusión intencional | 1 | `PUT /o/authorize/` se conserva en el proveedor anterior y se rechaza en el alias v4. |
+| Operaciones con al menos un destino v4 | 300 | 309 pares de verbo y ruta resueltos; algunos orígenes tienen varios destinos según tipo o uso. |
+| Operaciones sin destino demostrado | 0 | Los destinos nuevos requieren todavía comparación funcional. |
+| Exclusiones intencionales | 6 | `PUT /o/authorize/` y cinco POST de Select2 sin creación configurada. |
 | Comparaciones completas de cuerpos, permisos, respuesta y efectos | 0 de 306 | No se ha ejecutado un pase exhaustivo con fixtures en la revisión desplegada. La columna `resultado_funcional_en_revision_vigente` nunca dice `PASS`. |
 
 ## Qué significa cada columna
@@ -16,7 +16,7 @@ La [tabla completa](compatibility-bench.csv) tiene una fila identificada por `M0
 
 `adaptacion_de_llamada_y_respuesta` especifica el cambio conocido de verbo, URL, filtro, ID o envoltura. Donde dice “verificar”, la equivalencia es sólo una hipótesis. Para OAuth y otros alias del mismo handler se debe conservar el protocolo original, sin convertirlo a JSON:API. Para colecciones de datos v4 se debe usar su contrato JSON:API y validar `data`, `attributes`, `relationships`, paginación y errores según el caso. El cambio `POST /api/o/v4/tokeninfo` → `POST /api/v4/identity/token-info/` mantiene el verbo y usa el nombre de acción v4 con guiones; las rutas anteriores permanecen intactas.
 
-`resultado_ruta_y_verbo_local=PASS` significa únicamente que Django resolvió la ruta y la vista v4 anuncia el verbo. Una sonda `OPTIONS` recorrió los 304 destinos: 220 respondieron 200 y anunciaron el verbo, 82 respondieron 401 y lo anunciaron, y los 2 casos de `/o/authorize/` redirigieron al login con 302 (su verbo se comprobó en la clase). **No prueba** serialización, autenticación, reglas de objeto, ejecución de tareas ni igualdad funcional. `resultado_funcional_en_revision_vigente=NO EJECUTADO` conserva esa distinción. El banco automático es [`tests/test_method_parity_bench.py`](../tests/test_method_parity_bench.py): impide perder una fila, un destino, un verbo o una brecha conocida. Se ejecutó con el cargador local de inspección y sus dependencias; no es la imagen Cloud Run.
+`resultado_ruta_y_verbo_local=PASS` significa únicamente que Django resolvió la ruta y la vista v4 anuncia el verbo. Una sonda `OPTIONS` recorre los 309 destinos y verifica el encabezado `Allow`; los dos casos de `/o/authorize/` redirigen al login y su verbo se comprueba en la clase. **No prueba** serialización, autenticación, reglas de objeto, ejecución de tareas ni igualdad funcional. `resultado_funcional_en_revision_vigente=NO EJECUTADO` conserva esa distinción. El banco automático es [`tests/test_method_parity_bench.py`](../tests/test_method_parity_bench.py): impide perder una fila, un destino, un verbo o una exclusión conocida. Se ejecutó con el cargador local de inspección y sus dependencias; no es la imagen Cloud Run.
 
 ## Pase funcional necesario en GCP
 
@@ -24,7 +24,7 @@ Para cada `Mnnn` con destino, usar el cuerpo y los parámetros específicos de l
 
 La fila se puede marcar `PASS` sólo si la comparación funcional está documentada con revisión Cloud Run, digest de imagen, fecha, identidad de prueba y evidencia sin secretos. Marcar `FAIL` con diferencia reproducible, `BLOCKED` si falta plugin/fixture/permiso y `N/A` únicamente si se decidió excluir el comportamiento. Los casos que cambian verbo deben probar el nuevo verbo y su cuerpo, no asumir que un `OPTIONS` exitoso equivale a una operación. Para `M287` (`executionrequest/{pk}`), resolver el UUID de ejecución antes de llamar a `/api/v4/executions/{uuid}/`.
 
-Las 12 operaciones sin destino requieren diseño o exclusión explícita antes de declarar paridad funcional: escritura en lote de `extra_metadata`, descarga `data/` para tres tipos, comandos directos de gestión y cinco `POST` de autocomplete. `PUT /o/authorize/` es una exclusión deliberada sólo en v4. Las APIs originales no deben modificarse al cerrar esas brechas.
+Las siete operaciones anteriormente sin destino funcional ahora tienen una adaptación: lote sparse para `extra_metadata`, lectura del `blob` por `configuration/` y creación de jobs permitidos. Los cinco `POST` de autocomplete no tenían creación configurada en el proveedor Select2; junto con `PUT /o/authorize/` son exclusiones deliberadas sólo en v4. Los límites nuevos (100 elementos por lote, catálogo de comandos permitido y argumentos fijos) se deben probar con consumidores antes de declarar conformidad. Las APIs originales permanecen intactas.
 
 ## Ejecución del gate de contrato
 

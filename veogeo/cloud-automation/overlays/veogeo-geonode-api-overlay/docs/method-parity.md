@@ -6,14 +6,14 @@ El [banco de compatibilidad](compatibility-bench.md) añade una tabla ejecutable
 
 | Estado | Filas | Lectura |
 | --- | ---: | --- |
-| Operación v4 directa o alternativa parcial | 277 | Hay ruta candidata. Verificar cada contrato y sus consumidores. |
+| Operación v4 directa o alternativa parcial | 284 | Hay ruta candidata. Verificar cada contrato y sus consumidores. |
 | Protocolo o cliente con alias v4 | 16 | El alias usa el mismo handler. Los clientes pueden migrar de URL sin cambiar método. |
-| Sin sustituto demostrado | 12 | Requiere diseñar la operación v4 o documentar la exclusión. |
-| Exclusión deliberada de PUT en authorize v4 | 1 | El proveedor histórico conserva el verbo heredado. V4 responde 405. |
+| Sin sustituto demostrado | 0 | Las correspondencias nuevas todavía requieren prueba funcional. |
+| Exclusiones deliberadas en v4 | 6 | PUT heredado de authorize y cinco POST de Select2 sin creación configurada. |
 
-Entre las 293 filas con destino, 12 cambian de verbo HTTP. Por tanto, la igualdad de métodos todavía no está alcanzada. Los casos son `PUT → POST` en copia y subida de metadatos, `POST → DELETE` en borrado de miniatura y `PATCH → POST` en inicio o parada de jobs, incluidas variantes de formato. Estos cambios requieren decidir si se conserva el verbo antiguo mediante un alias explícito o si cada consumidor migra al nuevo contrato. No se debe declarar paridad de métodos mientras falten esos 12 y las 12 operaciones sin destino.
+Entre las 300 filas con destino, 12 cambian de verbo HTTP. Los casos son `PUT → POST` en copia y subida de metadatos, `POST → DELETE` en borrado de miniatura y `PATCH → POST` en inicio o parada de jobs, incluidas variantes de formato. La paridad funcional requiere comprobar la adaptación del verbo, cuerpo y efectos. Los comandos arbitrarios y los lotes de más de 100 sparse fields no tienen equivalencia deliberadamente.
 
-La cifra 277 incluye 16 filas marcadas cubiertas con adaptación y 261 parciales en la auditoría original. La función antigua `POST /api/o/v4/tokeninfo` se había inventariado erróneamente como GET. Su cuerpo útil se procesa por POST y v4 ofrece `POST /api/v4/identity/token-info/`. Esta corrección cambia la lectura de la fila, sin aumentar el número total.
+La cifra 284 incluye 16 filas marcadas cubiertas con adaptación y 268 parciales. La función antigua `POST /api/o/v4/tokeninfo` se había inventariado erróneamente como GET. Su cuerpo útil se procesa por POST y v4 ofrece `POST /api/v4/identity/token-info/`. Esta corrección cambia la lectura de la fila, sin aumentar el número total.
 
 ## Alias para contratos que conservan su handler
 
@@ -30,14 +30,15 @@ En `/api/v4/o/introspect/`, GET toma `token` de la URL y POST del cuerpo del for
 
 Los alias mantienen el contrato del protocolo o cliente original. Se usan dentro de `/api/v4/` como paso de migración. Las colecciones de datos v4 siguen usando JSON:API y sus parámetros propios.
 
-## Filas todavía sin sustituto demostrado
+## Resolución de las antiguas brechas
 
-- `POST` y `DELETE` de `/api/v2/resources/{pk}/extra_metadata/`. V4 gestiona claves sparse individuales. Falta una operación de lote que preserve los efectos necesarios.
-- `GET` de `/data/` para recursos, datasets y documentos. Revisar si cada consumidor requiere descarga, enlace o configuración.
-- `POST` de comandos de gestión antiguos, en colección y detalle. V4 admite jobs de comandos permitidos. Falta decidir si algún consumidor necesita ejecución directa.
-- Cinco rutas Select2 de autocompletado con `POST`. La vista hereda ese método. Falta comprobar si un consumidor lo usa para creación o búsqueda y definir el contrato v4 correspondiente.
+- `GET`, `POST`, `PUT` y `DELETE` de `extra_metadata/` se adaptan al lote JSON:API `/api/v4/metadata/instances/{pk}/sparse/bulk/`. GET enumera, POST crea claves `extra_N`, PUT y DELETE reciben IDs de filas. Prevalidación atómica, permiso de metadatos y máximo 100 elementos. El endpoint antiguo permanece sin cambios.
+- Los tres `GET /data/` leen `ResourceBase.blob` por `DataBlobSerializer`. En v4 el mismo valor se lee en `data.attributes.configuration` de `/api/v4/resources/{pk}/configuration/`.
+- Ambos `POST /management/commands/` crean jobs. V4 usa `POST /api/v4/management/jobs/` con `data.attributes.command` igual a una clave configurada y `autostart` opcional. Los argumentos del comando están fijados en el servidor. No se ofrece ejecución arbitraria.
+- Los cinco `POST` de Select2 son métodos heredados de `Select2QuerySetView.post`; las subclases no configuran `create_field`. Sin permiso responden 403 y con permiso carecen del campo requerido para crear. V4 conserva sólo la búsqueda `GET` y responde 405 a POST. Es una exclusión, no una función pendiente.
+- `PUT /o/authorize/` delega en POST por herencia de Django. V4 conserva GET/POST y rechaza PUT; la ruta original no se toca.
 
-No se debe marcar paridad funcional completa hasta probar esas filas y comparar autorizaciones, cuerpos, respuestas y efectos de las filas parciales.
+No se debe marcar paridad funcional completa hasta probar estas adaptaciones y comparar autorizaciones, cuerpos, respuestas y efectos de las filas parciales en la revisión desplegada.
 
 ## Fuente y comprobaciones
 
