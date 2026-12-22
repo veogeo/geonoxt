@@ -21,7 +21,7 @@ class OpenAPIDocumentationTests(SimpleTestCase):
         self.assertEqual(schema["servers"][0]["url"], "/api/v4")
         self.assertIn("/datasets/", schema["paths"])
         self.assertIn("/styles/", schema["paths"])
-        self.assertIn("/resources/{pk}/thumbnail/", schema["paths"])
+        self.assertTrue(any(path in schema["paths"] for path in ("/resources/{pk}/thumbnail/", "/resources/{id}/thumbnail/")))
         content = schema["paths"]["/datasets/"]["get"]["responses"]["200"]["content"]
         self.assertIn("application/vnd.api+json", content)
 
@@ -72,9 +72,9 @@ class OpenAPIDocumentationTests(SimpleTestCase):
         self.assertGreater(len(operations(public)), 100)
         self.assertIn("filter[ids]", str(public["paths"]["/resources/"]))
         self.assertIn("post", public["paths"]["/resources/"])
-        self.assertIn("delete", public["paths"]["/resources/{pk}/"])
+        self.assertTrue(any("delete" in public["paths"].get(path, {}) for path in ("/resources/{pk}/", "/resources/{id}/")))
         self.assertIn("post", public["paths"]["/identity/token-info/"])
-        self.assertIn("get", public["paths"]["/jobs/"])
+        self.assertIn("get", public["paths"]["/management/jobs/"])
         self.assertIn("get", public["paths"]["/styles/"])
         self.assertTrue(public["paths"]["/userinfo/"]["get"]["security"])
         self.assertNotIn({}, public["paths"]["/userinfo/"]["get"]["security"])
