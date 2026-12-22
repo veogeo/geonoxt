@@ -7,6 +7,7 @@ from django.utils.decorators import method_decorator
 from django.views.decorators.cache import never_cache
 from drf_spectacular.extensions import OpenApiAuthenticationExtension
 from drf_spectacular.openapi import AutoSchema
+from drf_spectacular.utils import OpenApiParameter
 from rest_framework import serializers
 from rest_framework.exceptions import PermissionDenied
 from rest_framework.permissions import AllowAny
@@ -51,6 +52,32 @@ class JSONAPIAutoSchema(AutoSchema):
 
     def _uses_jsonapi(self):
         return JSONAPI_MEDIA_TYPE in self.map_renderers("media_type")
+
+    def get_override_parameters(self):
+        parameters = list(super().get_override_parameters())
+        # These APIViews use the declared plugin filter grammar rather than
+        # DRF generic-view filter backends. Preserve the same static query
+        # contract in OpenAPI for installed collection roots.
+        if self.method != "GET":
+            return parameters
+        path = self.path.strip("/")
+        if "/" in path:
+            return parameters
+        from .api_urls import discovery
+        contract = discovery.view_initkwargs["collections"].get(path, {})
+        existing = {parameter.name for parameter in parameters if isinstance(parameter, OpenApiParameter)}
+        for name in contract.get("filters", []):
+            if name not in existing:
+                parameters.append(OpenApiParameter(name, str, description="JSON:API collection filter."))
+        if contract.get("sort") and "sort" not in existing:
+            parameters.append(OpenApiParameter("sort", str, description="Ordering fields: " + ", ".join(contract["sort"])))
+        pagination = contract.get("pagination")
+        if pagination:
+            if "page[number]" not in existing:
+                parameters.append(OpenApiParameter("page[number]", int, description="Page number, starting at 1."))
+            if "page[size]" not in existing:
+                parameters.append(OpenApiParameter("page[size]", int, description=f"Page size, up to {pagination['max-size']}."))
+        return parameters
 
     def get_request_serializer(self):
         if not self._uses_jsonapi() or self.method not in {"POST", "PUT", "PATCH"}:

@@ -1,7 +1,10 @@
 from types import SimpleNamespace
+from unittest.mock import patch
 
 from django.test import RequestFactory, SimpleTestCase, override_settings
-from veogeo_geonode_api.public_docs import public_swagger
+from django.urls import resolve
+from rest_framework.test import APIRequestFactory, force_authenticate
+from veogeo_geonode_api.public_docs import _public_contract, public_schema, public_swagger
 
 
 class OpenAPIDocumentationTests(SimpleTestCase):
@@ -41,21 +44,83 @@ class OpenAPIDocumentationTests(SimpleTestCase):
         self.assertEqual(self.get_api("/api/v4/docs-assets/unlisted.js").status_code, 404)
 
     @override_settings(API_LOCKDOWN=True)
-    def test_lockdown_preserves_full_schema_but_allows_public_docs(self):
+    def test_lockdown_keeps_api_protected_but_public_catalog_is_complete(self):
         self.assertEqual(self.get_api("/api/v4/openapi.json").status_code, 403)
         for name in ("swagger/", "redoc/"):
-            self.assertEqual(self.get_api(f"/api/v4/{name}").status_code, 200)
-        public = self.get_api("/api/v4/openapi-public.json").json()
+            response = self.get_api(f"/api/v4/{name}")
+            self.assertContains(response, "../openapi-public.json")
+            self.assertIn("no-store", response["Cache-Control"])
+
+        response = self.get_api("/api/v4/openapi-public.json")
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("no-store", response["Cache-Control"])
+        public = response.json()
         self.assertEqual(public["openapi"], "3.1.0")
+        self.assertEqual(public["servers"], [{"url": "/api/v4"}])
+        request = APIRequestFactory().get("/api/v4/openapi.json")
+        force_authenticate(request, user=SimpleNamespace(is_authenticated=True))
+        full = resolve("/api/v4/openapi.json").func(request)
+        full.render()
+        self.assertEqual(full.status_code, 200)
+        full = full.data
+
+        def operations(schema):
+            return {(path, method) for path, item in schema["paths"].items()
+                    for method in item if method in {"get", "post", "put", "patch", "delete"}}
+
+        self.assertEqual(operations(public), operations(full))
+        self.assertGreater(len(operations(public)), 100)
         self.assertIn("filter[ids]", str(public["paths"]["/resources/"]))
-        self.assertNotIn("/identity/token-info/", public["paths"])
-        self.assertNotIn("/management/jobs/", public["paths"])
-        self.assertTrue(all(set(operations) == {"get"} for operations in public["paths"].values()))
-        self.assertEqual(public["paths"]["/userinfo/"]["get"]["security"], [{"BearerAuth": []}])
+        self.assertIn("post", public["paths"]["/resources/"])
+        self.assertIn("delete", public["paths"]["/resources/{pk}/"])
+        self.assertIn("post", public["paths"]["/identity/token-info/"])
+        self.assertIn("get", public["paths"]["/jobs/"])
+        self.assertIn("get", public["paths"]["/styles/"])
+        self.assertTrue(public["paths"]["/userinfo/"]["get"]["security"])
+        self.assertNotIn({}, public["paths"]["/userinfo/"]["get"]["security"])
+        self.assertTrue(all(not path.startswith(("/api/v2/", "/admin/", "/api/v4/"))
+                            for path in public["paths"]))
+        # Having the contract does not allow access to privileged operations.
+        self.assertIn(self.get_api("/api/v4/userinfo/").status_code, (401, 403))
+        self.assertIn(self.client.post("/api/v4/identity/token-info/", HTTP_HOST="api",
+                                       data={"token": "fixture"}).status_code, (401, 403))
+
+    def test_public_redaction_does_not_drop_named_properties_or_responses(self):
+        schema = {
+            "servers": [{"url": "https://internal.example"}],
+            "paths": {"/items/": {"post": {
+                "example": {"secret": "FIXTURE-SENSITIVE"},
+                "responses": {"default": {"description": "Fallback response"}},
+            }}},
+            "components": {"schemas": {"Item": {
+                "properties": {
+                    "default": {"type": "string", "default": "FIXTURE-SENSITIVE"},
+                    "examples": {"type": "object", "examples": ["FIXTURE-SENSITIVE"]},
+                },
+            }}},
+        }
+        public = _public_contract(schema)
+        self.assertEqual(public["servers"], [{"url": "/api/v4"}])
+        self.assertNotIn("FIXTURE-SENSITIVE", str(public))
+        self.assertIn("default", public["paths"]["/items/"]["post"]["responses"])
+        self.assertEqual(set(public["components"]["schemas"]["Item"]["properties"]), {"default", "examples"})
+
+    @override_settings(API_LOCKDOWN=True)
+    def test_public_generation_uses_no_caller_context(self):
+        with patch("veogeo_geonode_api.public_docs.OpenAPISchemaView.generator_class") as factory:
+            factory.return_value.get_schema.return_value = {
+                "openapi": "3.1.0", "info": {"title": "fixture"}, "paths": {},
+            }
+            response = public_schema(RequestFactory().get("/api/v4/openapi-public.json",
+                                                         HTTP_AUTHORIZATION="Bearer FIXTURE"))
+            self.assertEqual(response.status_code, 200)
+            factory.assert_called_once_with(urlconf="veogeo_geonode_api.api_urls")
+            factory.return_value.get_schema.assert_called_once_with(request=None, public=True)
 
     @override_settings(CSRF_COOKIE_HTTPONLY=True)
-    def test_swagger_only_embeds_masked_csrf_in_signed_in_https_full_mode(self):
-        cases = [(False, True, True, False), (True, False, True, False),
+    def test_swagger_only_embeds_masked_csrf_in_signed_in_https(self):
+        cases = [(False, True, True, False), (False, False, True, False),
+                 (True, False, True, True), (True, False, False, False),
                  (True, True, False, False), (True, True, True, True)]
         for signed_in, full, secure, expected in cases:
             with self.subTest(signed_in=signed_in, full=full, secure=secure):

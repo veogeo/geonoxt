@@ -1,24 +1,19 @@
-"""Public, read-only API documentation; never introspects private operations."""
+"""Public API reference; documented operations retain their own access checks."""
 from importlib.resources import files
 
 from django.conf import settings
 from django.contrib.auth.decorators import login_not_required
 from django.http import FileResponse, Http404, HttpResponse, JsonResponse
 from django.middleware.csrf import get_token
-from django.urls import NoReverseMatch, Resolver404, resolve, reverse
+from django.urls import NoReverseMatch, reverse
 from django.utils.html import format_html
 from django.views.decorators.cache import never_cache
 from urllib.parse import urlencode
 from django.views.decorators.http import require_safe
 
+from .openapi import OpenAPISchemaView
+
 BASE_PATH = "/api/v4"
-COLLECTIONS = {
-    "resources": ("resource-list", "List visible resources"),
-    "datasets": ("dataset-list", "List visible datasets"),
-    "maps": ("map-list", "List visible maps"),
-    "documents": ("document-list", "List visible documents"),
-    "geoapps": ("geoapp-list", "List visible GeoApps"),
-}
 ASSETS = {
     "swagger-ui.css": ("swagger-ui-dist/swagger-ui.css", "text/css"),
     "swagger-ui-bundle.js": ("swagger-ui-dist/swagger-ui-bundle.js", "text/javascript"),
@@ -37,7 +32,7 @@ SwaggerUIBundle({
     if (auth && target.protocol !== "https:") throw new Error("Use HTTPS for authenticated API requests");
     const method = String(request.method || "GET").toUpperCase();
     const safe = ["GET", "HEAD", "OPTIONS", "TRACE"].includes(method);
-    if (docs.schema === "../openapi.json" && docs.csrfToken && docs.csrfHeader &&
+    if (docs.csrfToken && docs.csrfHeader &&
         target.protocol === "https:" && !safe && target.pathname.startsWith("/api/v4/") &&
         !/^\/api\/v4\/(?:swagger(?:\/|$)|redoc(?:\/|$)|docs-assets(?:\/|$)|openapi(?:-public)?\.json$)/.test(target.pathname) &&
         !/%(?:2e|2f|5c|25)/i.test(target.pathname)) {
@@ -52,70 +47,55 @@ SwaggerUIBundle({
 });"""
 
 
-def _is_installed(name, route_name, namespace):
-    try:
-        match = resolve(f"{BASE_PATH}/{name}/")
-    except Resolver404:
-        return False
-    return match.url_name == route_name and namespace in match.namespaces
+# These OpenAPI objects are name-indexed maps, not annotation objects. For
+# example, a schema property named "default" or a response named "default"
+# remains a meaningful part of the contract after removing literal examples.
+_NAME_MAPS = frozenset({
+    "paths", "properties", "patternProperties", "$defs", "definitions",
+    "dependentSchemas", "schemas", "parameters", "headers", "responses",
+    "requestBodies", "callbacks", "links", "securitySchemes", "content",
+    "encoding", "webhooks",
+})
+
+
+def _public_contract(node, *, name_map=False):
+    """Copy structure, not example/default payloads or deployment URLs."""
+    if isinstance(node, list):
+        return [_public_contract(item) for item in node]
+    if not isinstance(node, dict):
+        return node
+    if name_map:
+        return {name: _public_contract(value) for name, value in node.items()}
+    result = {}
+    for key, value in node.items():
+        if key in {"example", "examples", "default", "externalDocs"}:
+            continue
+        if key == "servers":
+            result[key] = [{"url": BASE_PATH}]
+        else:
+            result[key] = _public_contract(value, name_map=key in _NAME_MAPS and isinstance(value, dict))
+    return result
 
 
 @login_not_required
 @require_safe
+@never_cache
 def public_schema(request):
-    bearer = [{"BearerAuth": []}]
-    paths = {}
-    for name, (route, summary) in COLLECTIONS.items():
-        if not _is_installed(name, route, "veogeo_resources_v4"):
-            continue
-        paths[f"/{name}/"] = {"get": {
-            "operationId": f"list_{name}",
-            "summary": summary,
-            "security": bearer + [{}],
-            "parameters": [{
-                "name": "filter[ids]",
-                "in": "query",
-                "schema": {"type": "string"},
-                "description": "Comma-separated positive resource IDs.",
-            }],
-            "responses": {
-                "200": {
-                    "description": "Visible resources in a JSON:API document.",
-                    "content": {"application/vnd.api+json": {
-                        "schema": {"type": "object", "required": ["data"],
-                                   "properties": {"data": {"type": "array", "items": {"type": "object"}}}},
-                    }},
-                },
-                "401": {"description": "Invalid bearer token."},
-                "403": {"description": "Permission denied."},
-            },
-        }}
-    if _is_installed("userinfo", "userinfo", "veogeo_identity_v4"):
-        paths["/userinfo/"] = {"get": {
-            "operationId": "read_own_userinfo",
-            "summary": "Read the signed-in user's own information",
-            "security": bearer,
-            "responses": {
-                "200": {"description": "Current user's own information."},
-                "401": {"description": "Authentication required."},
-                "403": {"description": "Permission denied."},
-            },
-        }}
-    return JsonResponse({
-        "openapi": "3.1.0",
-        "info": {
-            "title": "GeoNoXT API v4 — Public reference",
-            "version": "4",
-            "description": (
-                "Read-only public reference. For protected requests, open Authorization in Swagger "
-                "and provide an existing GeoNoXT access token over HTTPS. "
-                "API permissions still apply. ReDoc is reference-only."
-            ),
-        },
-        "servers": [{"url": BASE_PATH}],
-        "paths": paths,
-        "components": {"securitySchemes": {"BearerAuth": {"type": "http", "scheme": "bearer"}}},
-    })
+    # Use the same generator and installed v4 URLConf as the full reference.
+    # In particular, do not pass the caller's request/User/headers or invoke
+    # API operations. Public means "document all operations", not "allow them".
+    generator = OpenAPISchemaView.generator_class(urlconf=OpenAPISchemaView.urlconf)
+    schema = _public_contract(generator.get_schema(request=None, public=True))
+    schema["servers"] = [{"url": BASE_PATH}]
+    schema["info"]["title"] = "GeoNoXT API v4 — API reference"
+    schema["info"]["description"] = (
+        "Complete reference of the installed API v4 routes. "
+        "Sign in to GeoNoXT or use Authorize in Swagger with an existing access token over HTTPS. "
+        "Each request still enforces its own authentication, authorization and resource permissions. "
+        "Service-only operations may require additional credentials. "
+        "ReDoc is reference-only."
+    )
+    return JsonResponse(schema)
 
 
 def _html(body):
@@ -143,8 +123,8 @@ def _docs_mode(request, route):
             login = reverse("account_login")
         except NoReverseMatch:
             login = None
-        link = (format_html('<nav><a href="{}?{}">Sign in for the full reference</a></nav>',
-                            login, urlencode({"next": target + "?schema=full"}))
+        link = (format_html('<nav><a href="{}?{}">Sign in to make authenticated requests</a></nav>',
+                            login, urlencode({"next": target}))
                 if login and login.startswith("/") and not login.startswith("//") else "")
     return ("../openapi.json" if full else "../openapi-public.json"), link
 
@@ -155,14 +135,14 @@ def _docs_mode(request, route):
 def public_swagger(request):
     schema, navigation = _docs_mode(request, "api-v4-swagger")
     csrf = ""
-    if schema == "../openapi.json" and request.is_secure():
+    if getattr(getattr(request, "user", None), "is_authenticated", False) and request.is_secure():
         header = settings.CSRF_HEADER_NAME.removeprefix("HTTP_").replace("_", "-")
         csrf = format_html(' data-csrf-token="{}" data-csrf-header="{}"', get_token(request), header)
     return _html(format_html(
         '{}<link rel="stylesheet" href="../docs-assets/swagger-ui.css">'
         '<div id="swagger-ui" data-schema="{}"{}></div>'
         '<script src="../docs-assets/swagger-ui-bundle.js"></script>'
-        '<script src="../docs-assets/swagger-init.js?v=2"></script>', navigation, schema, csrf))
+        '<script src="../docs-assets/swagger-init.js?v=3"></script>', navigation, schema, csrf))
 
 
 @login_not_required
