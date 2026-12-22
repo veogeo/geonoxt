@@ -2,6 +2,8 @@
 
 La [tabla por operación](method-parity.csv) enumera 306 métodos de negocio del inventario anterior. Incluye rutas de Tastypie, Dynamic REST, vistas de `/api/v2/`, adaptadores y OAuth/OIDC. La columna de variantes conserva las referencias de línea y los métodos auxiliares del inventario histórico. Cada ficha L o N se encuentra en [GeoNoXT #189](https://github.com/veogeo/geonoxt/issues/189). La tabla describe el método de destino y el cambio de contrato. No declara equivalencia de payload, permisos ni efectos.
 
+El [banco de compatibilidad](compatibility-bench.md) añade una tabla ejecutable de 306 casos con filtros, permisos, adaptaciones, fixtures, aserciones y resultados de ruta separados de los resultados funcionales.
+
 | Estado | Filas | Lectura |
 | --- | ---: | --- |
 | Operación v4 directa o alternativa parcial | 277 | Hay ruta candidata. Verificar cada contrato y sus consumidores. |
