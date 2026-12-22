@@ -49,8 +49,15 @@ and the `drf-spectacular` Swagger and ReDoc views at `/api/v4/swagger/` and
 routes. `JSONAPIAutoSchema` documents the shared `application/vnd.api+json`
 document envelope for APIViews without DRF serializers; endpoint-specific
 attribute and request contracts can be made precise with DRF serializers or
-`@extend_schema`. When `API_LOCKDOWN` is enabled, anonymous documentation
-requests receive HTTP 403.
+`@extend_schema`. Both Swagger and ReDoc load the complete installed v4
+catalog through `/api/v4/openapi-public.json`, even without a session. The
+public schema uses the same v4 URLConf and generator, without caller context,
+literal examples/defaults or deployment-specific server URLs. The original
+`/api/v4/openapi.json` endpoint remains protected under `API_LOCKDOWN`.
+Documentation visibility is not API permission: authenticated or privileged
+operations retain their own access checks. Swagger accepts bearer credentials
+over HTTPS, or GeoNoXT sign-in with CSRF-protected same-origin requests;
+ReDoc is read-only.
 
 Installing a domain package and adding its Django app to `INSTALLED_APPS` is
 the opt-in. The resource plugin requires execution tracking, and facets require
