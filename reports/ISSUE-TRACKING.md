@@ -1,6 +1,13 @@
 # Seguimiento de incidencias
 
-## Verificación de la entrega actual
+## Entrega verificada: exportaciones WFS
+
+- [#185](https://github.com/veogeo/geonoxt/issues/185) · Cerrada tras [despliegue limpio](https://github.com/veogeo/geonoxt/actions/runs/50931182282).
+- Los [PR 186](https://github.com/veogeo/geonoxt/pull/186) y [187](https://github.com/veogeo/geonoxt/pull/187) dimensionan el catálogo WFS y verifican el límite SQL mediante el job existente. WFS pasó de 2 a 8 conexiones para 4 solicitudes concurrentes; el presupuesto es 154 de 160.
+- [Exportaciones](https://console.cloud.google.com/run/jobs/executions/details/us-central1/geonoxt-content-lab-q4lpf?project=geonoxt-dev-1): 15 formatos WFS y GeoPackage correctos; CSV 200 al primer intento. [Prueba concurrente](https://console.cloud.google.com/run/jobs/executions/details/us-central1/geonoxt-content-lab-hzjgs?project=geonoxt-dev-1): 12 de 12 solicitudes con cuatro trabajadores.
+- GeoNoXT [4478e7c8](https://github.com/veogeo/geonoxt/commit/4478e7c828992db6c84ee25f74c344b54db25096), imagen `sha256:af1dd23357575c308798454e344ddbc41ce19f500f1e6a01801ac748e0237bfd`; GeoServer Cloud `cea783d3f5b7fd9a83fbe2432d84f5410832dbfb` y MapStore `3efde1b89713b9bd2121aca6152902a77346bb9e`. CI y ejecución se verificaron por separado.
+
+## Entrega anterior verificada
 
 Se verificaron las revisiones desplegadas y se registraron las correcciones en cada incidencia. Los resultados de CI y de ejecución se enlazan por separado.
 
@@ -15,6 +22,7 @@ Se verificaron las revisiones desplegadas y se registraron las correcciones en c
 
 | Repositorio | Incidencia | Estado |
 | --- | --- | --- |
+| geonoxt | [#185 · Evitar saturación del catálogo WFS durante exportaciones concurrentes](https://github.com/veogeo/geonoxt/issues/185) | Cerrada |
 | geonoxt | [#176 · Evitar que la primera exportación ráster falle por el arranque de WCS](https://github.com/veogeo/geonoxt/issues/176) | Cerrada |
 | geonoxt | [#170 · Invalidar permisos anónimos cuando Guardian no enumera los recursos visibles](https://github.com/veogeo/geonoxt/issues/170) | Cerrada |
 | geonoxt | [#168 · Verificar entrada directa en frío y disponibilidad de impresión tras reinicios](https://github.com/veogeo/geonoxt/issues/168) | Cerrada |
