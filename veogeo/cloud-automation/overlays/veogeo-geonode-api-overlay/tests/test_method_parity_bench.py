@@ -8,7 +8,8 @@ import csv
 import re
 from pathlib import Path
 
-from django.test import SimpleTestCase
+from django.contrib.auth.models import AnonymousUser
+from django.test import RequestFactory, SimpleTestCase
 from django.urls import resolve
 
 
@@ -38,6 +39,26 @@ def legacy_path(row):
 
 
 class MethodParityBenchTests(SimpleTestCase):
+    def test_options_dispatch_advertises_v4_methods_without_credentials(self):
+        factory = RequestFactory()
+        for index, row in enumerate(ROWS, 1):
+            for target in row["operaciones_v4"].split(" ; "):
+                if not target:
+                    continue
+                method = target.split(" ", 1)[0]
+                path = request_path(row, target)
+                with self.subTest(case=index, target=target):
+                    match = resolve(path)
+                    request = factory.options(path, HTTP_HOST="localhost")
+                    request.user = AnonymousUser()
+                    response = match.func(request, **match.kwargs)
+                    if path == "/api/v4/o/authorize/":
+                        # The provider redirects anonymous OPTIONS to login.
+                        self.assertEqual(response.status_code, 302)
+                    else:
+                        self.assertIn(response.status_code, (200, 401, 403))
+                        self.assertIn(method, response.get("Allow", ""))
+
     def test_bench_table_tracks_every_operation_and_does_not_claim_functional_proof(self):
         self.assertEqual(len(BENCH), len(ROWS))
         for index, (row, case) in enumerate(zip(ROWS, BENCH), 1):
