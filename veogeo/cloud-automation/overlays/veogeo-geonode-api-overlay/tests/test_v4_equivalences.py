@@ -98,6 +98,19 @@ class V4EquivalencesTests(SimpleTestCase):
         self.assertNotIn("relationships", public)
         self.assertEqual(admin["relationships"]["harvester"]["data"]["id"], "4")
 
+    def test_harvesting_session_sort_maps_legacy_brief_fields_to_jsonapi(self):
+        queryset = MagicMock()
+        ascending = SimpleNamespace(query_params=QueryDict("sort=started"))
+        descending = SimpleNamespace(query_params=QueryDict("sort=-started,-records-done"))
+        HarvestingSessionView._order_queryset(ascending, queryset)
+        queryset.order_by.assert_called_with("started", "pk")
+        HarvestingSessionView._order_queryset(descending, queryset)
+        queryset.order_by.assert_called_with("-started", "-records_done", "-pk")
+        with self.assertRaises(ValidationError):
+            HarvestingSessionView._order_queryset(
+                SimpleNamespace(query_params=QueryDict("sort=--started")), queryset
+            )
+
     def test_alternate_and_ids_are_intersected_in_the_queryset(self):
         request = SimpleNamespace(query_params=QueryDict("filter[alternates]=ws%3Aone,ws%3Atwo&filter[ids]=2,7"))
         with patch.object(ResourceView, "get_queryset", return_value=ResourceBase.objects.all()):

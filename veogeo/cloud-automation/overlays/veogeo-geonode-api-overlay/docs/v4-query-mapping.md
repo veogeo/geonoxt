@@ -32,6 +32,7 @@ una lista; cuando se admiten varias opciones se pasan en una sola clave.
 | `sort[]`, `order_by` | `sort=-created,title` | Lista ordenada con `-` para descendente; restringida a `created,last-updated,title,popular-count,share-count,date`. Desempata por PK. |
 | `include[]`, `exclude[]`, `api_preset` | `fields[resources]=title,category,owner`, `preset=bare/basic` | Proyección de atributos y relaciones; se mantienen el ID y tipo JSON:API. No expande objetos relacionados. Un fieldset explícito tiene prioridad sobre el preset. |
 | `limit/offset`, `page/page_size` | `page[number]=1&page[size]=25` | Página base uno. Recursos admiten 1–100 registros por página. Un offset que no sea múltiplo del tamaño no se traduce exactamente. |
+| Sesiones: `sort[]=started` / `sort[]=-started` | `sort=started` / `sort=-started` | V4 admite los seis campos del serializador breve y listas separadas por comas; añade ID como desempate. El orden predeterminado legacy no está declarado, así que el cliente debe solicitar orden explícito al comparar páginas. |
 
 ### Consultas por listas de IDs
 

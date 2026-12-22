@@ -9,7 +9,7 @@ Compared with GeoNoXT `3e6ffa003a21b340809e6723754f3655d605018e`.
 | `/api/v4/harvesters/` | GET, POST | Paginated collection and superuser-only creation. |
 | `/api/v4/harvesters/{id}/` | GET, PUT, PATCH, DELETE | Retrieve, update, or delete one harvester. |
 | `/api/v4/harvesters/{id}/harvestable-resources/` | GET, PATCH | Paginated discovery results; PATCH atomically changes selection by public `unique_identifier`. |
-| `/api/v4/harvesting-sessions/` | GET | Paginated session history; accepts `filter[harvester]`. |
+| `/api/v4/harvesting-sessions/` | GET | Paginated session history; accepts `filter[harvester]` and `sort`. |
 | `/api/v4/harvesting-sessions/{id}/` | GET | Session status and progress. |
 
 Harvester and harvestable-resource routes require an authenticated superuser.
@@ -25,6 +25,16 @@ internal row primary key. The harvester owner uses a JSON:API `default-owner`
 relationship to the canonical v4 `users` resource. The response uses a common
 JSON:API envelope; the old Dynamic REST envelope and `page_size` parameter are
 not retained. Use `page[number]` and `page[size]` (maximum 100).
+
+Legacy session lists accept Dynamic REST `sort[]=started` or
+`sort[]=-started`. V4 maps these to JSON:API `sort=started` and
+`sort=-started`; comma-separated fields may also sort by `id`, `updated`,
+`ended`, `total-records-to-process`, and `records-done`. Unknown fields return
+400; `filter[harvester]` requires a positive integer and returns 400 otherwise.
+V4 adds the ID as a tie breaker so pages stay stable. The legacy
+queryset does not declare a default order, while v4 defaults to most recent
+first (`-started,-id`). Clients must request an explicit sort when comparing
+or relying on page order. The original v2 route is unchanged.
 
 ## Writes and asynchronous work
 
