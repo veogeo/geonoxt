@@ -14,6 +14,7 @@ from veogeo_geonode_api_groups.api.v4 import views as groups
 from veogeo_geonode_api_metadata.api.v4 import views as metadata
 from veogeo_geonode_api_resources.api.v4.bulk import ResourceBulkView
 from veogeo_geonode_api_resources.api.v4.views import ResourceView
+from veogeo_geonode_api_users.api.v4.views import UserView
 
 
 class V4EquivalencesTests(SimpleTestCase):
@@ -86,6 +87,13 @@ class V4EquivalencesTests(SimpleTestCase):
         ) as manager:
             view.get_queryset()
         self.assertEqual(manager.filter.call_args.kwargs["slug__in"], {"used", "nested"})
+
+    @override_settings(API_LOCKDOWN=True)
+    def test_anonymous_owner_collection_uses_visible_resources(self):
+        request = SimpleNamespace(user=AnonymousUser(), query_params=QueryDict())
+        with patch.object(UserView, "visible_resources", return_value=ResourceBase.objects.all()) as visible:
+            UserView().get_queryset(request)
+        visible.assert_called_once_with(request)
 
     def test_bad_id_lists_fail_instead_of_widening_query(self):
         queryset = MagicMock()

@@ -47,8 +47,12 @@ demote the target user from every group they manage. Ownership transfer uses
 action accepted backing auth.Group IDs for demotion; clients must resolve them
 to canonical GroupProfile IDs before using v4.
 
-Anonymous requests see owners of resources they can view, subject to
-`API_LOCKDOWN`. Authenticated requests default to the profile scope
+Anonymous requests see owners of resources they can view, matching the legacy
+`/api/v2/owners/` collection. `API_LOCKDOWN` does not silently empty this
+public owner projection. The consolidated `/api/v4/users/` returns that owner
+scope to anonymous callers even though legacy `/api/v2/users/` requires login;
+clients requiring the old users collection must authenticate. Authenticated
+requests default to the profile scope
 `get_available_users`; clients can request `filter[owners-only]=true` to use
 the owner scope. This is the v4 consolidation rule for the old route
 differences.
