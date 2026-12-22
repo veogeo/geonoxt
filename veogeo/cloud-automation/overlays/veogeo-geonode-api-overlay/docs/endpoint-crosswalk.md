@@ -29,7 +29,7 @@ Aplicar cada fila al listado y al detalle. El detalle de v4 usa el ID en
 | `styles` | `styles` | SLD en detalle; hereda visibilidad de datasets. |
 | `/{familia}/schema/` | `GET /schema/{colección}/` | Usa el nombre v4 de la primera tabla. Por ejemplo, `/api/base/schema/` → `/api/v4/schema/resources/` y `/api/owners/schema/` → `/api/v4/schema/users/`. Devuelve rutas, métodos, campos públicos, filtros y paginación de la colección. |
 | `/{familia}/set/{ids}/` | `GET /{colección}/?filter[ids]=10,20&page[size]=100` | Aplica a las familias de la tabla. Para grupos de Tastypie usar `filter[auth-group-ids]`. Para owners y featured añadir el filtro de su fila. La colección devuelve las coincidencias visibles y ordena con sus reglas habituales. |
-| `/api/` raíz de descubrimiento | `GET /api/v4/` o `GET /api/v4/schema/` | Enlaces a contratos de las colecciones de plugins habilitados. Respeta `API_LOCKDOWN`. |
+| `/api/` raíz de descubrimiento | `GET /api/v4/` o `GET /api/v4/schema/` | Enlaces públicos a contratos de las colecciones de plugins habilitados. La autenticación se aplica al ejecutar cada operación. |
 
 ## GeoNode core: Dynamic REST y otras vistas de `/api/v2/`
 

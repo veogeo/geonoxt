@@ -7,7 +7,7 @@ from django.http import Http404
 from django.urls import reverse
 from geonode.harvesting import models, tasks
 from rest_framework.exceptions import APIException, PermissionDenied, ValidationError
-from rest_framework.permissions import IsAuthenticated
+from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from veogeo_geonode_api.http import JSONAPIErrorMixin, JSONAPIRenderer
@@ -356,22 +356,25 @@ class HarvestableResourceView(HarvestingBaseView):
 
 class HarvestingSessionView(HarvestingBaseView):
     """Read-only asynchronous harvesting session status."""
+    permission_classes = [AllowAny]
 
     @staticmethod
-    def _serialize(instance):
-        return {
+    def _serialize(instance, *, include_admin_details=False):
+        data = {
             "type": "harvesting-sessions", "id": str(instance.pk),
             "attributes": {
                 "started": instance.started, "updated": instance.updated, "ended": instance.ended,
-                "status": instance.status, "session-type": instance.session_type,
                 "total-records-to-process": instance.total_records_to_process,
                 "records-done": instance.records_done,
             },
-            "relationships": {"harvester": {"data": {"type": "harvesters", "id": str(instance.harvester_id)}}},
         }
+        if include_admin_details:
+            data["attributes"].update({"status": instance.status, "session-type": instance.session_type})
+            data["relationships"] = {"harvester": {"data": {"type": "harvesters", "id": str(instance.harvester_id)}}}
+        return data
 
     def get(self, request, pk=None):
-        self._admin(request)
+        include_admin_details = request.user.is_authenticated and request.user.is_superuser
         queryset = models.AsynchronousHarvestingSession.objects.select_related("harvester").order_by("-started", "-pk")
         if "filter[harvester]" in request.query_params:
             queryset = queryset.filter(harvester_id=request.query_params["filter[harvester]"])
@@ -380,7 +383,7 @@ class HarvestingSessionView(HarvestingBaseView):
                 instance = queryset.get(pk=pk)
             except models.AsynchronousHarvestingSession.DoesNotExist as error:
                 raise Http404 from error
-            return Response({"jsonapi": {"version": "1.1"}, "data": self._serialize(instance)})
+            return Response({"jsonapi": {"version": "1.1"}, "data": self._serialize(instance, include_admin_details=include_admin_details)})
         rows, links, page = self._page(request, queryset)
         return Response({"jsonapi": {"version": "1.1"}, "links": links,
-                         "data": [self._serialize(item) for item in rows], "meta": {"page": page}})
+                         "data": [self._serialize(item, include_admin_details=include_admin_details) for item in rows], "meta": {"page": page}})

@@ -11,6 +11,7 @@ from rest_framework.test import APIRequestFactory, force_authenticate
 from veogeo_geonode_api.query import filter_ids
 from veogeo_geonode_api_catalog.api.v4 import views as catalog
 from veogeo_geonode_api_groups.api.v4 import views as groups
+from veogeo_geonode_api_harvesting.api.v4.views import HarvestingSessionView
 from veogeo_geonode_api_metadata.api.v4 import views as metadata
 from veogeo_geonode_api_resources.api.v4.bulk import ResourceBulkView
 from veogeo_geonode_api_resources.api.v4.views import ResourceView
@@ -82,6 +83,20 @@ class V4EquivalencesTests(SimpleTestCase):
         self.assertEqual(response.data["meta"]["page"]["total"], 1)
         self.assertEqual(response.data["data"][0]["id"], "default")
         queryset.none.assert_not_called()
+
+    def test_anonymous_harvesting_session_projection_has_legacy_brief_fields_only(self):
+        instance = SimpleNamespace(
+            pk=17, started=None, updated=None, ended=None, total_records_to_process=10,
+            records_done=3, status="ready", session_type="harvesting", harvester_id=4,
+        )
+        public = HarvestingSessionView._serialize(instance)
+        admin = HarvestingSessionView._serialize(instance, include_admin_details=True)
+        self.assertEqual(public["id"], "17")
+        self.assertEqual(set(public["attributes"]), {
+            "started", "updated", "ended", "total-records-to-process", "records-done",
+        })
+        self.assertNotIn("relationships", public)
+        self.assertEqual(admin["relationships"]["harvester"]["data"]["id"], "4")
 
     def test_alternate_and_ids_are_intersected_in_the_queryset(self):
         request = SimpleNamespace(query_params=QueryDict("filter[alternates]=ws%3Aone,ws%3Atwo&filter[ids]=2,7"))

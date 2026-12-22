@@ -50,10 +50,11 @@ routes. `JSONAPIAutoSchema` documents the shared `application/vnd.api+json`
 document envelope for APIViews without DRF serializers; endpoint-specific
 attribute and request contracts can be made precise with DRF serializers or
 `@extend_schema`. Both Swagger and ReDoc load the complete installed v4
-catalog through `/api/v4/openapi-public.json`, even without a session. The
-public schema uses the same v4 URLConf and generator, without caller context,
-literal examples/defaults or deployment-specific server URLs. The original
-`/api/v4/openapi.json` endpoint remains protected under `API_LOCKDOWN`.
+catalog through `/api/v4/openapi.json`, even without a session.
+`/api/v4/openapi-public.json` is a compatibility alias for the identical
+schema. The schema uses the v4 URLConf and generator without caller context,
+literal examples/defaults or deployment-specific server URLs. `API_LOCKDOWN`
+does not hide documentation or the collection contract index.
 Documentation visibility is not API permission: authenticated or privileged
 operations retain their own access checks. Swagger accepts bearer credentials
 over HTTPS, or GeoNoXT sign-in with CSRF-protected same-origin requests;

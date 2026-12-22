@@ -2,8 +2,6 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 from django.test import RequestFactory, SimpleTestCase, override_settings
-from django.urls import resolve
-from rest_framework.test import APIRequestFactory, force_authenticate
 from veogeo_geonode_api.public_docs import _public_contract, public_schema, public_swagger
 
 
@@ -44,31 +42,28 @@ class OpenAPIDocumentationTests(SimpleTestCase):
         self.assertEqual(self.get_api("/api/v4/docs-assets/unlisted.js").status_code, 404)
 
     @override_settings(API_LOCKDOWN=True)
-    def test_lockdown_keeps_api_protected_but_public_catalog_is_complete(self):
-        self.assertEqual(self.get_api("/api/v4/openapi.json").status_code, 403)
+    def test_lockdown_keeps_operations_protected_but_reference_is_complete(self):
+        canonical = self.get_api("/api/v4/openapi.json")
+        self.assertEqual(canonical.status_code, 200)
+        self.assertEqual(self.get_api("/api/v4/").status_code, 200)
+        self.assertEqual(self.get_api("/api/v4/schema/").status_code, 200)
         for name in ("swagger/", "redoc/"):
             response = self.get_api(f"/api/v4/{name}")
-            self.assertContains(response, "../openapi-public.json")
+            self.assertContains(response, "../openapi.json")
             self.assertIn("no-store", response["Cache-Control"])
 
         response = self.get_api("/api/v4/openapi-public.json")
         self.assertEqual(response.status_code, 200)
         self.assertIn("no-store", response["Cache-Control"])
         public = response.json()
+        self.assertEqual(canonical.json(), public)
         self.assertEqual(public["openapi"], "3.1.0")
         self.assertEqual(public["servers"], [{"url": "/api/v4"}])
-        request = APIRequestFactory().get("/api/v4/openapi.json")
-        force_authenticate(request, user=SimpleNamespace(is_authenticated=True))
-        full = resolve("/api/v4/openapi.json").func(request)
-        full.render()
-        self.assertEqual(full.status_code, 200)
-        full = full.data
 
         def operations(schema):
             return {(path, method) for path, item in schema["paths"].items()
                     for method in item if method in {"get", "post", "put", "patch", "delete"}}
 
-        self.assertEqual(operations(public), operations(full))
         self.assertGreater(len(operations(public)), 100)
         self.assertIn("filter[ids]", str(public["paths"]["/resources/"]))
         self.assertIn("post", public["paths"]["/resources/"])
