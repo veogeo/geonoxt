@@ -14,6 +14,8 @@ from veogeo_geonode_api_groups.api.v4 import views as groups
 from veogeo_geonode_api_metadata.api.v4 import views as metadata
 from veogeo_geonode_api_resources.api.v4.bulk import ResourceBulkView
 from veogeo_geonode_api_resources.api.v4.views import ResourceView
+from veogeo_geonode_api_styles.api.v4 import views as styles
+from veogeo_geonode_api_upload_settings.api.v4 import views as upload_settings
 from veogeo_geonode_api_users.api.v4.views import UserView
 
 
@@ -33,7 +35,7 @@ class V4EquivalencesTests(SimpleTestCase):
         SITEURL="https://catalog.example/",
         VEOGEO_API_V4_OWS_URL="https://user:pass@ogc.example/ows?access_token=private&other=secret",
         CATALOGUE={"default": {"URL": "/catalogue/csw?api_key=private"}},
-        API_LOCKDOWN=False,
+        API_LOCKDOWN=True,
     )
     def test_federation_only_announces_public_ows_and_csw_links(self):
         response = self.call("get", "/api/v4/ows-endpoints/", authenticated=False)
@@ -44,9 +46,42 @@ class V4EquivalencesTests(SimpleTestCase):
         self.assertEqual(set(endpoints), {"OGC:WMS", "OGC:WCS", "OGC:WFS", "OGC:CSW", "WWW:LINK"})
 
     @override_settings(API_LOCKDOWN=True)
-    def test_anonymous_ows_discovery_respects_site_lockdown(self):
-        response = self.call("get", "/api/v4/ows-endpoints/", authenticated=False)
-        self.assertEqual(response.status_code, 403)
+    def test_public_metadata_instance_uses_resource_permission(self):
+        request = SimpleNamespace(user=AnonymousUser())
+        resource = object()
+        visible = MagicMock()
+        visible.get.return_value = resource
+        with patch.object(metadata, "get_visible_resources", return_value=visible) as permissions, patch.object(
+            metadata.permissions_registry, "user_has_perm", return_value=True
+        ):
+            self.assertIs(metadata._metadata_resource(request, 65), resource)
+        permissions.assert_called_once()
+
+    @override_settings(API_LOCKDOWN=True)
+    def test_public_styles_keep_visible_dataset_filter(self):
+        request = SimpleNamespace(user=AnonymousUser(), _api_v4_visible_dataset_ids={65})
+        with patch.object(styles.Style, "objects") as manager:
+            queryset = manager.filter.return_value
+            styles.StyleView().get_queryset(request)
+        queryset.none.assert_not_called()
+        manager.filter.assert_called_once()
+
+    @override_settings(API_LOCKDOWN=True)
+    def test_public_upload_limits_return_existing_rows(self):
+        item = SimpleNamespace(pk="default", slug="default", description="limit", max_size=10, max_size_label="10 B")
+        queryset = MagicMock()
+        queryset.count.return_value = 1
+        queryset.__getitem__.return_value = [item]
+        request = SimpleNamespace(
+            user=AnonymousUser(), query_params=QueryDict(), resolver_match=None, path="/api/v4/uploads/limits/sizes/",
+            build_absolute_uri=lambda path=None: "https://catalog.example" + (path or "/api/v4/uploads/limits/sizes/"),
+        )
+        with patch.object(upload_settings.SizeLimitView, "model") as model:
+            model.objects.all.return_value.order_by.return_value = queryset
+            response = upload_settings.SizeLimitView().get(request)
+        self.assertEqual(response.data["meta"]["page"]["total"], 1)
+        self.assertEqual(response.data["data"][0]["id"], "default")
+        queryset.none.assert_not_called()
 
     def test_alternate_and_ids_are_intersected_in_the_queryset(self):
         request = SimpleNamespace(query_params=QueryDict("filter[alternates]=ws%3Aone,ws%3Atwo&filter[ids]=2,7"))

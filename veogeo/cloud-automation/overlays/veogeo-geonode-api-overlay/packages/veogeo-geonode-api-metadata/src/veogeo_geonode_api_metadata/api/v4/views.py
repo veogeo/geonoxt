@@ -40,8 +40,6 @@ logger = logging.getLogger(__name__)
 
 
 def _metadata_resource(request, pk):
-    if getattr(settings, "API_LOCKDOWN", False) and not request.user.is_authenticated:
-        raise Http404
     visible = get_visible_resources(
         ResourceBase.objects.all(), request.user, request=request, metadata_only=None,
         admin_approval_required=settings.ADMIN_MODERATE_UPLOADS,

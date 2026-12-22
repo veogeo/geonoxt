@@ -2,7 +2,6 @@ from urllib.parse import parse_qsl, urlencode, urljoin, urlsplit, urlunsplit
 
 from django.conf import settings
 from geonode.utils import OGC_Servers_Handler
-from rest_framework.exceptions import PermissionDenied
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -33,9 +32,6 @@ class OWSEndpointsView(JSONAPIErrorMixin, APIView):
     renderer_classes = [JSONAPIRenderer]
 
     def get(self, request):
-        if getattr(settings, "API_LOCKDOWN", False) and not request.user.is_authenticated:
-            raise PermissionDenied("Sign in to discover this site's OWS endpoints.")
-
         ogc = OGC_Servers_Handler(settings.OGC_SERVER)["default"]
         public_location = ogc.PUBLIC_LOCATION
         ows_url = getattr(settings, "VEOGEO_API_V4_OWS_URL", ogc.OWS_LOCATION)

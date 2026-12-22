@@ -18,7 +18,9 @@ The metadata plugin adds:
 | `DELETE /api/v4/metadata/instances/{resource-id}/sparse/bulk/` | Deletes 1–100 explicit `sparse-fields` IDs after a complete resource and ID preflight. Returns the remaining list. |
 | `GET /api/v4/metadata/options/{kind}/` | One bounded, searchable option collection for metadata forms. Kinds: `users`, `resources`, `regions`, `keywords`, `groups`, `categories`, `licenses`, and `thesaurus-keywords`. |
 
-Instance and sparse reads hide inaccessible resources with 404. The schema
+Instance and sparse reads hide inaccessible resources with 404. Public resource
+metadata remains readable to anonymous clients under `API_LOCKDOWN`; the
+resource visibility and `view_resourcebase` checks still apply. The schema
 instance is returned as `application/schema-instance+json`; the schema uses
 `application/schema+json`. Sparse values retain the old `{ "value": ... }`
 shape. Full/partial instance updates use GeoNode's existing metadata manager,

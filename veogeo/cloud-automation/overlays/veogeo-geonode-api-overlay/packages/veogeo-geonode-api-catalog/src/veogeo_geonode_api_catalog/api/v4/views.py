@@ -313,9 +313,7 @@ class GroupCategoryView(CatalogReadView):
         if not object_ids:
             return {}
         visible_groups = GroupProfile.objects.exclude(group__name="anonymous")
-        if getattr(settings, "API_LOCKDOWN", False) and not request.user.is_authenticated:
-            visible_groups = visible_groups.none()
-        elif not request.user.is_authenticated:
+        if not request.user.is_authenticated:
             visible_groups = visible_groups.exclude(access="private")
         elif not request.user.is_superuser:
             visible_groups = visible_groups.filter(Q(groupmember__user=request.user) | ~Q(access="private")).distinct()
