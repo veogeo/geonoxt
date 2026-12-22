@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Apply the WFS catalog pool from the tracked capacity profile."""
 import argparse
+import base64
 import json
 from pathlib import Path
 import re
@@ -14,7 +15,7 @@ LOCK = ROOT / "deployments/cloud-run/overlays/geonode-cloud-runtime/environment.
 PROJECT = "geonoxt-dev-1"
 REGION = "us-central1"
 SERVICE = "geonoxt-dev-geoserver-wfs"
-SQL = "geonoxt-dev-postgres"
+SQL_CHECK_JOB = "geonoxt-content-lab"
 
 
 def validate(p):
@@ -49,14 +50,26 @@ def service():
     return json.loads(gcloud("run", "services", "describe", SERVICE, "--region=" + REGION))
 
 
+def verify_live_sql(budget):
+    """Check the real database through the existing job's database connection."""
+    code = (
+        "from django.db import connection\n"
+        "with connection.cursor() as cursor:\n"
+        "    cursor.execute('SHOW max_connections')\n"
+        "    limit = int(cursor.fetchone()[0])\n"
+        f"    if limit < {int(budget)}: raise RuntimeError('SQL connection budget exceeds live limit')\n"
+        "    print('WFS_SQL_BUDGET_OK', limit, flush=True)\n"
+    )
+    encoded = base64.b64encode(code.encode()).decode()
+    args = "manage.py,shell,-c,exec(__import__('base64').b64decode('" + encoded + "'))"
+    subprocess.run(["gcloud", "run", "jobs", "execute", SQL_CHECK_JOB,
+                    "--project=" + PROJECT, "--region=" + REGION, "--args=" + args,
+                    "--wait", "--quiet"], check=True)
+
+
 def apply(profile):
     lock = json.loads(LOCK.read_text())
     expected_image = lock["profiles"]["cloud_run"]["geoserver_images"]["wfs"]
-    sql = json.loads(gcloud("sql", "instances", "describe", SQL))
-    flags = {f["name"]: f["value"] for f in sql["settings"]["databaseFlags"]}
-    live_limit = int(flags["max_connections"])
-    if validate(profile) > live_limit:
-        raise ValueError("The live SQL connection limit is below the profile budget")
     current = service()
     template = current["spec"]["template"]
     container = template["spec"]["containers"][0]
@@ -66,6 +79,8 @@ def apply(profile):
     concurrency = int(template["spec"]["containerConcurrency"])
     if scale > profile["geoserver_max_instances"] or concurrency > profile["geoserver_concurrency"]:
         raise ValueError("Live WFS scale exceeds the selected profile")
+    budget = validate(profile)
+    verify_live_sql(budget)
     env = {entry["name"]: entry.get("value") for entry in container.get("env", [])}
     target = str(profile["pgconfig_wfs_max"])
     if env.get("PGCONFIG_MAXCONNECTIONS") != target:
@@ -76,7 +91,7 @@ def apply(profile):
     actual = {entry["name"]: entry.get("value") for entry in after.get("env", [])}
     if after["image"] != expected_image or actual.get("PGCONFIG_MAXCONNECTIONS") != target:
         raise ValueError("WFS deployment did not retain the expected image and pool limit")
-    print("WFS_CAPACITY_APPLIED", target, "SQL_LIMIT", live_limit)
+    print("WFS_CAPACITY_APPLIED", target, "SQL_BUDGET", budget)
 
 
 if __name__ == "__main__":
