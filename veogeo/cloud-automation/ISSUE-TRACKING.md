@@ -1,5 +1,9 @@
 # Cloud delivery tracking
 
+## Migración de APIs GeoNode y documentación
+
+- [#189](https://github.com/veogeo/geonoxt/issues/189) · Abierta. Registro de rutas Tastypie, Dynamic REST y DRF hacia v4, diferencias de contrato y propuesta de separar `API_LOCKDOWN` de la documentación. La migración y los cambios de configuración quedan pendientes.
+
 ## Entrega verificada: exportaciones WFS
 
 - [#185](https://github.com/veogeo/geonoxt/issues/185) · Cerrada tras [despliegue limpio](https://github.com/veogeo/geonoxt/actions/runs/50931182282).
