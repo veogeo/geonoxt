@@ -78,7 +78,7 @@ class DependencyContractTests(SimpleTestCase):
         self.assertGreaterEqual(len(anonymous_schema["paths"]), 105)
         self.assertGreaterEqual(len(actual), 173)
         for path, method in (("/resources/", "post"), ("/identity/token-info/", "post"),
-                             ("/jobs/", "get"), ("/reqrules/", "get"), ("/oidc/config/", "get")):
+                             ("/management/jobs/", "get"), ("/reqrules/", "get"), ("/oidc/config/", "get")):
             self.assertIn((path, method), actual)
         self.assertIn("filter[ids]", str(anonymous_schema["paths"]["/resources/"]["get"]))
         self.assertEqual(anonymous_schema["servers"], [{"url": "/api/v4"}])
