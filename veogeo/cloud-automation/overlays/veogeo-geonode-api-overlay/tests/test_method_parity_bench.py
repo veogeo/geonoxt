@@ -70,7 +70,7 @@ class MethodParityBenchTests(SimpleTestCase):
                         self.assertIn(method, cls.http_method_names)
                         self.assertTrue(hasattr(cls, method))
                     else:
-                        self.assertIn(method.upper(), getattr(callback, "methods", (method.upper(),)))
+                        self.fail(f"No method metadata on v4 callback for {target}")
                 targets += 1
         self.assertEqual(targets, 304)
         self.assertEqual(len(unsupported), 13)
@@ -79,7 +79,17 @@ class MethodParityBenchTests(SimpleTestCase):
     def test_all_legacy_route_templates_still_resolve(self):
         for index, row in enumerate(ROWS, 1):
             with self.subTest(case=index, previous=row["ruta_anterior"]):
-                self.assertIsNotNone(resolve(legacy_path(row)).func)
+                callback = resolve(legacy_path(row)).func
+                method = row["metodo_anterior"].lower()
+                if hasattr(callback, "actions"):
+                    self.assertIn(method, callback.actions)
+                elif hasattr(callback, "view_class"):
+                    cls = callback.view_class
+                    self.assertIn(method, cls.http_method_names)
+                    self.assertTrue(hasattr(cls, method))
+                else:
+                    # Plain Django function views have no reliable method declaration.
+                    self.assertTrue(callable(callback))
 
     def test_explicit_migration_gaps_cannot_disappear_from_the_register(self):
         gaps = {(row["metodo_anterior"], row["ruta_anterior"]) for row in ROWS if not row["operaciones_v4"]}
