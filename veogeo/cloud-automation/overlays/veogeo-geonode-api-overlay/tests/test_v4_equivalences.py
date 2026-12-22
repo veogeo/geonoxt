@@ -124,10 +124,16 @@ class V4EquivalencesTests(SimpleTestCase):
     def test_public_resource_reads_keep_geonode_permission_filter(self):
         request = SimpleNamespace(user=AnonymousUser())
         visible = MagicMock()
-        with patch("veogeo_geonode_api_resources.api.v4.views.get_resources_with_perms", return_value=visible) as permissions:
+        with patch("veogeo_geonode_api_resources.api.v4.views.get_visible_resources", return_value=visible) as permissions:
             ResourceView().get_queryset(request)
-        permissions.assert_called_once_with(request.user)
+        permissions.assert_called_once()
+        self.assertIsInstance(permissions.call_args.args[0], type(ResourceBase.objects.all()))
+        self.assertIs(permissions.call_args.args[1], request.user)
         visible.none.assert_not_called()
+
+    def test_service_resources_keep_their_model_kind(self):
+        service = SimpleNamespace(polymorphic_ctype=SimpleNamespace(model="service"), resource_type="service")
+        self.assertEqual(ResourceView._kind(service), "service")
 
     @override_settings(API_LOCKDOWN=True)
     def test_public_catalog_reads_are_not_silently_emptied(self):

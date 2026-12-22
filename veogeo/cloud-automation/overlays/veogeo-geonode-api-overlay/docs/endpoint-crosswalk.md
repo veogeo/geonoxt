@@ -16,7 +16,7 @@ Aplicar cada fila al listado y al detalle. El detalle de v4 usa el ID en
 
 | Ruta legacy | Destino | Nota |
 | --- | --- | --- |
-| `base` | `resources` | Proyección polimórfica; campos y filtros más acotados. |
+| `base` | `resources` | Proyección polimórfica; campos y filtros más acotados. Incluye servicios visibles y conserva `resource-type=service` para el modelo Service. |
 | `datasets`, `documents`, `maps`, `geoapps` | Familias homónimas | Cada colección aplica su modelo; mapas y GeoApps tienen `configuration` separado. |
 | `featured` | `resources/?filter[featured]=true` | Colección de recursos, no un recurso Featured separado. |
 | `groups` | `groups` | **El ID cambia:** el ID antiguo es Django Group. Resolver con `GET /groups/?filter[auth-group-ids]={legacy_id}`. La respuesta incluye el ID canónico de GroupProfile. |
