@@ -65,8 +65,10 @@ kind. These are distinct concepts.
 | `page[number]`, `page[size]` | Page-number pagination; size 1–100 |
 
 Results are always constrained by `get_resources_with_perms()` before query
-filters are applied. A filter cannot widen visibility. `API_LOCKDOWN` hides
-results from anonymous requests. Authenticated requests include permission
+filters are applied. A filter cannot widen visibility. Anonymous reads use
+GeoNode's existing resource visibility rules, as the legacy API does; the
+`API_LOCKDOWN` setting does not silently replace a public collection with an
+empty result. Authenticated requests include permission
 and favorite attributes; sensitive fields such as contact roles, raw metadata,
 and download URLs are deliberately absent from this first shared projection.
 

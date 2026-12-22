@@ -56,6 +56,24 @@ class V4EquivalencesTests(SimpleTestCase):
         self.assertIn('"id" IN', sql)
         self.assertEqual(params, ("ws:one", "ws:two", "dataset", 2, 7))
 
+    @override_settings(API_LOCKDOWN=True)
+    def test_public_resource_reads_keep_geonode_permission_filter(self):
+        request = SimpleNamespace(user=AnonymousUser())
+        visible = MagicMock()
+        with patch("veogeo_geonode_api_resources.api.v4.views.get_resources_with_perms", return_value=visible) as permissions:
+            ResourceView().get_queryset(request)
+        permissions.assert_called_once_with(request.user)
+        visible.none.assert_not_called()
+
+    @override_settings(API_LOCKDOWN=True)
+    def test_public_catalog_reads_are_not_silently_emptied(self):
+        request = SimpleNamespace(user=AnonymousUser(), query_params=QueryDict())
+        queryset = MagicMock()
+        queryset.order_by.return_value.distinct.return_value = queryset
+        with patch.object(catalog.CategoryView, "get_queryset", return_value=queryset):
+            catalog.CategoryView().filtered_queryset(request)
+        queryset.none.assert_not_called()
+
     def test_bad_id_lists_fail_instead_of_widening_query(self):
         queryset = MagicMock()
         invalid = ("", "0", "-3", "9223372036854775808", "1,,2", "1&filter[ids]=2", ",".join(["1"] * 101))

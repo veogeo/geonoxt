@@ -102,8 +102,6 @@ class ResourceView(JSONAPIErrorMixin, APIView):
             "owner", "category", "group__groupprofile", "license", "restriction_code_type",
             "spatial_representation_type", "polymorphic_ctype"
         ).prefetch_related("keywords", "tkeywords", "regions")
-        if getattr(settings, "API_LOCKDOWN", False) and not request.user.is_authenticated:
-            return queryset.none()
         if self.resource_kind:
             queryset = queryset.filter(polymorphic_ctype__model=self.resource_kind)
         return queryset

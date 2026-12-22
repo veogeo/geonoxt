@@ -22,7 +22,10 @@ All collections use JSON:API 1.1 and the same v4 rules:
   associations visible to the requesting user.
 - `count` is computed from GeoNode's permission-filtered visible resources,
   not by exposing private, unpublished, or unapproved associations.
-- `API_LOCKDOWN` hides collection and detail records from anonymous users.
+- Anonymous collection and detail reads remain available for public catalog
+  records, matching the legacy API. Association counts still use GeoNode's
+  resource visibility rules. `API_LOCKDOWN` does not silently empty these
+  public collections.
 
 The v4 schema deliberately uses kebab-case for multiword JSON:API attributes.
 It does not accept Dynamic REST's `filter{field...}` syntax or Tastypie's

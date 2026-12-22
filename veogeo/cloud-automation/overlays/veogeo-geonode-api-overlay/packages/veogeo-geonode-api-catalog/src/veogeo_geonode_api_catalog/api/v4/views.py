@@ -58,8 +58,6 @@ class CatalogReadView(JSONAPIErrorMixin, APIView):
 
     def filtered_queryset(self, request):
         queryset = self.get_queryset()
-        if getattr(settings, "API_LOCKDOWN", False) and not request.user.is_authenticated:
-            queryset = queryset.none()
         filters = {}
         resource_filters = {"filter[resource-type]", "filter[resource-title]"}
         for key, value in request.query_params.items():
