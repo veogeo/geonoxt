@@ -1,0 +1,307 @@
+estado,metodo_anterior,ruta_anterior,variantes_y_auxiliares,ficha_anterior,operaciones_v4,ficha_v4,diferencia
+🔵 Contrato externo a v4,GET,/o/authorize/,"104 · HEAD, OPTIONS",L062,GET /api/v4/o/authorize/,—,"Contrato del proveedor OAuth/OIDC. Verificar cliente, scopes y respuesta. Los métodos heredados requieren comprobar la operación. Alias del mismo proveedor, con nombre de URL independiente."
+🔵 Contrato externo a v4,POST,/o/authorize/,"104 · HEAD, OPTIONS",L062,POST /api/v4/o/authorize/,—,"Contrato del proveedor OAuth/OIDC. Verificar cliente, scopes y respuesta. Los métodos heredados requieren comprobar la operación. Alias del mismo proveedor, con nombre de URL independiente."
+🔵 Contrato externo a v4,PUT,/o/authorize/,"104 · HEAD, OPTIONS",L062,PUT /api/v4/o/authorize/,—,"Contrato del proveedor OAuth/OIDC. Verificar cliente, scopes y respuesta. Los métodos heredados requieren comprobar la operación. Alias del mismo proveedor, con nombre de URL independiente."
+🔵 Contrato externo a v4,POST,/o/token/,105 · OPTIONS,L064,POST /api/v4/o/token/,—,"Contrato del proveedor OAuth/OIDC. Verificar cliente, scopes y respuesta. Los métodos heredados requieren comprobar la operación. Alias del mismo proveedor, con nombre de URL independiente."
+🔵 Contrato externo a v4,POST,/o/revoke_token/,106 · OPTIONS,L063,POST /api/v4/o/revoke_token/,—,"Contrato del proveedor OAuth/OIDC. Verificar cliente, scopes y respuesta. Los métodos heredados requieren comprobar la operación. Alias del mismo proveedor, con nombre de URL independiente."
+🔵 Contrato externo a v4,GET,/o/introspect/,"107 · HEAD, OPTIONS",L065,GET /api/v4/o/introspect/,—,"Contrato del proveedor OAuth/OIDC. Verificar cliente, scopes y respuesta. Los métodos heredados requieren comprobar la operación. Alias del mismo proveedor, con nombre de URL independiente."
+🔵 Contrato externo a v4,POST,/o/introspect/,"107 · HEAD, OPTIONS",L065,POST /api/v4/o/introspect/,—,"Contrato del proveedor OAuth/OIDC. Verificar cliente, scopes y respuesta. Los métodos heredados requieren comprobar la operación. Alias del mismo proveedor, con nombre de URL independiente."
+🔵 Contrato externo a v4,GET,/o/.well-known/openid-configuration/,"108 · HEAD, OPTIONS",L066,GET /api/v4/o/.well-known/openid-configuration/,—,"Contrato del proveedor OAuth/OIDC. Verificar cliente, scopes y respuesta. Los métodos heredados requieren comprobar la operación. Alias del mismo proveedor, con nombre de URL independiente."
+🔵 Contrato externo a v4,GET,/o/.well-known/jwks.json,"109 · HEAD, OPTIONS",L067,GET /api/v4/o/.well-known/jwks.json,—,"Contrato del proveedor OAuth/OIDC. Verificar cliente, scopes y respuesta. Los métodos heredados requieren comprobar la operación. Alias del mismo proveedor, con nombre de URL independiente."
+🔵 Contrato externo a v4,GET,/o/userinfo/,"110 · HEAD, OPTIONS",L068,GET /api/v4/o/userinfo/,—,"Contrato del proveedor OAuth/OIDC. Verificar cliente, scopes y respuesta. Los métodos heredados requieren comprobar la operación. Alias del mismo proveedor, con nombre de URL independiente."
+🔵 Contrato externo a v4,POST,/o/userinfo/,"110 · HEAD, OPTIONS",L068,POST /api/v4/o/userinfo/,—,"Contrato del proveedor OAuth/OIDC. Verificar cliente, scopes y respuesta. Los métodos heredados requieren comprobar la operación. Alias del mismo proveedor, con nombre de URL independiente."
+🟠 Parcial,POST,/api/o/v4/tokeninfo,111 · sin declarar,L020,POST /api/v4/identity/token-info/,N029,"La función antigua solo procesa token enviado por POST. V4 conserva POST y cambia la respuesta, autorización y exposición del token."
+🟠 Parcial,GET,/api/roles,112 · sin declarar,L021,GET /api/v4/identity/roles/,N027,Adaptador de identidad para servicios. Revisar autenticación y respuesta. Token-info cambia GET a POST.
+🟠 Parcial,GET,/api/adminRole,113 · sin declarar,L021,GET /api/v4/identity/admin-role/,N026,Adaptador de identidad para servicios. Revisar autenticación y respuesta. Token-info cambia GET a POST.
+🟠 Parcial,GET,/api/users,114 · sin declarar,L021,GET /api/v4/identity/users/,N028,Adaptador de identidad para servicios. Revisar autenticación y respuesta. Token-info cambia GET a POST.
+🟠 Parcial,PUT,/api/v2/resources/{pk}/copy,115 · sin declarar,L057,POST /api/v4/resources/{pk}/copy/,N055,PUT cambia a POST y devuelve ejecución asíncrona. Verificar estado.
+🟠 Parcial,GET,/api/v2/resources/,"237,238,454,455 · sin declarar",L032,GET /api/v4/resources/,N059,"JSON:API data, attributes y relationships. Traducir filtros y paginación. Comparar visibilidad."
+🟠 Parcial,POST,/api/v2/resources/,"237,238,454,455 · sin declarar",L032,POST /api/v4/uploads/upload/ ; POST /api/v4/maps/ ; POST /api/v4/geoapps/,N048<br>N059,Elegir creación según subtipo. Datos y documentos usan importador. La creación genérica tiene límites.
+🟠 Parcial,PATCH,/api/v2/resources/,"237,238,454,455 · sin declarar",L032,PATCH /api/v4/resources/bulk/,N045,Resolver filtro antiguo a IDs explícitos. Verificar límites y permisos por objeto.
+🟠 Parcial,DELETE,/api/v2/resources/,"237,238,454,455 · sin declarar",L032,DELETE /api/v4/resources/bulk/,N045,Resolver filtro antiguo a IDs explícitos. Verificar límites y permisos por objeto.
+🟠 Parcial,GET,/api/v2/resources/approved/,"239,240,456,457 · sin declarar",L032,GET /api/v4/resources/?filter[approved]=true,N059,Filtrar recursos aprobados.
+🟠 Parcial,POST,/api/v2/resources/{resource_id}/delete_thumbnail/,"241,242,458,459 · sin declarar",L032,DELETE /api/v4/resources/{resource_id}/thumbnail/,N058,POST cambia a DELETE. Verificar permisos y efecto en almacenamiento.
+🟠 Parcial,GET,/api/v2/resources/favorites/,"243,244,460,461 · sin declarar",L032,GET /api/v4/favorites/,N051,Favoritos del usuario autenticado.
+🟠 Parcial,GET,/api/v2/resources/featured/,"245,246,462,463 · sin declarar",L032,GET /api/v4/resources/?filter[featured]=true,N059,Filtrar recursos destacados.
+🟠 Parcial,GET,/api/v2/resources/published/,"247,248,464,465 · sin declarar",L032,GET /api/v4/resources/?filter[published]=true,N059,Filtrar recursos publicados.
+🟠 Parcial,POST,/api/v2/resources/create/{resource_type}/,"249,250,466,467 · sin declarar",L032,POST /api/v4/maps/ ; POST /api/v4/geoapps/ ; POST /api/v4/uploads/upload/,N059<br>N048,Elegir creación según subtipo y flujo de importación.
+🟠 Parcial,GET,/api/v2/resources/resource_types/,"251,252,468,469 · sin declarar",L032,GET /api/v4/resource-types/,N043,Tipos y conteos visibles.
+🟠 Parcial,POST,/api/v2/resources/{resource_id}/set_thumbnail_from_bbox/,"253,254,470,471 · sin declarar",L032,POST /api/v4/resources/{pk}/thumbnail/from-extent/,N044,Enviar bbox y CRS según contrato.
+🟠 Parcial,GET,/api/v2/resources/{pk}/,"255,256,472,473 · sin declarar",L032,GET /api/v4/resources/{pk}/,N059,"JSON:API data, attributes y relationships. Traducir filtros y paginación. Comparar visibilidad."
+🟠 Parcial,PUT,/api/v2/resources/{pk}/,"255,256,472,473 · sin declarar",L032,PUT /api/v4/resources/{pk}/,N059,Campos y permisos de escritura acotados. Comprobar efectos del manager.
+🟠 Parcial,PATCH,/api/v2/resources/{pk}/,"255,256,472,473 · sin declarar",L032,PATCH /api/v4/resources/{pk}/,N059,Campos y permisos de escritura acotados. Comprobar efectos del manager.
+🟠 Parcial,DELETE,/api/v2/resources/{pk}/,"255,256,472,473 · sin declarar",L032,DELETE /api/v4/resources/{pk}/,N059,Campos y permisos de escritura acotados. Comprobar efectos del manager.
+🟠 Parcial,POST,/api/v2/resources/{pk}/assets/,"257,258,474,475 · sin declarar",L032,POST /api/v4/resources/{pk}/assets/,N054,Multipart con permiso sobre el recurso.
+🟠 Parcial,DELETE,/api/v2/resources/{pk}/assets/{asset_id}/,"259,260,476,477 · sin declarar",L032,DELETE /api/v4/resources/{pk}/assets/{asset_id}/,N053,Desvincular según política y permisos.
+🟠 Parcial,GET,/api/v2/resources/{pk}/extra_metadata/,"261,262,478,479 · sin declarar",L032,GET /api/v4/metadata/instances/{pk}/ ; GET /api/v4/metadata/instances/{pk}/sparse/{key}/,N031<br>N035,El legado opera una lista de SparseField por ID. V4 expone valores por clave y esquema de instancia. Resolver claves antes de adaptar; verificar enumeración y filtros.
+🟠 Parcial,PUT,/api/v2/resources/{pk}/extra_metadata/,"261,262,478,479 · sin declarar",L032,PUT /api/v4/metadata/instances/{pk}/ ; GET /api/v4/metadata/instances/{pk}/sparse/{key}/,N031<br>N035,El legado opera una lista de SparseField por ID. V4 expone valores por clave y esquema de instancia. Resolver claves antes de adaptar; verificar enumeración y filtros.
+🔴 Sin equivalente demostrado,DELETE,/api/v2/resources/{pk}/extra_metadata/,"261,262,478,479 · sin declarar",L032,,—,POST crea una lista con nombres sparse generados y DELETE recibe IDs de filas. V4 opera una clave por solicitud. Resolver claves y verificar efectos antes de migrar.
+🔴 Sin equivalente demostrado,POST,/api/v2/resources/{pk}/extra_metadata/,"261,262,478,479 · sin declarar",L032,,—,POST crea una lista con nombres sparse generados y DELETE recibe IDs de filas. V4 opera una clave por solicitud. Resolver claves y verificar efectos antes de migrar.
+🟠 Parcial,POST,/api/v2/resources/{pk}/favorite/,"263,264,480,481 · sin declarar",L032,POST /api/v4/resources/{pk}/favorite/,N056,Favorito del usuario autenticado.
+🟠 Parcial,DELETE,/api/v2/resources/{pk}/favorite/,"263,264,480,481 · sin declarar",L032,DELETE /api/v4/resources/{pk}/favorite/,N056,Favorito del usuario autenticado.
+🟠 Parcial,GET,/api/v2/resources/{pk}/asset/,"265,266,482,483 · sin declarar",L032,GET /api/v4/resources/{pk}/assets/,N054,Seleccionar activo en colección y validar almacenamiento.
+🟠 Parcial,GET,/api/v2/resources/{pk}/iso_metadata_xml/,"267,268,484,485 · sin declarar",L032,GET /api/v4/resources/{pk}/iso-metadata/,N042,Respuesta XML autorizada.
+🟠 Parcial,GET,/api/v2/resources/{pk}/linked_resources/,"269,270,486,487 · sin declarar",L032,GET /api/v4/resources/{pk}/linked-resources/,N052,IDs y dirección de vínculos. Verificar semántica de DELETE.
+🟠 Parcial,POST,/api/v2/resources/{pk}/linked_resources/,"269,270,486,487 · sin declarar",L032,POST /api/v4/resources/{pk}/linked-resources/,N052,IDs y dirección de vínculos. Verificar semántica de DELETE.
+🟠 Parcial,DELETE,/api/v2/resources/{pk}/linked_resources/,"269,270,486,487 · sin declarar",L032,DELETE /api/v4/resources/{pk}/linked-resources/,N052,IDs y dirección de vínculos. Verificar semántica de DELETE.
+🟠 Parcial,PUT,/api/v2/resources/{pk}/copy/,"271,272,488,489 · sin declarar",L032,POST /api/v4/resources/{pk}/copy/,N055,PUT cambia a POST y devuelve 202. Consultar executions/{id}/status/.
+🟠 Parcial,DELETE,/api/v2/resources/{pk}/delete/,"273,274,490,491 · sin declarar",L032,DELETE /api/v4/resources/{pk}/,N059,Borrado mediante manager y permisos de recurso.
+🟠 Parcial,GET,/api/v2/resources/{pk}/permissions/,"275,276,492,493 · sin declarar",L032,GET /api/v4/resources/{pk}/permissions/,N047,"PUT reemplaza, PATCH mezcla, DELETE limpia grants administrables. Resolver GroupProfile."
+🟠 Parcial,PUT,/api/v2/resources/{pk}/permissions/,"275,276,492,493 · sin declarar",L032,PUT /api/v4/resources/{pk}/permissions/,N047,"PUT reemplaza, PATCH mezcla, DELETE limpia grants administrables. Resolver GroupProfile."
+🟠 Parcial,PATCH,/api/v2/resources/{pk}/permissions/,"275,276,492,493 · sin declarar",L032,PATCH /api/v4/resources/{pk}/permissions/,N047,"PUT reemplaza, PATCH mezcla, DELETE limpia grants administrables. Resolver GroupProfile."
+🟠 Parcial,DELETE,/api/v2/resources/{pk}/permissions/,"275,276,492,493 · sin declarar",L032,DELETE /api/v4/resources/{pk}/permissions/,N047,"PUT reemplaza, PATCH mezcla, DELETE limpia grants administrables. Resolver GroupProfile."
+🟠 Parcial,PUT,/api/v2/resources/{pk}/update/,"277,278,494,495 · sin declarar",L032,PUT /api/v4/resources/{pk}/,N059,Solo campos admitidos de metadatos.
+🟠 Parcial,PUT,/api/v2/resources/{pk}/set_thumbnail/,"279,280,496,497 · sin declarar",L032,PUT /api/v4/resources/{pk}/thumbnail/,N058,Validar imagen según formato admitido.
+🟠 Parcial,GET,/api/v2/resources/{pk}/keywords/,"281,282,498,499 · sin declarar",L032,GET /api/v4/resources/{pk}/,N059,Leer relationships.keywords.
+🟠 Parcial,GET,/api/v2/resources/{pk}/tkeywords/,"283,284,500,501 · sin declarar",L032,GET /api/v4/resources/{pk}/,N059,Leer relationships.thesaurus-keywords. Distinguir URI about de PK.
+🟠 Parcial,GET,/api/v2/resources/{pk}/regions/,"285,286,502,503 · sin declarar",L032,GET /api/v4/resources/{pk}/,N059,Leer relationships.regions.
+🔴 Sin equivalente demostrado,GET,/api/v2/resources/{pk}/data/,"287,288,504,505 · sin declarar",L032,,—,El campo data puede representar enlace o contenido de subtipo. Sin sustitución demostrada para este tipo.
+🟠 Parcial,GET,/api/v2/resources/{pk}/executions/,"289,290,506,507 · sin declarar",L032,GET /api/v4/executions/?filter[resource]={pk},N014,Solo ejecuciones visibles.
+🟠 Parcial,GET,/api/v2/resources/{pk}/linked_resources/,"291,292,508,509 · sin declarar",L032,GET /api/v4/resources/{pk}/linked-resources/,N052,Filtrar dirección y comprobar recursos visibles.
+🟢 Cubierta con adaptación,GET,/api/v2/resource-service/execution-status/<str:execution_id>,116 · OPTIONS,L055,GET /api/v4/executions/{execution_id}/status/,N015,Usar el UUID de ejecución. Leer el estado en data y comprobar el acceso del propietario o superusuario.
+🟠 Parcial,GET,/api/v2/harvesters/,117 · sin declarar,L041,GET /api/v4/harvesters/,N024,Plugin de harvesting y permisos administrativos. Validar configuración y transiciones.
+🟠 Parcial,POST,/api/v2/harvesters/,117 · sin declarar,L041,POST /api/v4/harvesters/,N024,Plugin de harvesting y permisos administrativos. Validar configuración y transiciones.
+🟠 Parcial,GET,/api/v2/harvesters/{pk}/,118 · sin declarar,L041,GET /api/v4/harvesters/{pk}/,N024,Plugin de harvesting y permisos administrativos. Validar configuración y transiciones.
+🟠 Parcial,PUT,/api/v2/harvesters/{pk}/,118 · sin declarar,L041,PUT /api/v4/harvesters/{pk}/,N024,Plugin de harvesting y permisos administrativos. Validar configuración y transiciones.
+🟠 Parcial,PATCH,/api/v2/harvesters/{pk}/,118 · sin declarar,L041,PATCH /api/v4/harvesters/{pk}/,N024,Plugin de harvesting y permisos administrativos. Validar configuración y transiciones.
+🟠 Parcial,DELETE,/api/v2/harvesters/{pk}/,118 · sin declarar,L041,DELETE /api/v4/harvesters/{pk}/,N024,Plugin de harvesting y permisos administrativos. Validar configuración y transiciones.
+🟠 Parcial,GET,/api/v2/harvesters/{harvester_id}/harvestable-resources/,119 · sin declarar,L040,GET /api/v4/harvesters/{pk}/harvestable-resources/,N023,Selección por identificadores remotos estables en lote.
+🟠 Parcial,PATCH,/api/v2/harvesters/{harvester_id}/harvestable-resources/,119 · sin declarar,L040,PATCH /api/v4/harvesters/{pk}/harvestable-resources/,N023,Selección por identificadores remotos estables en lote.
+🟠 Parcial,GET,/api/v2/harvesting-sessions/,120 · sin declarar,L039,GET /api/v4/harvesting-sessions/,N025,Sesiones para superusuario. Ajustar identificadores y paginación.
+🟠 Parcial,GET,/api/v2/harvesting-sessions/{pk}/,121 · sin declarar,L039,GET /api/v4/harvesting-sessions/{pk}/,N025,Sesiones para superusuario. Ajustar identificadores y paginación.
+🟠 Parcial,GET,/api/v2/userinfo/,"122 · HEAD, OPTIONS",L026,GET /api/v4/userinfo/,N030,Identidad autenticada sin caché. V4 omite access_token y normaliza grupos.
+🟠 Parcial,GET,/api/v2/management/commands/,"123 · HEAD, OPTIONS",L044,GET /api/v4/management/commands/,N036,Descubrir comandos permitidos. Ejecutar mediante jobs y start si procede.
+🔴 Sin equivalente demostrado,POST,/api/v2/management/commands/,"123 · HEAD, OPTIONS",L044,,—,Ejecución o modificación directa del comando sin sustitución HTTP demostrada. Solo comandos permitidos mediante jobs.
+🟠 Parcial,GET,/api/v2/management/commands/{cmd_name}/,"124 · HEAD, OPTIONS",L044,GET /api/v4/management/commands/{command}/,N036,Descubrir comandos permitidos. Ejecutar mediante jobs y start si procede.
+🔴 Sin equivalente demostrado,POST,/api/v2/management/commands/{cmd_name}/,"124 · HEAD, OPTIONS",L044,,—,Ejecución o modificación directa del comando sin sustitución HTTP demostrada. Solo comandos permitidos mediante jobs.
+🟠 Parcial,GET,/api/v2/management/commands/{cmd_name}/jobs/,125 · sin declarar,L043,GET /api/v4/management/jobs/,N039,Comando en el cuerpo al crear o filter[command] al listar. Resolver cmd_name y job ID.
+🟠 Parcial,POST,/api/v2/management/commands/{cmd_name}/jobs/,125 · sin declarar,L043,POST /api/v4/management/jobs/,N039,Comando en el cuerpo al crear o filter[command] al listar. Resolver cmd_name y job ID.
+🟠 Parcial,GET,/api/v2/management/commands/{cmd_name}/jobs.{format}/,126 · sin declarar,L043,GET /api/v4/management/jobs/,N039,Comando en el cuerpo al crear o filter[command] al listar. Resolver cmd_name y job ID.
+🟠 Parcial,POST,/api/v2/management/commands/{cmd_name}/jobs.{format}/,126 · sin declarar,L043,POST /api/v4/management/jobs/,N039,Comando en el cuerpo al crear o filter[command] al listar. Resolver cmd_name y job ID.
+🟠 Parcial,GET,/api/v2/management/commands/{cmd_name}/jobs/{pk}/,127 · sin declarar,L043,GET /api/v4/management/jobs/{pk}/,N038,Comando en el cuerpo al crear o filter[command] al listar. Resolver cmd_name y job ID.
+🟠 Parcial,GET,/api/v2/management/commands/{cmd_name}/jobs/{pk}.{format}/,128 · sin declarar,L043,GET /api/v4/management/jobs/{pk}/,N038,Comando en el cuerpo al crear o filter[command] al listar. Resolver cmd_name y job ID.
+🟠 Parcial,PATCH,/api/v2/management/commands/{cmd_name}/jobs/{pk}/start/,129 · sin declarar,L043,POST /api/v4/management/jobs/{pk}/start/,N037,PATCH cambia a POST. Verificar estado y restricciones del job.
+🟠 Parcial,PATCH,/api/v2/management/commands/{cmd_name}/jobs/{pk}/start.{format}/,130 · sin declarar,L043,POST /api/v4/management/jobs/{pk}/start/,N037,PATCH cambia a POST. Verificar estado y restricciones del job.
+🟢 Cubierta con adaptación,GET,/api/v2/management/commands/{cmd_name}/jobs/{pk}/status/,131 · sin declarar,L043,GET /api/v4/management/jobs/{pk}/status/,N038,Leer estado del job autorizado. Resolver ID del job.
+🟢 Cubierta con adaptación,GET,/api/v2/management/commands/{cmd_name}/jobs/{pk}/status.{format}/,132 · sin declarar,L043,GET /api/v4/management/jobs/{pk}/status/,N038,Leer estado del job autorizado. Resolver ID del job.
+🟠 Parcial,PATCH,/api/v2/management/commands/{cmd_name}/jobs/{pk}/stop/,133 · sin declarar,L043,POST /api/v4/management/jobs/{pk}/stop/,N037,PATCH cambia a POST. Verificar estado y restricciones del job.
+🟠 Parcial,PATCH,/api/v2/management/commands/{cmd_name}/jobs/{pk}/stop.{format}/,134 · sin declarar,L043,POST /api/v4/management/jobs/{pk}/stop/,N037,PATCH cambia a POST. Verificar estado y restricciones del job.
+🟠 Parcial,GET,/api/v2/management/commands/{cmd_name}/,"135,136 · HEAD, OPTIONS",L069,GET /api/v4/ ; GET /api/v4/schema/,N001,Descubrimiento de plugins y esquemas. Revisar enlaces y sufijos.
+🟠 Parcial,GET,/api/v2/management/jobs/,137 · sin declarar,L043,GET /api/v4/management/jobs/,N039,Comando en el cuerpo al crear o filter[command] al listar. Resolver cmd_name y job ID.
+🟠 Parcial,POST,/api/v2/management/jobs/,137 · sin declarar,L043,POST /api/v4/management/jobs/,N039,Comando en el cuerpo al crear o filter[command] al listar. Resolver cmd_name y job ID.
+🟠 Parcial,GET,/api/v2/management/jobs.{format}/,138 · sin declarar,L043,GET /api/v4/management/jobs/,N039,Comando en el cuerpo al crear o filter[command] al listar. Resolver cmd_name y job ID.
+🟠 Parcial,POST,/api/v2/management/jobs.{format}/,138 · sin declarar,L043,POST /api/v4/management/jobs/,N039,Comando en el cuerpo al crear o filter[command] al listar. Resolver cmd_name y job ID.
+🟠 Parcial,GET,/api/v2/management/jobs/{pk}/,139 · sin declarar,L043,GET /api/v4/management/jobs/{pk}/,N038,Comando en el cuerpo al crear o filter[command] al listar. Resolver cmd_name y job ID.
+🟠 Parcial,GET,/api/v2/management/jobs/{pk}.{format}/,140 · sin declarar,L043,GET /api/v4/management/jobs/{pk}/,N038,Comando en el cuerpo al crear o filter[command] al listar. Resolver cmd_name y job ID.
+🟠 Parcial,PATCH,/api/v2/management/jobs/{pk}/start/,141 · sin declarar,L043,POST /api/v4/management/jobs/{pk}/start/,N037,PATCH cambia a POST. Verificar estado y restricciones del job.
+🟠 Parcial,PATCH,/api/v2/management/jobs/{pk}/start.{format}/,142 · sin declarar,L043,POST /api/v4/management/jobs/{pk}/start/,N037,PATCH cambia a POST. Verificar estado y restricciones del job.
+🟢 Cubierta con adaptación,GET,/api/v2/management/jobs/{pk}/status/,143 · sin declarar,L043,GET /api/v4/management/jobs/{pk}/status/,N038,Leer estado del job autorizado. Resolver ID del job.
+🟢 Cubierta con adaptación,GET,/api/v2/management/jobs/{pk}/status.{format}/,144 · sin declarar,L043,GET /api/v4/management/jobs/{pk}/status/,N038,Leer estado del job autorizado. Resolver ID del job.
+🟠 Parcial,PATCH,/api/v2/management/jobs/{pk}/stop/,145 · sin declarar,L043,POST /api/v4/management/jobs/{pk}/stop/,N037,PATCH cambia a POST. Verificar estado y restricciones del job.
+🟠 Parcial,PATCH,/api/v2/management/jobs/{pk}/stop.{format}/,146 · sin declarar,L043,POST /api/v4/management/jobs/{pk}/stop/,N037,PATCH cambia a POST. Verificar estado y restricciones del job.
+🟠 Parcial,GET,/api/v2/management/,"147,148 · HEAD, OPTIONS",L069,GET /api/v4/ ; GET /api/v4/schema/,N001,Descubrimiento de plugins y esquemas. Revisar enlaces y sufijos.
+🔵 Contrato externo a v4,GET,/api/v2/api-auth/login/,"149 · HEAD, OPTIONS",L017,GET /api/v4/api-auth/login/,—,Contrato de MapStore o sesión Django. Mantener ruta y flujo. CSRF en escrituras de sesión. Alias de la misma vista de sesión y CSRF.
+🔵 Contrato externo a v4,POST,/api/v2/api-auth/login/,"149 · HEAD, OPTIONS",L017,POST /api/v4/api-auth/login/,—,Contrato de MapStore o sesión Django. Mantener ruta y flujo. CSRF en escrituras de sesión. Alias de la misma vista de sesión y CSRF.
+🔵 Contrato externo a v4,PUT,/api/v2/api-auth/login/,"149 · HEAD, OPTIONS",L017,PUT /api/v4/api-auth/login/,—,Contrato de MapStore o sesión Django. Mantener ruta y flujo. CSRF en escrituras de sesión. Alias de la misma vista de sesión y CSRF.
+🔵 Contrato externo a v4,POST,/api/v2/api-auth/logout/,150 · OPTIONS,L018,POST /api/v4/api-auth/logout/,—,Contrato de MapStore o sesión Django. Mantener ruta y flujo. CSRF en escrituras de sesión. Alias de la misma vista de sesión y CSRF.
+🟠 Parcial,GET,/api/v2/facets,"151 · HEAD, OPTIONS",L037,GET /api/v4/facets/,N017,"Traducir filtros a filter[...], paginación base uno y key repetible según contrato."
+🟠 Parcial,GET,/api/v2/facets/<facet>,"152 · HEAD, OPTIONS",L036,GET /api/v4/facets/{facet}/,N018,"Traducir filtros a filter[...], paginación base uno y key repetible según contrato."
+🟠 Parcial,GET,/api/v2/metadata/autocomplete/thesaurus/<thesaurusid>/keywords,153 · sin declarar,L024,GET /api/v4/metadata/options/thesaurus-keywords/?thesaurus={thesaurusid}&q={q},N032,"Leer data[].attributes.label. exclude limita recursos, thesaurus/sysid acota tesauro. Cambia la forma Select2."
+🟠 Parcial,GET,/api/v2/metadata/autocomplete/users,"154 · HEAD, OPTIONS",L051,GET /api/v4/metadata/options/users/?q={q},N032,"Leer data[].attributes.label. exclude limita recursos, thesaurus/sysid acota tesauro. Cambia la forma Select2."
+🔴 Sin equivalente demostrado,POST,/api/v2/metadata/autocomplete/users,"154 · HEAD, OPTIONS",L051,,—,POST del autocomplete requiere revisar si transporta búsqueda o modifica datos. Options solo admite lectura.
+🟠 Parcial,GET,/api/v2/metadata/autocomplete/resources,"155 · HEAD, OPTIONS",L048,GET /api/v4/metadata/options/resources/?q={q},N032,"Leer data[].attributes.label. exclude limita recursos, thesaurus/sysid acota tesauro. Cambia la forma Select2."
+🔴 Sin equivalente demostrado,POST,/api/v2/metadata/autocomplete/resources,"155 · HEAD, OPTIONS",L048,,—,POST del autocomplete requiere revisar si transporta búsqueda o modifica datos. Options solo admite lectura.
+🟠 Parcial,GET,/api/v2/metadata/autocomplete/regions,"156 · HEAD, OPTIONS",L049,GET /api/v4/metadata/options/regions/?q={q},N032,"Leer data[].attributes.label. exclude limita recursos, thesaurus/sysid acota tesauro. Cambia la forma Select2."
+🔴 Sin equivalente demostrado,POST,/api/v2/metadata/autocomplete/regions,"156 · HEAD, OPTIONS",L049,,—,POST del autocomplete requiere revisar si transporta búsqueda o modifica datos. Options solo admite lectura.
+🟠 Parcial,GET,/api/v2/metadata/autocomplete/hkeywords,"157 · HEAD, OPTIONS",L047,GET /api/v4/metadata/options/keywords/?q={q},N032,"Leer data[].attributes.label. exclude limita recursos, thesaurus/sysid acota tesauro. Cambia la forma Select2."
+🔴 Sin equivalente demostrado,POST,/api/v2/metadata/autocomplete/hkeywords,"157 · HEAD, OPTIONS",L047,,—,POST del autocomplete requiere revisar si transporta búsqueda o modifica datos. Options solo admite lectura.
+🟠 Parcial,GET,/api/v2/metadata/autocomplete/groups,"158 · HEAD, OPTIONS",L046,GET /api/v4/metadata/options/groups/?q={q},N032,"Leer data[].attributes.label. exclude limita recursos, thesaurus/sysid acota tesauro. Cambia la forma Select2."
+🔴 Sin equivalente demostrado,POST,/api/v2/metadata/autocomplete/groups,"158 · HEAD, OPTIONS",L046,,—,POST del autocomplete requiere revisar si transporta búsqueda o modifica datos. Options solo admite lectura.
+🟠 Parcial,GET,/api/v2/metadata/autocomplete/categories,159 · sin declarar,L022,GET /api/v4/metadata/options/categories/?q={q},N032,"Leer data[].attributes.label. exclude limita recursos, thesaurus/sysid acota tesauro. Cambia la forma Select2."
+🟠 Parcial,GET,/api/v2/metadata/autocomplete/licenses,160 · sin declarar,L023,GET /api/v4/metadata/options/licenses/?q={q},N032,"Leer data[].attributes.label. exclude limita recursos, thesaurus/sysid acota tesauro. Cambia la forma Select2."
+🟠 Parcial,GET,/api/v2/metadata/,"423,424,640,641 · sin declarar",L050,GET /api/v4/metadata/,N034,Descubrimiento de esquema y enlaces. Para valores usar instances/{pk}/.
+🟠 Parcial,GET,/api/v2/metadata/schema(?:/{pk})?/,"425,426,642,643 · sin declarar",L050,GET /api/v4/metadata/schema/ ; GET /api/v4/metadata/instances/{pk}/schema/,N033,Sin pk consultar esquema global. Con pk consultar esquema contextual. Conservar lang.
+🟠 Parcial,GET,/api/v2/metadata/instance/{pk}/,"427,428,644,645 · sin declarar",L050,GET /api/v4/metadata/instances/{pk}/,N031,Conservar lang y adaptar instancia al esquema. PUT completo y PATCH parcial mediante gestor de metadatos.
+🟠 Parcial,PUT,/api/v2/metadata/instance/{pk}/,"427,428,644,645 · sin declarar",L050,PUT /api/v4/metadata/instances/{pk}/,N031,Conservar lang y adaptar instancia al esquema. PUT completo y PATCH parcial mediante gestor de metadatos.
+🟠 Parcial,PATCH,/api/v2/metadata/instance/{pk}/,"427,428,644,645 · sin declarar",L050,PATCH /api/v4/metadata/instances/{pk}/,N031,Conservar lang y adaptar instancia al esquema. PUT completo y PATCH parcial mediante gestor de metadatos.
+🟢 Cubierta con adaptación,GET,/api/v2/metadata/sparse/{pk}/{sparsekey}/,"429,430,646,647 · sin declarar",L050,GET /api/v4/metadata/instances/{pk}/sparse/{sparsekey}/,N035,Mantener objeto value en PUT. Validación de clave y valor y permiso de metadatos.
+🟢 Cubierta con adaptación,PUT,/api/v2/metadata/sparse/{pk}/{sparsekey}/,"429,430,646,647 · sin declarar",L050,PUT /api/v4/metadata/instances/{pk}/sparse/{sparsekey}/,N035,Mantener objeto value en PUT. Validación de clave y valor y permiso de metadatos.
+🟢 Cubierta con adaptación,DELETE,/api/v2/metadata/sparse/{pk}/{sparsekey}/,"429,430,646,647 · sin declarar",L050,DELETE /api/v4/metadata/instances/{pk}/sparse/{sparsekey}/,N035,Mantener objeto value en PUT. Validación de clave y valor y permiso de metadatos.
+🟠 Parcial,GET,/api/,161 · sin declarar,L025,GET /api/v4/ ; GET /api/v4/schema/,N001,Descubrimiento v4 de plugins y esquemas. Cambian enlaces y formato.
+🟠 Parcial,GET,/api/base/,162 · sin declarar,L001,GET /api/v4/resources/,N059,"Comparar campos, filtros y visibilidad. Leer data, attributes y relationships."
+🟠 Parcial,GET,/api/base/schema/,163 · sin declarar,L001,GET /api/v4/schema/resources/,N001,Esquema de colección v4 con JSON:API. No reproduce el documento Tastypie.
+🟠 Parcial,GET,/api/base/set/{pk_list}/,164 · sin declarar,L001,GET /api/v4/resources/?filter[ids]={ids}&page[size]=100,N059,"IDs separados por coma, máximo 100. Revisar orden, ausentes y visibilidad. Leer data y enlaces de paginación."
+🟠 Parcial,GET,/api/base/{pk}/,165 · sin declarar,L001,GET /api/v4/resources/{pk}/,N059,"Comparar campos, filtros y visibilidad. Leer data, attributes y relationships."
+🟠 Parcial,GET,/api/categories/,166 · sin declarar,L002,GET /api/v4/categories/,N006,"Comparar campos, filtros y visibilidad. Leer data, attributes y relationships."
+🟠 Parcial,GET,/api/categories/schema/,167 · sin declarar,L002,GET /api/v4/schema/categories/,N001,Esquema de colección v4 con JSON:API. No reproduce el documento Tastypie.
+🟠 Parcial,GET,/api/categories/set/{pk_list}/,168 · sin declarar,L002,GET /api/v4/categories/?filter[ids]={ids}&page[size]=100,N006,"IDs separados por coma, máximo 100. Revisar orden, ausentes y visibilidad. Leer data y enlaces de paginación."
+🟠 Parcial,GET,/api/categories/{pk}/,169 · sin declarar,L002,GET /api/v4/categories/{pk}/,N006,"Comparar campos, filtros y visibilidad. Leer data, attributes y relationships."
+🟠 Parcial,GET,/api/datasets/,170 · sin declarar,L003,GET /api/v4/datasets/,N059,"Comparar campos, filtros y visibilidad. Leer data, attributes y relationships."
+🟠 Parcial,PATCH,/api/datasets/,170 · sin declarar,L003,PATCH /api/v4/datasets/{pk}/,N059,Resolver IDs del listado y actualizar cada dataset con permisos por objeto.
+🟠 Parcial,GET,/api/datasets/schema/,171 · sin declarar,L003,GET /api/v4/schema/datasets/,N001,Esquema de colección v4 con JSON:API. No reproduce el documento Tastypie.
+🟠 Parcial,GET,/api/datasets/set/{id_list}/,172 · sin declarar,L003,GET /api/v4/datasets/?filter[ids]={ids}&page[size]=100,N059,"IDs separados por coma, máximo 100. Revisar orden, ausentes y visibilidad. Leer data y enlaces de paginación."
+🟠 Parcial,GET,/api/datasets/{id}/,173 · sin declarar,L003,GET /api/v4/datasets/{pk}/,N059,"Comparar campos, filtros y visibilidad. Leer data, attributes y relationships."
+🟠 Parcial,PATCH,/api/datasets/{id}/,173 · sin declarar,L003,PATCH /api/v4/datasets/{pk}/,N059,Dataset autorizado. Adaptar campos al cuerpo data.attributes y comprobar efectos del gestor.
+🟠 Parcial,GET,/api/documents/,174 · sin declarar,L004,GET /api/v4/documents/,N059,"Comparar campos, filtros y visibilidad. Leer data, attributes y relationships."
+🟠 Parcial,GET,/api/documents/schema/,175 · sin declarar,L004,GET /api/v4/schema/documents/,N001,Esquema de colección v4 con JSON:API. No reproduce el documento Tastypie.
+🟠 Parcial,GET,/api/documents/set/{pk_list}/,176 · sin declarar,L004,GET /api/v4/documents/?filter[ids]={ids}&page[size]=100,N059,"IDs separados por coma, máximo 100. Revisar orden, ausentes y visibilidad. Leer data y enlaces de paginación."
+🟠 Parcial,GET,/api/documents/{pk}/,177 · sin declarar,L004,GET /api/v4/documents/{pk}/,N059,"Comparar campos, filtros y visibilidad. Leer data, attributes y relationships."
+🟠 Parcial,GET,/api/featured/,178 · sin declarar,L005,GET /api/v4/resources/?filter[featured]=true,N059,"Comparar campos, filtros y visibilidad. Comprobar featured en detalle."
+🟠 Parcial,GET,/api/featured/schema/,179 · sin declarar,L005,GET /api/v4/schema/resources/,N001,Esquema de colección v4 con JSON:API. No reproduce el documento Tastypie.
+🟠 Parcial,GET,/api/featured/set/{pk_list}/,180 · sin declarar,L005,GET /api/v4/resources/?filter[featured]=true&filter[ids]={ids}&page[size]=100,N059,"IDs separados por coma, máximo 100. Revisar orden, ausentes y visibilidad. Leer data y enlaces de paginación."
+🟠 Parcial,GET,/api/featured/{pk}/,181 · sin declarar,L005,GET /api/v4/resources/{pk}/,N059,"Comparar campos, filtros y visibilidad. Comprobar featured en detalle."
+🟠 Parcial,GET,/api/geoapps/,182 · sin declarar,L006,GET /api/v4/geoapps/,N059,"Comparar campos, filtros y visibilidad. Leer data, attributes y relationships."
+🟠 Parcial,GET,/api/geoapps/schema/,183 · sin declarar,L006,GET /api/v4/schema/geoapps/,N001,Esquema de colección v4 con JSON:API. No reproduce el documento Tastypie.
+🟠 Parcial,GET,/api/geoapps/set/{pk_list}/,184 · sin declarar,L006,GET /api/v4/geoapps/?filter[ids]={ids}&page[size]=100,N059,"IDs separados por coma, máximo 100. Revisar orden, ausentes y visibilidad. Leer data y enlaces de paginación."
+🟠 Parcial,GET,/api/geoapps/{pk}/,185 · sin declarar,L006,GET /api/v4/geoapps/{pk}/,N059,"Comparar campos, filtros y visibilidad. Leer data, attributes y relationships."
+🟠 Parcial,GET,/api/group_profile/,186 · sin declarar,L007,GET /api/v4/groups/,N021,"Comparar campos, filtros y visibilidad. Leer data, attributes y relationships."
+🟠 Parcial,GET,/api/group_profile/schema/,187 · sin declarar,L007,GET /api/v4/schema/groups/,N001,Esquema de colección v4 con JSON:API. No reproduce el documento Tastypie.
+🟠 Parcial,GET,/api/group_profile/set/{pk_list}/,188 · sin declarar,L007,GET /api/v4/groups/?filter[ids]={ids}&page[size]=100,N021,"IDs separados por coma, máximo 100. Revisar orden, ausentes y visibilidad. Leer data y enlaces de paginación."
+🟠 Parcial,GET,/api/group_profile/{pk}/,189 · sin declarar,L007,GET /api/v4/groups/{pk}/,N020,"Comparar campos, filtros y visibilidad. Leer data, attributes y relationships."
+🟠 Parcial,GET,/api/groupcategory/,190 · sin declarar,L008,GET /api/v4/group-categories/,N007,"Comparar campos, filtros y visibilidad. Leer data, attributes y relationships."
+🟠 Parcial,GET,/api/groupcategory/schema/,191 · sin declarar,L008,GET /api/v4/schema/group-categories/,N001,Esquema de colección v4 con JSON:API. No reproduce el documento Tastypie.
+🟠 Parcial,GET,/api/groupcategory/set/{pk_list}/,192 · sin declarar,L008,GET /api/v4/group-categories/?filter[ids]={ids}&page[size]=100,N007,"IDs separados por coma, máximo 100. Revisar orden, ausentes y visibilidad. Leer data y enlaces de paginación."
+🟠 Parcial,GET,/api/groupcategory/{pk}/,193 · sin declarar,L008,GET /api/v4/group-categories/{pk}/,N007,"Comparar campos, filtros y visibilidad. Leer data, attributes y relationships."
+🟠 Parcial,GET,/api/groups/,194 · sin declarar,L009,GET /api/v4/groups/,N021,"Comparar campos, filtros y visibilidad. Leer data, attributes y relationships."
+🟠 Parcial,GET,/api/groups/schema/,195 · sin declarar,L009,GET /api/v4/schema/groups/,N001,Esquema de colección v4 con JSON:API. No reproduce el documento Tastypie.
+🟠 Parcial,GET,/api/groups/set/{pk_list}/,196 · sin declarar,L009,GET /api/v4/groups/?filter[auth-group-ids]={ids}&page[size]=100,N021,"IDs separados por coma, máximo 100. Revisar orden, ausentes y visibilidad. IDs auth.Group se resuelven a GroupProfile."
+🟠 Parcial,GET,/api/groups/{pk}/,197 · sin declarar,L009,GET /api/v4/groups/?filter[auth-group-ids]={pk},N021,El PK antiguo es auth.Group. Usar el id de GroupProfile devuelto para detalle.
+🟠 Parcial,GET,/api/keywords/,198 · sin declarar,L010,GET /api/v4/keywords/,N008,"Comparar campos, filtros y visibilidad. Leer data, attributes y relationships."
+🟠 Parcial,GET,/api/keywords/schema/,199 · sin declarar,L010,GET /api/v4/schema/keywords/,N001,Esquema de colección v4 con JSON:API. No reproduce el documento Tastypie.
+🟠 Parcial,GET,/api/keywords/set/{pk_list}/,200 · sin declarar,L010,GET /api/v4/keywords/?filter[ids]={ids}&page[size]=100,N008,"IDs separados por coma, máximo 100. Revisar orden, ausentes y visibilidad. Leer data y enlaces de paginación."
+🟠 Parcial,GET,/api/keywords/{pk}/,201 · sin declarar,L010,GET /api/v4/keywords/{pk}/,N008,"Comparar campos, filtros y visibilidad. Leer data, attributes y relationships."
+🟠 Parcial,GET,/api/maps/,202 · sin declarar,L011,GET /api/v4/maps/,N059,"Comparar campos, filtros y visibilidad. Leer data, attributes y relationships."
+🟠 Parcial,GET,/api/maps/schema/,203 · sin declarar,L011,GET /api/v4/schema/maps/,N001,Esquema de colección v4 con JSON:API. No reproduce el documento Tastypie.
+🟠 Parcial,GET,/api/maps/set/{pk_list}/,204 · sin declarar,L011,GET /api/v4/maps/?filter[ids]={ids}&page[size]=100,N059,"IDs separados por coma, máximo 100. Revisar orden, ausentes y visibilidad. Leer data y enlaces de paginación."
+🟠 Parcial,GET,/api/maps/{pk}/,205 · sin declarar,L011,GET /api/v4/maps/{pk}/,N059,"Comparar campos, filtros y visibilidad. Leer data, attributes y relationships."
+🟠 Parcial,GET,/api/owners/,206 · sin declarar,L012,GET /api/v4/users/?filter[owners-only]=true,N066,"Comparar campos, filtros y visibilidad. Leer data, attributes y relationships."
+🟠 Parcial,GET,/api/owners/schema/,207 · sin declarar,L012,GET /api/v4/schema/users/,N001,Esquema de colección v4 con JSON:API. No reproduce el documento Tastypie.
+🟠 Parcial,GET,/api/owners/set/{pk_list}/,208 · sin declarar,L012,GET /api/v4/users/?filter[owners-only]=true&filter[ids]={ids}&page[size]=100,N066,"IDs separados por coma, máximo 100. Revisar orden, ausentes y visibilidad. Leer data y enlaces de paginación."
+🟠 Parcial,GET,/api/owners/{pk}/,209 · sin declarar,L012,GET /api/v4/users/{pk}/,N066,"Comparar campos, filtros y visibilidad. Leer data, attributes y relationships."
+🟠 Parcial,GET,/api/profiles/,210 · sin declarar,L013,GET /api/v4/users/,N066,"Comparar campos, filtros y visibilidad. Leer data, attributes y relationships."
+🟠 Parcial,GET,/api/profiles/schema/,211 · sin declarar,L013,GET /api/v4/schema/users/,N001,Esquema de colección v4 con JSON:API. No reproduce el documento Tastypie.
+🟠 Parcial,GET,/api/profiles/set/{pk_list}/,212 · sin declarar,L013,GET /api/v4/users/?filter[ids]={ids}&page[size]=100,N066,"IDs separados por coma, máximo 100. Revisar orden, ausentes y visibilidad. Leer data y enlaces de paginación."
+🟠 Parcial,GET,/api/profiles/{pk}/,213 · sin declarar,L013,GET /api/v4/users/{pk}/,N066,"Comparar campos, filtros y visibilidad. Leer data, attributes y relationships."
+🟠 Parcial,GET,/api/regions/,214 · sin declarar,L014,GET /api/v4/regions/,N010,"Comparar campos, filtros y visibilidad. Leer data, attributes y relationships."
+🟠 Parcial,GET,/api/regions/schema/,215 · sin declarar,L014,GET /api/v4/schema/regions/,N001,Esquema de colección v4 con JSON:API. No reproduce el documento Tastypie.
+🟠 Parcial,GET,/api/regions/set/{pk_list}/,216 · sin declarar,L014,GET /api/v4/regions/?filter[ids]={ids}&page[size]=100,N010,"IDs separados por coma, máximo 100. Revisar orden, ausentes y visibilidad. Leer data y enlaces de paginación."
+🟠 Parcial,GET,/api/regions/{pk}/,217 · sin declarar,L014,GET /api/v4/regions/{pk}/,N010,"Comparar campos, filtros y visibilidad. Leer data, attributes y relationships."
+🟠 Parcial,GET,/api/styles/,218 · sin declarar,L015,GET /api/v4/styles/,N060,"Comparar campos, filtros y visibilidad. Leer data, attributes y relationships."
+🟠 Parcial,GET,/api/styles/schema/,219 · sin declarar,L015,GET /api/v4/schema/styles/,N001,Esquema de colección v4 con JSON:API. No reproduce el documento Tastypie.
+🟠 Parcial,GET,/api/styles/set/{id_list}/,220 · sin declarar,L015,GET /api/v4/styles/?filter[ids]={ids}&page[size]=100,N060,"IDs separados por coma, máximo 100. Revisar orden, ausentes y visibilidad. Leer data y enlaces de paginación."
+🟠 Parcial,GET,/api/styles/{id}/,221 · sin declarar,L015,GET /api/v4/styles/{pk}/,N060,"Comparar campos, filtros y visibilidad. Leer data, attributes y relationships."
+🟠 Parcial,GET,/api/thesaurus/keywords/,222 · sin declarar,L016,GET /api/v4/thesaurus-keywords/,N013,"Comparar campos, filtros y visibilidad. Leer data, attributes y relationships."
+🟠 Parcial,GET,/api/thesaurus/keywords/schema/,223 · sin declarar,L016,GET /api/v4/schema/thesaurus-keywords/,N001,Esquema de colección v4 con JSON:API. No reproduce el documento Tastypie.
+🟠 Parcial,GET,/api/thesaurus/keywords/set/{pk_list}/,224 · sin declarar,L016,GET /api/v4/thesaurus-keywords/?filter[ids]={ids}&page[size]=100,N013,"IDs separados por coma, máximo 100. Revisar orden, ausentes y visibilidad. Leer data y enlaces de paginación."
+🟠 Parcial,GET,/api/thesaurus/keywords/{pk}/,225 · sin declarar,L016,GET /api/v4/thesaurus-keywords/{pk}/,N013,"Comparar campos, filtros y visibilidad. Leer data, attributes y relationships."
+🟠 Parcial,POST,/uploads/upload,226 · sin declarar,L056,POST /api/v4/uploads/upload/,N048,"Validar action, archivo, permisos y seguimiento asíncrono."
+🟠 Parcial,GET,/api/v2/groups/,"227,228,444,445 · sin declarar",L028,GET /api/v4/groups/,N021,Usar ID GroupProfile y atributos y categorías JSON:API.
+🟠 Parcial,POST,/api/v2/groups/,"227,228,444,445 · sin declarar",L028,POST /api/v4/groups/,N021,Usar ID GroupProfile y atributos y categorías JSON:API.
+🟠 Parcial,PATCH,/api/v2/groups/,"227,228,444,445 · sin declarar",L028,PATCH /api/v4/groups/bulk/,N019,Resolver filtros a IDs de GroupProfile y enviar lote explícito.
+🟠 Parcial,DELETE,/api/v2/groups/,"227,228,444,445 · sin declarar",L028,DELETE /api/v4/groups/bulk/,N019,Resolver filtros a IDs de GroupProfile y enviar lote explícito.
+🟠 Parcial,GET,/api/v2/groups/{pk}/,"229,230,446,447 · sin declarar",L028,GET /api/v4/groups/{pk}/,N020,Verificar si el PK antiguo es GroupProfile y adaptar atributos y relaciones.
+🟠 Parcial,PUT,/api/v2/groups/{pk}/,"229,230,446,447 · sin declarar",L028,PUT /api/v4/groups/{pk}/,N020,Verificar si el PK antiguo es GroupProfile y adaptar atributos y relaciones.
+🟠 Parcial,PATCH,/api/v2/groups/{pk}/,"229,230,446,447 · sin declarar",L028,PATCH /api/v4/groups/{pk}/,N020,Verificar si el PK antiguo es GroupProfile y adaptar atributos y relaciones.
+🟠 Parcial,DELETE,/api/v2/groups/{pk}/,"229,230,446,447 · sin declarar",L028,DELETE /api/v4/groups/{pk}/,N020,Verificar si el PK antiguo es GroupProfile y adaptar atributos y relaciones.
+🟢 Cubierta con adaptación,GET,/api/v2/groups/{pk}/managers/,"231,232,448,449 · sin declarar",L028,GET /api/v4/groups/{pk}/managers/,N022,Subrecurso de grupo con visibilidad por solicitante. Revisar campos y paginación.
+🟢 Cubierta con adaptación,GET,/api/v2/groups/{pk}/members/,"233,234,450,451 · sin declarar",L028,GET /api/v4/groups/{pk}/members/,N022,Subrecurso de grupo con visibilidad por solicitante. Revisar campos y paginación.
+🟢 Cubierta con adaptación,GET,/api/v2/groups/{pk}/resources/,"235,236,452,453 · sin declarar",L028,GET /api/v4/groups/{pk}/resources/,N022,Subrecurso de grupo con visibilidad por solicitante. Revisar campos y paginación.
+🟠 Parcial,GET,/api/v2/owners/,"293,294,510,511 · sin declarar",L030,GET /api/v4/users/?filter[owners-only]=true,N066,"Comparar alcance, campos, filtros y conteos. Comprobar propiedad visible en detalle."
+🟠 Parcial,GET,/api/v2/owners/{pk}/,"295,296,512,513 · sin declarar",L030,GET /api/v4/users/{pk}/,N066,"Comparar alcance, campos, filtros y conteos. Comprobar propiedad visible en detalle."
+🟠 Parcial,GET,/api/v2/categories/,"297,298,514,515 · sin declarar",L034,GET /api/v4/categories/,N006,"Comparar alcance, campos, filtros y conteos. Adaptar nombres a kebab-case y conteos visibles."
+🟠 Parcial,GET,/api/v2/categories/{pk}/,"299,300,516,517 · sin declarar",L034,GET /api/v4/categories/{pk}/,N006,"Comparar alcance, campos, filtros y conteos. Adaptar nombres a kebab-case y conteos visibles."
+🟠 Parcial,GET,/api/v2/keywords/,"301,302,518,519 · sin declarar",L029,GET /api/v4/keywords/,N008,"Comparar alcance, campos, filtros y conteos. Adaptar nombres a kebab-case y conteos visibles."
+🟠 Parcial,GET,/api/v2/keywords/{pk}/,"303,304,520,521 · sin declarar",L029,GET /api/v4/keywords/{pk}/,N008,"Comparar alcance, campos, filtros y conteos. Adaptar nombres a kebab-case y conteos visibles."
+🟠 Parcial,GET,/api/v2/tkeywords/,"305,306,522,523 · sin declarar",L033,GET /api/v4/thesaurus-keywords/,N013,"Comparar alcance, campos, filtros y conteos. Adaptar nombres a kebab-case y conteos visibles."
+🟠 Parcial,GET,/api/v2/tkeywords/{pk}/,"307,308,524,525 · sin declarar",L033,GET /api/v4/thesaurus-keywords/{pk}/,N013,"Comparar alcance, campos, filtros y conteos. Adaptar nombres a kebab-case y conteos visibles."
+🟠 Parcial,GET,/api/v2/regions/,"309,310,526,527 · sin declarar",L031,GET /api/v4/regions/,N010,"Comparar alcance, campos, filtros y conteos. Adaptar nombres a kebab-case y conteos visibles."
+🟠 Parcial,GET,/api/v2/regions/{pk}/,"311,312,528,529 · sin declarar",L031,GET /api/v4/regions/{pk}/,N010,"Comparar alcance, campos, filtros y conteos. Adaptar nombres a kebab-case y conteos visibles."
+🟠 Parcial,GET,/api/v2/datasets/,"313,314,530,531 · sin declarar",L042,GET /api/v4/datasets/,N059,"JSON:API data, attributes y relationships. Traducir filtros y paginación. Comparar visibilidad."
+🟠 Parcial,PATCH,/api/v2/datasets/,"313,314,530,531 · sin declarar",L042,PATCH /api/v4/resources/bulk/,N045,Resolver filtro antiguo a IDs explícitos. Verificar límites y permisos por objeto.
+🟠 Parcial,PUT,/api/v2/datasets/{pk}/metadata/,"315,316,532,533 · sin declarar",L042,POST /api/v4/uploads/upload/,N048,"action=resource_metadata_upload, base_file y resource_pk. Verificar ejecución."
+🟠 Parcial,GET,/api/v2/datasets/{pk}/,"317,318,534,535 · sin declarar",L042,GET /api/v4/datasets/{pk}/,N059,"JSON:API data, attributes y relationships. Traducir filtros y paginación. Comparar visibilidad."
+🟠 Parcial,PUT,/api/v2/datasets/{pk}/,"317,318,534,535 · sin declarar",L042,PUT /api/v4/resources/{pk}/,N059,Campos y permisos de escritura acotados. Comprobar efectos del manager.
+🟠 Parcial,PATCH,/api/v2/datasets/{pk}/,"317,318,534,535 · sin declarar",L042,PATCH /api/v4/resources/{pk}/,N059,Campos y permisos de escritura acotados. Comprobar efectos del manager.
+🟢 Cubierta con adaptación,GET,/api/v2/datasets/{pk}/maplayers/,"319,320,536,537 · sin declarar",L042,GET /api/v4/datasets/{pk}/maplayers/,N057,PATCH mezcla y PUT reemplaza capas en mapas. Dataset solo lectura.
+🟠 Parcial,GET,/api/v2/datasets/{pk}/maps/,"321,322,538,539 · sin declarar",L042,GET /api/v4/datasets/{pk}/maps/,N057,Mapas relacionados visibles.
+🟠 Parcial,PUT,/api/v2/datasets/{pk}/recalc-bbox/,"323,324,540,541 · sin declarar",L042,PUT /api/v4/datasets/{pk}/recalc-bbox/,N050,Validar efectos en GeoServer y CRS.
+🟠 Parcial,GET,/api/v2/datasets/{pk}/timeseries/,"325,326,542,543 · sin declarar",L042,GET /api/v4/datasets/{pk}/timeseries/,N041,Adaptar payload de series y verificar permisos.
+🟠 Parcial,PUT,/api/v2/datasets/{pk}/timeseries/,"325,326,542,543 · sin declarar",L042,PUT /api/v4/datasets/{pk}/timeseries/,N041,Adaptar payload de series y verificar permisos.
+🟠 Parcial,GET,/api/v2/datasets/{pk}/styles/,"327,328,544,545 · sin declarar",L042,GET /api/v4/styles/?filter[dataset]={pk},N060,Resolver estilos del dataset y leer SLD en detalle.
+🟠 Parcial,GET,/api/v2/datasets/{pk}/regions/,"331,332,548,549 · sin declarar",L042,GET /api/v4/resources/{pk}/,N059,Leer relationships.regions.
+🟠 Parcial,GET,/api/v2/datasets/{pk}/linked_resources/,"337,338,554,555 · sin declarar",L042,GET /api/v4/resources/{pk}/linked-resources/,N052,Filtrar dirección y comprobar recursos visibles.
+🟠 Parcial,GET,/api/v2/datasets/{pk}/executions/,"329,330,546,547 · sin declarar",L042,GET /api/v4/executions/?filter[resource]={pk},N014,Solo ejecuciones visibles.
+🟠 Parcial,GET,/api/v2/datasets/{pk}/attribute_set/,"335,336,552,553 · sin declarar",L042,GET /api/v4/datasets/{pk}/attributes/,N040,Usar include=statistics cuando corresponda.
+🟠 Parcial,GET,/api/v2/datasets/{pk}/tkeywords/,"333,334,550,551 · sin declarar",L042,GET /api/v4/resources/{pk}/,N059,Leer relationships.thesaurus-keywords. Distinguir URI about de PK.
+🔴 Sin equivalente demostrado,GET,/api/v2/datasets/{pk}/data/,"339,340,556,557 · sin declarar",L042,,—,El campo data puede representar enlace o contenido de subtipo. Sin sustitución demostrada para este tipo.
+🟠 Parcial,GET,/api/v2/datasets/{pk}/keywords/,"341,342,558,559 · sin declarar",L042,GET /api/v4/resources/{pk}/,N059,Leer relationships.keywords.
+🟠 Parcial,GET,/api/v2/maps/,"343,344,560,561 · sin declarar",L045,GET /api/v4/maps/,N059,"JSON:API data, attributes y relationships. Traducir filtros y paginación. Comparar visibilidad."
+🟠 Parcial,POST,/api/v2/maps/,"343,344,560,561 · sin declarar",L045,POST /api/v4/maps/,N059,Crear con atributos JSON:API. Confirmar respuesta de ejecución o recurso.
+🟠 Parcial,PATCH,/api/v2/maps/,"343,344,560,561 · sin declarar",L045,PATCH /api/v4/resources/bulk/,N045,Resolver filtro antiguo a IDs explícitos. Verificar límites y permisos por objeto.
+🟠 Parcial,GET,/api/v2/maps/{pk}/,"345,346,562,563 · sin declarar",L045,GET /api/v4/maps/{pk}/,N059,"JSON:API data, attributes y relationships. Traducir filtros y paginación. Comparar visibilidad."
+🟠 Parcial,PUT,/api/v2/maps/{pk}/,"345,346,562,563 · sin declarar",L045,PUT /api/v4/resources/{pk}/,N059,Campos y permisos de escritura acotados. Comprobar efectos del manager.
+🟠 Parcial,PATCH,/api/v2/maps/{pk}/,"345,346,562,563 · sin declarar",L045,PATCH /api/v4/resources/{pk}/,N059,Campos y permisos de escritura acotados. Comprobar efectos del manager.
+🟠 Parcial,GET,/api/v2/maps/{pk}/datasets/,"347,348,564,565 · sin declarar",L045,GET /api/v4/maps/{pk}/datasets/,N057,Datasets relacionados visibles.
+🟢 Cubierta con adaptación,GET,/api/v2/maps/{pk}/maplayers/,"349,350,566,567 · sin declarar",L045,GET /api/v4/maps/{pk}/maplayers/,N057,PATCH mezcla y PUT reemplaza capas en mapas. Dataset solo lectura.
+🟠 Parcial,GET,/api/v2/maps/{pk}/regions/,"355,356,572,573 · sin declarar",L045,GET /api/v4/resources/{pk}/,N059,Leer relationships.regions.
+🟠 Parcial,GET,/api/v2/maps/{pk}/linked_resources/,"359,360,576,577 · sin declarar",L045,GET /api/v4/resources/{pk}/linked-resources/,N052,Filtrar dirección y comprobar recursos visibles.
+🟠 Parcial,GET,/api/v2/maps/{pk}/executions/,"353,354,570,571 · sin declarar",L045,GET /api/v4/executions/?filter[resource]={pk},N014,Solo ejecuciones visibles.
+🟢 Cubierta con adaptación,GET,/api/v2/maps/{pk}/maplayers/,"351,352,568,569 · sin declarar",L045,GET /api/v4/maps/{pk}/maplayers/,N057,PATCH mezcla y PUT reemplaza capas en mapas. Dataset solo lectura.
+🟠 Parcial,GET,/api/v2/maps/{pk}/tkeywords/,"357,358,574,575 · sin declarar",L045,GET /api/v4/resources/{pk}/,N059,Leer relationships.thesaurus-keywords. Distinguir URI about de PK.
+🟠 Parcial,GET,/api/v2/maps/{pk}/data/,"361,362,578,579 · sin declarar",L045,GET /api/v4/maps/{pk}/configuration/,N049,Comprobar el blob de configuración y su forma.
+🟠 Parcial,GET,/api/v2/maps/{pk}/keywords/,"363,364,580,581 · sin declarar",L045,GET /api/v4/resources/{pk}/,N059,Leer relationships.keywords.
+🟠 Parcial,GET,/api/v2/documents/,"365,366,582,583 · sin declarar",L035,GET /api/v4/documents/,N059,"JSON:API data, attributes y relationships. Traducir filtros y paginación. Comparar visibilidad."
+🟠 Parcial,PATCH,/api/v2/documents/,"365,366,582,583 · sin declarar",L035,PATCH /api/v4/resources/bulk/,N045,Resolver filtro antiguo a IDs explícitos. Verificar límites y permisos por objeto.
+🟠 Parcial,GET,/api/v2/documents/{pk}/,"367,368,584,585 · sin declarar",L035,GET /api/v4/documents/{pk}/,N059,"JSON:API data, attributes y relationships. Traducir filtros y paginación. Comparar visibilidad."
+🟠 Parcial,PATCH,/api/v2/documents/{pk}/,"367,368,584,585 · sin declarar",L035,PATCH /api/v4/resources/{pk}/,N059,Campos y permisos de escritura acotados. Comprobar efectos del manager.
+🟠 Parcial,GET,/api/v2/documents/{pk}/linked_resources/,"369,370,586,587 · sin declarar",L035,GET /api/v4/resources/{pk}/linked-resources/,N052,Filtrar dirección y comprobar recursos visibles.
+🟠 Parcial,GET,/api/v2/documents/{pk}/regions/,"373,374,590,591 · sin declarar",L035,GET /api/v4/resources/{pk}/,N059,Leer relationships.regions.
+🟠 Parcial,GET,/api/v2/documents/{pk}/linked_resources/,"377,378,594,595 · sin declarar",L035,GET /api/v4/resources/{pk}/linked-resources/,N052,Filtrar dirección y comprobar recursos visibles.
+🟠 Parcial,GET,/api/v2/documents/{pk}/executions/,"371,372,588,589 · sin declarar",L035,GET /api/v4/executions/?filter[resource]={pk},N014,Solo ejecuciones visibles.
+🟠 Parcial,GET,/api/v2/documents/{pk}/tkeywords/,"375,376,592,593 · sin declarar",L035,GET /api/v4/resources/{pk}/,N059,Leer relationships.thesaurus-keywords. Distinguir URI about de PK.
+🔴 Sin equivalente demostrado,GET,/api/v2/documents/{pk}/data/,"379,380,596,597 · sin declarar",L035,,—,El campo data puede representar enlace o contenido de subtipo. Sin sustitución demostrada para este tipo.
+🟠 Parcial,GET,/api/v2/documents/{pk}/keywords/,"381,382,598,599 · sin declarar",L035,GET /api/v4/resources/{pk}/,N059,Leer relationships.keywords.
+🟠 Parcial,GET,/api/v2/geoapps/,"383,384,600,601 · sin declarar",L038,GET /api/v4/geoapps/,N059,"JSON:API data, attributes y relationships. Traducir filtros y paginación. Comparar visibilidad."
+🟠 Parcial,POST,/api/v2/geoapps/,"383,384,600,601 · sin declarar",L038,POST /api/v4/geoapps/,N059,Crear con atributos JSON:API. Confirmar respuesta de ejecución o recurso.
+🟠 Parcial,PATCH,/api/v2/geoapps/,"383,384,600,601 · sin declarar",L038,PATCH /api/v4/resources/bulk/,N045,Resolver filtro antiguo a IDs explícitos. Verificar límites y permisos por objeto.
+🟠 Parcial,GET,/api/v2/geoapps/{pk}/,"385,386,602,603 · sin declarar",L038,GET /api/v4/geoapps/{pk}/,N059,"JSON:API data, attributes y relationships. Traducir filtros y paginación. Comparar visibilidad."
+🟠 Parcial,PUT,/api/v2/geoapps/{pk}/,"385,386,602,603 · sin declarar",L038,PUT /api/v4/resources/{pk}/,N059,Campos y permisos de escritura acotados. Comprobar efectos del manager.
+🟠 Parcial,PATCH,/api/v2/geoapps/{pk}/,"385,386,602,603 · sin declarar",L038,PATCH /api/v4/resources/{pk}/,N059,Campos y permisos de escritura acotados. Comprobar efectos del manager.
+🟠 Parcial,GET,/api/v2/geoapps/{pk}/regions/,"389,390,606,607 · sin declarar",L038,GET /api/v4/resources/{pk}/,N059,Leer relationships.regions.
+🟠 Parcial,GET,/api/v2/geoapps/{pk}/linked_resources/,"393,394,610,611 · sin declarar",L038,GET /api/v4/resources/{pk}/linked-resources/,N052,Filtrar dirección y comprobar recursos visibles.
+🟠 Parcial,GET,/api/v2/geoapps/{pk}/executions/,"387,388,604,605 · sin declarar",L038,GET /api/v4/executions/?filter[resource]={pk},N014,Solo ejecuciones visibles.
+🟠 Parcial,GET,/api/v2/geoapps/{pk}/tkeywords/,"391,392,608,609 · sin declarar",L038,GET /api/v4/resources/{pk}/,N059,Leer relationships.thesaurus-keywords. Distinguir URI about de PK.
+🟠 Parcial,GET,/api/v2/geoapps/{pk}/data/,"395,396,612,613 · sin declarar",L038,GET /api/v4/geoapps/{pk}/configuration/,N049,Comprobar el blob de configuración y su forma.
+🟠 Parcial,GET,/api/v2/geoapps/{pk}/keywords/,"397,398,614,615 · sin declarar",L038,GET /api/v4/resources/{pk}/,N059,Leer relationships.keywords.
+🟠 Parcial,GET,/api/v2/users/,"399,400,616,617 · sin declarar",L052,GET /api/v4/users/,N066,Aplicar reglas de propietario o administrador y restricciones de campos privados.
+🟠 Parcial,POST,/api/v2/users/,"399,400,616,617 · sin declarar",L052,POST /api/v4/users/,N066,Aplicar reglas de propietario o administrador y restricciones de campos privados.
+🟠 Parcial,PATCH,/api/v2/users/,"399,400,616,617 · sin declarar",L052,PATCH /api/v4/users/{pk}/,N066,Iterar por ID autorizado. users/bulk/ solo crea.
+🟠 Parcial,DELETE,/api/v2/users/,"399,400,616,617 · sin declarar",L052,DELETE /api/v4/users/{pk}/,N066,Iterar por ID autorizado. users/bulk/ solo crea.
+🟠 Parcial,GET,/api/v2/users/{pk}/,"401,402,618,619 · sin declarar",L052,GET /api/v4/users/{pk}/,N066,Aplicar reglas de propietario o administrador y restricciones de campos privados.
+🟠 Parcial,PATCH,/api/v2/users/{pk}/,"401,402,618,619 · sin declarar",L052,PATCH /api/v4/users/{pk}/,N066,Aplicar reglas de propietario o administrador y restricciones de campos privados.
+🟠 Parcial,DELETE,/api/v2/users/{pk}/,"401,402,618,619 · sin declarar",L052,DELETE /api/v4/users/{pk}/,N066,Aplicar reglas de propietario o administrador y restricciones de campos privados.
+🟢 Cubierta con adaptación,GET,/api/v2/users/{pk}/groups/,"403,404,620,621 · sin declarar",L052,GET /api/v4/users/{pk}/groups/,N065,Leer relaciones visibles para solicitante y usuario.
+🟠 Parcial,POST,/api/v2/users/{pk}/remove_from_group_manager/,"405,406,622,623 · sin declarar",L052,POST /api/v4/users/{pk}/actions/remove-group-manager/,N064,Convertir auth.Group a GroupProfile. data.type=user-group-manager-removals y attributes.groups o all.
+🟢 Cubierta con adaptación,GET,/api/v2/users/{pk}/resources/,"407,408,624,625 · sin declarar",L052,GET /api/v4/users/{pk}/resources/,N065,Leer relaciones visibles para solicitante y usuario.
+🟠 Parcial,POST,/api/v2/users/{pk}/transfer_resources/,"409,410,626,627 · sin declarar",L052,POST /api/v4/users/{pk}/actions/transfer-resources/,N064,"data.type=resource-ownership-transfer. Enviar new-owner, current-owner y resources opcionales."
+🟠 Parcial,GET,/api/v2/executionrequest/,"411,412,628,629 · sin declarar",L054,GET /api/v4/executions/,N014,Resolver UUID de ejecución y verificar propietario o superusuario.
+🟠 Parcial,GET,/api/v2/executionrequest/{pk}/,"413,414,630,631 · sin declarar",L054,GET /api/v4/executions/{pk}/,N016,Resolver UUID de ejecución y verificar propietario o superusuario.
+🟠 Parcial,GET,/api/v2/assets/,"415,416,632,633 · sin declarar",L027,GET /api/v4/assets/,N005,Solo metadatos editables. Visibilidad de activos restringida a propietario o superusuario.
+🟠 Parcial,PATCH,/api/v2/assets/,"415,416,632,633 · sin declarar",L027,PATCH /api/v4/assets/bulk/,N002,Enviar IDs explícitos y comprobar límites y resultado por activo.
+🟠 Parcial,DELETE,/api/v2/assets/,"415,416,632,633 · sin declarar",L027,DELETE /api/v4/assets/bulk/,N002,Enviar IDs explícitos y comprobar límites y resultado por activo.
+🟠 Parcial,GET,/api/v2/assets/{pk}/download[/{path}]/,"417,418,634,635 · sin declarar",L027,GET /api/v4/assets/{pk}/download/,N004,V4 permite variantes de ruta según almacenamiento. Revisar disposition y autorización.
+🟠 Parcial,GET,/api/v2/assets/{pk}/link[/{path}]/,"419,420,636,637 · sin declarar",L027,GET /api/v4/assets/{pk}/link/,N004,V4 permite variantes de ruta según almacenamiento. Revisar disposition y autorización.
+🟠 Parcial,GET,/api/v2/assets/{pk}/,"421,422,638,639 · sin declarar",L027,GET /api/v4/assets/{pk}/,N003,Solo metadatos editables. Visibilidad de activos restringida a propietario o superusuario.
+🟠 Parcial,PUT,/api/v2/assets/{pk}/,"421,422,638,639 · sin declarar",L027,PUT /api/v4/assets/{pk}/,N003,Solo metadatos editables. Visibilidad de activos restringida a propietario o superusuario.
+🟠 Parcial,PATCH,/api/v2/assets/{pk}/,"421,422,638,639 · sin declarar",L027,PATCH /api/v4/assets/{pk}/,N003,Solo metadatos editables. Visibilidad de activos restringida a propietario o superusuario.
+🟠 Parcial,DELETE,/api/v2/assets/{pk}/,"421,422,638,639 · sin declarar",L027,DELETE /api/v4/assets/{pk}/,N003,Solo metadatos editables. Visibilidad de activos restringida a propietario o superusuario.
+🟠 Parcial,GET,/api/v2/upload-size-limits/,"431,432,648,649 · sin declarar",L059,GET /api/v4/uploads/limits/sizes/,N062,"V4 usa slug, atributos JSON:API y permisos administrativos para cambios."
+🟠 Parcial,POST,/api/v2/upload-size-limits/,"431,432,648,649 · sin declarar",L059,POST /api/v4/uploads/limits/sizes/,N062,"V4 usa slug, atributos JSON:API y permisos administrativos para cambios."
+🟠 Parcial,GET,/api/v2/upload-size-limits/{pk}/,"433,434,650,651 · sin declarar",L059,GET /api/v4/uploads/limits/sizes/{pk}/,N062,"V4 usa slug, atributos JSON:API y permisos administrativos para cambios."
+🟠 Parcial,GET,/api/v2/upload-parallelism-limits/,"435,436,652,653 · sin declarar",L058,GET /api/v4/uploads/limits/parallelism/,N061,"V4 usa slug, atributos JSON:API y permisos administrativos para cambios."
+🟠 Parcial,POST,/api/v2/upload-parallelism-limits/,"435,436,652,653 · sin declarar",L058,POST /api/v4/uploads/limits/parallelism/,N061,"V4 usa slug, atributos JSON:API y permisos administrativos para cambios."
+🟠 Parcial,GET,/api/v2/upload-parallelism-limits/{pk}/,"437,438,654,655 · sin declarar",L058,GET /api/v4/uploads/limits/parallelism/{pk}/,N061,"V4 usa slug, atributos JSON:API y permisos administrativos para cambios."
+🟠 Parcial,GET,/api/v2/,"439,440,656,657 · HEAD, OPTIONS",L019,GET /api/v4/ ; GET /api/v4/schema/,N001,Descubrimiento de plugins y esquemas. Revisar enlaces y sufijos.
+🟠 Parcial,GET,/api/ows_endpoints/,"441 · HEAD, OPTIONS",L053,GET /api/v4/ows-endpoints/,N046,Respuesta JSON:API y URLs de servicios. Confirmar consumidores.
+🔵 Contrato externo a v4,GET,/api/v2/reqrules,"442 · HEAD, OPTIONS",L061,GET /api/v4/reqrules,—,Contrato de MapStore o sesión Django. Mantener ruta y flujo. CSRF en escrituras de sesión. Alias de la misma vista MapStore.
+🔵 Contrato externo a v4,GET,/api/v2/oidc/config/,"443 · HEAD, OPTIONS",L060,GET /api/v4/oidc/config/,—,Contrato de MapStore o sesión Django. Mantener ruta y flujo. CSRF en escrituras de sesión. Alias de la misma vista MapStore.

@@ -1,0 +1,37 @@
+# Métodos de API anteriores y destino v4
+
+La [tabla por operación](method-parity.csv) enumera 306 métodos de negocio del inventario anterior. Incluye rutas de Tastypie, Dynamic REST, vistas de `/api/v2/`, adaptadores y OAuth/OIDC. La columna de variantes conserva las referencias de línea y los métodos auxiliares del inventario histórico. Cada ficha L o N se encuentra en [GeoNoXT #189](https://github.com/veogeo/geonoxt/issues/189). La tabla describe el método de destino y el cambio de contrato. No declara equivalencia de payload, permisos ni efectos.
+
+| Estado | Filas | Lectura |
+| --- | ---: | --- |
+| Operación v4 directa o alternativa parcial | 277 | Hay ruta candidata. Verificar cada contrato y sus consumidores. |
+| Protocolo o cliente con alias v4 | 17 | El alias usa el mismo handler. Los clientes pueden migrar de URL sin cambiar método. |
+| Sin sustituto demostrado | 12 | Requiere diseñar la operación v4 o documentar la exclusión. |
+
+La cifra 277 incluye 16 filas marcadas cubiertas con adaptación y 261 parciales en la auditoría original. La función antigua `POST /api/o/v4/tokeninfo` se había inventariado erróneamente como GET. Su cuerpo útil se procesa por POST y v4 ofrece `POST /api/v4/identity/token-info/`. Esta corrección cambia la lectura de la fila, sin aumentar el número total.
+
+## Alias para contratos que conservan su handler
+
+| Origen | Alias v4 | Manejador y alcance |
+| --- | --- | --- |
+| `/o/authorize/`, `/o/token/`, `/o/revoke_token/`, `/o/introspect/`, `/o/userinfo/`, descubrimiento y JWKS | Mismas subrutas bajo `/api/v4/o/` | Vistas del proveedor OAuth/OIDC. Conservan métodos y validación. Las rutas `/o/` y sus nombres canónicos permanecen disponibles durante la migración. |
+| `/o/logout/` y descubrimiento OIDC especial del perfil Cloud Run | `/api/v4/o/logout/` y `/api/v4/o/.well-known/openid-configuration/` | Vistas especializadas del perfil Cloud Run cuando el módulo está instalado. El documento de descubrimiento sigue publicando el emisor y logout canónicos. |
+| `/api/v2/api-auth/login/`, `/api/v2/api-auth/logout/` | `/api/v4/api-auth/login/`, `/api/v4/api-auth/logout/` | Las mismas vistas de sesión Django/DRF y sus controles CSRF. |
+| `/api/v2/reqrules`, `/api/v2/oidc/config` | `/api/v4/reqrules`, `/api/v4/oidc/config` | Las mismas vistas de MapStore cuando está instalado. |
+
+Los alias mantienen el contrato del protocolo o cliente original. Se usan dentro de `/api/v4/` como paso de migración. Las colecciones de datos v4 siguen usando JSON:API y sus parámetros propios.
+
+## Filas todavía sin sustituto demostrado
+
+- `POST` y `DELETE` de `/api/v2/resources/{pk}/extra_metadata/`. V4 gestiona claves sparse individuales. Falta una operación de lote que preserve los efectos necesarios.
+- `GET` de `/data/` para recursos, datasets y documentos. Revisar si cada consumidor requiere descarga, enlace o configuración.
+- `POST` de comandos de gestión antiguos, en colección y detalle. V4 admite jobs de comandos permitidos. Falta decidir si algún consumidor necesita ejecución directa.
+- Cinco rutas Select2 de autocompletado con `POST`. La vista hereda ese método. Falta comprobar si un consumidor lo usa para creación o búsqueda y definir el contrato v4 correspondiente.
+
+No se debe marcar paridad funcional completa hasta probar esas filas y comparar autorizaciones, cuerpos, respuestas y efectos de las filas parciales.
+
+## Fuente y comprobaciones
+
+El código base inspeccionado es GeoNoXT `8333ed174e0f8b211a7901c2ac4a6263237da8ff`, descendiente de `ad24c615f75b77da1d3a692eb133dd058d365e3b`. El despliegue observado es Cloud Run `geonoxt-dev-geonode-00144-hb7` con el 100 % del tráfico. El alias se añade al overlay mantenido y a la entrada del contexto local. La inspección aislada resolvió los pares OAuth, sesión y MapStore al mismo handler. Dos pruebas de resolución pasaron. El contexto materializado contiene los alias.
+
+El verificador de `environment.lock.json` se ejecutó y detectó que el commit del checkout MapStore no coincide con el lock. No se construyó ni desplegó imagen. Las pruebas de resolución usaron las dependencias locales de inspección, que difieren de la imagen vigente. Falta probar los alias y sus respuestas en GCP después de alinear la procedencia de ambos perfiles con una selección deliberada de fuente.
