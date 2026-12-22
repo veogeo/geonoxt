@@ -21,6 +21,8 @@ La cifra 277 incluye 16 filas marcadas cubiertas con adaptación y 261 parciales
 | `/api/v2/api-auth/login/`, `/api/v2/api-auth/logout/` | `/api/v4/api-auth/login/`, `/api/v4/api-auth/logout/` | Las mismas vistas de sesión Django/DRF y sus controles CSRF. |
 | `/api/v2/reqrules`, `/api/v2/oidc/config` | `/api/v4/reqrules`, `/api/v4/oidc/config` | Las mismas vistas de MapStore cuando está instalado. |
 
+En `/o/authorize/` y su alias, `PUT` figura en el router porque la vista hereda `ProcessFormView.put()`, que llama a `post()`. El flujo OAuth documentado utiliza GET para presentar la autorización y POST para enviar la decisión. El éxito de PUT con un cuerpo de formulario no está demostrado.
+
 Los alias mantienen el contrato del protocolo o cliente original. Se usan dentro de `/api/v4/` como paso de migración. Las colecciones de datos v4 siguen usando JSON:API y sus parámetros propios.
 
 ## Filas todavía sin sustituto demostrado
