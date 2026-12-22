@@ -26,6 +26,10 @@ All collections use JSON:API 1.1 and the same v4 rules:
   records, matching the legacy API. Association counts still use GeoNode's
   resource visibility rules. `API_LOCKDOWN` does not silently empty these
   public collections.
+- The hierarchical keyword collection uses GeoNode's
+  `resource_keywords_tree(request.user)` visibility rule. It returns keywords
+  attached to resources visible to the requester, including tagged nested
+  nodes, and omits unused system keywords.
 
 The v4 schema deliberately uses kebab-case for multiword JSON:API attributes.
 It does not accept Dynamic REST's `filter{field...}` syntax or Tastypie's

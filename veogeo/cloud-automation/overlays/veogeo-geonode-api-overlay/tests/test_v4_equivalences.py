@@ -74,6 +74,19 @@ class V4EquivalencesTests(SimpleTestCase):
             catalog.CategoryView().filtered_queryset(request)
         queryset.none.assert_not_called()
 
+    def test_public_keywords_follow_visible_resource_tree(self):
+        view = catalog.HierarchicalKeywordView()
+        view.request = SimpleNamespace(user=AnonymousUser())
+        tree = [
+            {"href": "used", "tags": [1], "nodes": [{"href": "nested", "tags": [2], "nodes": []}]},
+            {"href": "unused", "tags": [], "nodes": []},
+        ]
+        with patch.object(catalog.HierarchicalKeyword, "resource_keywords_tree", return_value=tree), patch.object(
+            catalog.HierarchicalKeyword, "objects"
+        ) as manager:
+            view.get_queryset()
+        self.assertEqual(manager.filter.call_args.kwargs["slug__in"], {"used", "nested"})
+
     def test_bad_id_lists_fail_instead_of_widening_query(self):
         queryset = MagicMock()
         invalid = ("", "0", "-3", "9223372036854775808", "1,,2", "1&filter[ids]=2", ",".join(["1"] * 101))

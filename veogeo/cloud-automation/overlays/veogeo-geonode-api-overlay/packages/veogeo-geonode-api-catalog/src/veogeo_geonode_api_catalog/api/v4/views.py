@@ -230,6 +230,23 @@ class HierarchicalKeywordView(CatalogReadView):
     ordering_fields = ("name", "slug", "path")
     default_ordering = ("path",)
 
+    def get_queryset(self):
+        # GeoNode's v2 keyword collection contains only nodes with tags on
+        # resources visible to this requester. Preserve that audience here;
+        # a bare HierarchicalKeyword.objects.all() also exposes unused system
+        # keywords that the legacy collection intentionally omits.
+        tree = HierarchicalKeyword.resource_keywords_tree(self.request.user)
+        slugs = set()
+
+        def collect(nodes):
+            for node in nodes:
+                if node.get("tags"):
+                    slugs.add(node.get("href"))
+                collect(node.get("nodes", []))
+
+        collect(tree)
+        return self.model.objects.filter(slug__in=slugs)
+
     def serialize_resource(self, instance, count):
         return {
             "type": self.resource_type,
