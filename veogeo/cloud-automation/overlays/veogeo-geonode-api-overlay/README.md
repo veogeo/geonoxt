@@ -55,6 +55,12 @@ catalog through `/api/v4/openapi.json`, even without a session.
 schema. The schema uses the v4 URLConf and generator without caller context,
 literal examples/defaults or deployment-specific server URLs. `API_LOCKDOWN`
 does not hide documentation or the collection contract index.
+`GET /api/v4/` is the collection index; `/api/v4/schema/` is an alias of that
+index. Individual collection contracts use `/api/v4/schema/{collection}/`.
+The order is intentional: `/api/v4/metadata/schema/` already serves the
+metadata form JSON Schema, while `/api/v4/schema/metadata/` describes the
+metadata collection's routes and filters. The OpenAPI document remains the
+global HTTP contract at `/api/v4/openapi.json`.
 Documentation visibility is not API permission: authenticated or privileged
 operations retain their own access checks. Swagger accepts bearer credentials
 over HTTPS, or GeoNoXT sign-in with CSRF-protected same-origin requests;

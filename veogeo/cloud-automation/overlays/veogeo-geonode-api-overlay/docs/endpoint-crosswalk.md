@@ -31,6 +31,13 @@ Aplicar cada fila al listado y al detalle. El detalle de v4 usa el ID en
 | `/{familia}/set/{ids}/` | `GET /{colección}/?filter[ids]=10,20&page[size]=100` | Aplica a las familias de la tabla. Para grupos de Tastypie usar `filter[auth-group-ids]`. Para owners y featured añadir el filtro de su fila. La colección devuelve las coincidencias visibles y ordena con sus reglas habituales. |
 | `/api/` raíz de descubrimiento | `GET /api/v4/` o `GET /api/v4/schema/` | Enlaces públicos a contratos de las colecciones de plugins habilitados. La autenticación se aplica al ejecutar cada operación. |
 
+La ruta de contrato de colección en v4 mantiene `schema` antes del nombre:
+`/api/v4/schema/{colección}/`. No se puede aplicar la forma legacy
+`/api/v4/{colección}/schema/` a todas las colecciones sin cambiar una URL
+existente: `/api/v4/metadata/schema/` devuelve el JSON Schema del formulario
+de metadatos, mientras `/api/v4/schema/metadata/` describe las rutas y los
+filtros de la colección `metadata`. Son contratos distintos.
+
 La lista legacy deja `metadata_only=None` cuando no recibe `filter{metadata_only}`; `ResourceBasePermissionsFilter` incluye entonces recursos con ambos valores. La lista v4 debe pasar explícitamente `metadata_only=None` a `get_visible_resources()`: el valor predeterminado `False` excluye los servicios de solo metadatos. Para pedir solo uno de los valores, usar `filter[metadata-only]=true|false` en v4.
 
 En el detalle, `resource_type` de v2 corresponde a `data.attributes.application-type` de v4. `data.attributes.resource-type` identifica el modelo polimórfico amplio: por ejemplo, `dashboard` y `geostory` pasan a `geoapp`, y un recurso base con tipo de aplicación `dataset` puede mostrar `resourcebase`. El tipo específico no se pierde; el cliente debe leer `application-type` cuando necesita distinguir esas variantes.

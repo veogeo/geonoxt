@@ -183,6 +183,10 @@ con rutas relativas al montaje v4. Las familias que venían de Tastypie
 también declaran los campos de su recurso JSON:API, filtros, orden y
 paginación. El schema identifica los campos posibles y la respuesta
 efectiva depende del tipo, permisos y proyección de la solicitud.
+El segmento `schema` va antes de `{colección}` para evitar una colisión:
+`GET /api/v4/metadata/schema/` ya entrega el JSON Schema del formulario de
+metadatos y no el contrato de la colección `metadata`. Ese contrato se obtiene
+en `GET /api/v4/schema/metadata/`.
 
 ### Estadísticas de atributos
 
