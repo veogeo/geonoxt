@@ -17,7 +17,7 @@ una lista; cuando se admiten varias opciones se pasan en una sola clave.
 
 | Origen típico | v4 | Semántica en la implementación |
 | --- | --- | --- |
-| `id`, `pk`, `filter{pk}`, `filter{pk.in}`, `pk__in`; identificador UUID | `filter[id]`, `filter[ids]=10,20`, `filter[uuid]` | PK individual, lista de PK o UUID exacto. Detalle acepta PK o UUID. |
+| `id`/`pk` individuales, `id__in` en Tastypie, `filter{pk}` en v2; identificador UUID | `filter[id]`, `filter[ids]=10,20`, `filter[uuid]` | PK individual, lista de PK o UUID exacto. Detalle acepta PK o UUID. No reutilizar una sintaxis de lista sin comprobar el proveedor. |
 | `title__icontains`, `filter{title.icontains}`; búsqueda libre | `filter[title]` o `filter[search]` | El primero busca una subcadena en título; el segundo une título **o** resumen, sin distinguir mayúsculas. Los proveedores de índice y la búsqueda avanzada legacy no se sustituyen con esto. |
 | Filtros por owner, category, group | `filter[owner]`, `filter[category]`, `filter[group]` | Usuario exacto por username, categoría por identifier, GroupProfile por slug a través de la relación FK. No son números de PK. |
 | Dataset/map/document/GeoApp/Service; `filter{resource_type.in}` | `filter[type]=dataset,map,service`, `filter[resource-type]=geostory`, `filter[resource-types]=geostory,dashboard` | `type` filtra el modelo polimórfico; acepta lista separada por comas y alias `layer`. Los servicios son `service`, no `geoapp`. `resource-type` filtra un valor exacto del campo de aplicación en BD, que la respuesta muestra como `application-type`. Para varios tipos de aplicación usar `resource-types`. |
@@ -35,6 +35,14 @@ una lista; cuando se admiten varias opciones se pasan en una sola clave.
 | Sesiones: `sort[]=started` / `sort[]=-started` | `sort=started` / `sort=-started` | V4 admite los seis campos del serializador breve y listas separadas por comas; añade ID como desempate. El orden predeterminado legacy no está declarado, así que el cliente debe solicitar orden explícito al comparar páginas. |
 
 ### Consultas por listas de IDs
+
+En la sonda anónima del 2026-12-23,
+`/api/base/?id__in=65,59` devolvió dos recursos, pero
+`/api/base/?filter{pk.in}=65,59` ignoró el filtro y devolvió 42. En
+`/api/v2/resources/`, esa última consulta respondió 400 y `pk__in=65,59`
+devolvió la página sin filtrar. `/api/v4/resources/?filter[ids]=65,59`
+devolvió los dos IDs correctos. Traducir la consulta que realmente ejecuta
+cada proveedor; un 200 no demuestra que haya aplicado el filtro.
 
 `filter[ids]=10,20` funciona en recursos y sus tipos, grupos, usuarios, assets,
 estilos y los catálogos de referencia de la tabla siguiente. Envía de 1 a 100

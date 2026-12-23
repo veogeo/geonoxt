@@ -1,5 +1,12 @@
 # Cobertura de `/api/` frente a `/api/v4/`
 
+El [pase funcional posterior](functional-audit-2026-12-23.md) compara 83 pares
+de detalle, filtros, paginación, errores, listas con dos sesiones, permisos y
+escrituras sobre fixtures sintéticas. Confirma diferencias en `keywords` y
+`owners` autenticados, además del fallo de la tarea de creación de mapas.
+Las fixtures y cuentas se eliminaron. El resultado de abajo conserva el
+alcance de la primera sonda anónima.
+
 Sonda anónima del 2026-12-23 (16:38–16:40 UTC) contra
 `https://geonoxt-dev-geonode-346buzolaa-uc.a.run.app`. Es una observación del
 despliegue, no una prueba de las rutas de schema aún pendientes en [PR #194].
@@ -85,9 +92,9 @@ El desglose por prefijo de la ruta anterior es:
 Estas son combinaciones de método y ruta, no las 16 entradas del índice
 Tastypie ni 300 equivalencias funcionales.
 
-Esta sonda confirma un subconjunto de **lecturas anónimas**; no cubre roles,
-filtros, mutaciones, errores ni efectos externos. Los cuatro pares vacíos
-necesitan datos de prueba positivos.
+Esta primera sonda confirma un subconjunto de **lecturas anónimas**. El pase
+posterior amplía roles, filtros, mutaciones y errores; los cuatro pares
+vacíos todavía necesitan datos de prueba positivos.
 
 El despliegue consultado todavía devuelve contratos de colección en
 `/api/v4/schema/{colección}/` y el JSON Schema del formulario en
