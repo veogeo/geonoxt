@@ -98,6 +98,9 @@ diferencias entre llamadas consecutivas fueron `rules[0].expires` y
 El código de ambas rutas v4 registra la misma clase de vista que la ruta v2,
 y `tests/test_protocol_aliases.py` comprueba su resolución. No se
 registraron los valores de autorización.
+Los issues de sólo lectura [#367](https://github.com/veogeo/geonoxt/issues/367)
+y [#371](https://github.com/veogeo/geonoxt/issues/371) se cerraron con esa
+evidencia; el issue global #189 permanece abierto.
 
 ## Alcance del resultado
 
@@ -112,3 +115,9 @@ estaba desplegada; esta comparación no la certifica. Ninguna fila del banco
 se marca `PASS` funcional global a partir de estas muestras. Los hallazgos
 de `keywords`, `owners`, estilos y creación de mapas impiden cerrar la
 equivalencia general de `/api/` frente a v4.
+
+El commit de documentación `4b1ae4bf6` pasó el gate de
+[GeoNode Test Suites](https://github.com/veogeo/geonoxt/actions/runs/51394570238)
+y el [workflow Cloud Run de PR](https://github.com/veogeo/geonoxt/actions/runs/51394570458).
+Las suites de contenedor se omitieron y el workflow no desplegó este commit;
+la evidencia funcional anterior procede de peticiones directas al servicio.
