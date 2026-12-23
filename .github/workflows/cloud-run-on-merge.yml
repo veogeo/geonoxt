@@ -122,7 +122,9 @@ jobs:
             --env PYTHONPATH=/opt/api-v4-overlay \
             --env 'VEOGEO_DJANGO_STORAGES={"default":{"BACKEND":"django.core.files.storage.FileSystemStorage"},"media":{"BACKEND":"django.core.files.storage.FileSystemStorage"},"datasets":{"BACKEND":"django.core.files.storage.FileSystemStorage"},"legacy_assets":{"BACKEND":"django.core.files.storage.FileSystemStorage"}}' \
             "geonoxt-local:git-$GITHUB_SHA" \
-            -c 'python manage.py check --tag urls && python manage.py test tests --noinput --verbosity 1'
+            -c 'python manage.py check --tag urls &&
+                python -c "import importlib; from django.conf import settings; module = importlib.import_module(settings.SETTINGS_MODULE); print(\"test-settings\", settings.SETTINGS_MODULE, module.__file__, len(settings.INSTALLED_APPS), getattr(settings, \"ROOT_URLCONF\", \"MISSING\"))" &&
+                python manage.py test tests --noinput --verbosity 1'
       - name: Authenticate to Google Cloud
         if: needs.gate.outputs.deploy == 'true'
         uses: google-github-actions/auth@v3
