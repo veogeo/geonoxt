@@ -270,13 +270,24 @@ class V4EquivalencesTests(SimpleTestCase):
     def test_public_schema_describes_installed_collections_and_group_ids(self):
         root = self.call("get", "/api/v4/", authenticated=False)
         self.assertEqual(root.status_code, 200)
-        self.assertTrue(root.data["collections"]["groups"].endswith("/api/v4/schema/groups/"))
-        response = self.call("get", "/api/v4/schema/groups/", authenticated=False)
+        self.assertTrue(root.data["collections"]["groups"].endswith("/api/v4/groups/schema/"))
+        response = self.call("get", "/api/v4/groups/schema/", authenticated=False)
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.data["resource"]["properties"]["type"]["const"], "groups")
         self.assertIn("filter[auth-group-ids]", response.data["filters"])
         self.assertIn({"path": "groups/bulk/", "methods": ["POST", "PATCH", "DELETE", "OPTIONS"]}, response.data["routes"])
-        self.assertEqual(self.call("get", "/api/v4/schema/uninstalled/", authenticated=False).status_code, 404)
+        self.assertEqual(self.call("get", "/api/v4/uninstalled/schema/", authenticated=False).status_code, 404)
+        self.assertEqual(self.call("get", "/api/v4/schema/groups/", authenticated=False).data, response.data)
+        metadata_contract = self.call("get", "/api/v4/metadata/schema/", authenticated=False)
+        self.assertEqual(metadata_contract.status_code, 200)
+        self.assertEqual(metadata_contract.data["collection"], "metadata")
+        with patch.object(metadata.metadata_manager, "get_schema", return_value={"type": "object"}) as get_schema:
+            form = self.call("get", "/api/v4/metadata/form-schema/?lang=es", authenticated=False)
+        self.assertEqual(form.status_code, 200)
+        self.assertEqual(form.data["type"], "object")
+        get_schema.assert_called_once_with("es")
+        discovery = self.call("get", "/api/v4/metadata/", authenticated=False)
+        self.assertTrue(discovery.data["schema"].endswith("/api/v4/metadata/form-schema/"))
 
     def test_bulk_map_creation_validates_all_items_before_enqueuing(self):
         self.user.username = "creator"

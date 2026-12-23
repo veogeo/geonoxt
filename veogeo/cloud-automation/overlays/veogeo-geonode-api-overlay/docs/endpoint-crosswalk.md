@@ -27,17 +27,16 @@ Aplicar cada fila al listado y al detalle. El detalle de v4 usa el ID en
 | `categories`, `regions`, `keywords` | Familias homónimas | IDs de los modelos correspondientes. Ver filtros y conteos. |
 | `thesaurus/keywords` | `thesaurus-keywords` | Distinguir PK del catálogo, URI `about` de relaciones y el identifier del tesauro. |
 | `styles` | `styles` | SLD en detalle; hereda visibilidad de datasets. |
-| `/{familia}/schema/` | `GET /schema/{colección}/` | Usa el nombre v4 de la primera tabla. Por ejemplo, `/api/base/schema/` → `/api/v4/schema/resources/` y `/api/owners/schema/` → `/api/v4/schema/users/`. Devuelve rutas, métodos, campos públicos, filtros y paginación de la colección. |
+| `/{familia}/schema/` | `GET /{colección}/schema/` | Usa el nombre v4 de la primera tabla. Por ejemplo, `/api/base/schema/` → `/api/v4/resources/schema/` y `/api/owners/schema/` → `/api/v4/users/schema/`. Devuelve rutas, métodos, campos públicos, filtros y paginación de la colección. |
 | `/{familia}/set/{ids}/` | `GET /{colección}/?filter[ids]=10,20&page[size]=100` | Aplica a las familias de la tabla. Para grupos de Tastypie usar `filter[auth-group-ids]`. Para owners y featured añadir el filtro de su fila. La colección devuelve las coincidencias visibles y ordena con sus reglas habituales. |
 | `/api/` raíz de descubrimiento | `GET /api/v4/` o `GET /api/v4/schema/` | Enlaces públicos a contratos de las colecciones de plugins habilitados. La autenticación se aplica al ejecutar cada operación. |
 
-La ruta de contrato de colección en v4 mantiene `schema` antes del nombre:
-`/api/v4/schema/{colección}/`. No se puede aplicar la forma legacy
-`/api/v4/{colección}/schema/` a todas las colecciones sin cambiar una URL
-existente: `/api/v4/metadata/schema/` devuelve el JSON Schema del formulario
-de metadatos (equivalente funcional de `/api/v2/metadata/schema/`, que usa
-MapStore), mientras `/api/v4/schema/metadata/` describe las rutas y los
-filtros de la colección `metadata`. Son contratos distintos.
+La ruta canónica de contrato de colección es `/api/v4/{colección}/schema/`,
+incluida `/api/v4/metadata/schema/`. Describe rutas, métodos, campos y filtros.
+El JSON Schema del formulario de metadatos se obtiene en
+`/api/v4/metadata/form-schema/`; corresponde a `/api/v2/metadata/schema/`.
+MapStore consume la nueva ruta para el formulario. La antigua
+`/api/v4/schema/{colección}/` sigue como alias temporal de colección.
 
 La lista legacy deja `metadata_only=None` cuando no recibe `filter{metadata_only}`; `ResourceBasePermissionsFilter` incluye entonces recursos con ambos valores. La lista v4 debe pasar explícitamente `metadata_only=None` a `get_visible_resources()`: el valor predeterminado `False` excluye los servicios de solo metadatos. Para pedir solo uno de los valores, usar `filter[metadata-only]=true|false` en v4.
 
@@ -80,7 +79,7 @@ el serializer, los permisos o el handler pueden restringirla más.
 | `executionrequest`, `resource-service/execution-status/{id}` | `executions/`, `executions/{uuid}/status/` | Scope por usuario, formato y nombres nuevos. |
 | `harvesters`, `harvesters/{id}/harvestable-resources`, `harvesting-sessions` | Familias homónimas | Cambios de selección y lifecycle auditados en el contrato de harvesting. |
 | `facets`, `facets/{name}` | Familias homónimas | Adaptador por proveedor, no traducción automática de filtros legacy. |
-| `metadata/schema/{id?}`, `metadata/instance/{id}`, `metadata/sparse/{id}/{key}` | `metadata/schema/`, `metadata/instances/{id}/schema/`, `metadata/instances/{id}/`, `metadata/instances/{id}/sparse/{key}/` | El esquema por ID conserva la versión localizada y añade contexto autorizado en `geonode:resource`. |
+| `metadata/schema/{id?}`, `metadata/instance/{id}`, `metadata/sparse/{id}/{key}` | `metadata/form-schema/`, `metadata/instances/{id}/schema/`, `metadata/instances/{id}/`, `metadata/instances/{id}/sparse/{key}/` | El esquema por ID conserva la versión localizada y añade contexto autorizado en `geonode:resource`. |
 | `metadata/autocomplete/{users,resources,regions,hkeywords,groups,categories,licenses}` | `metadata/options/{kind}/`, `hkeywords` → `keywords` | Usar `q` y leer `data[].attributes.label`, no `results` de Select2. |
 | `metadata/autocomplete/thesaurus/{id}/keywords` | `metadata/options/thesaurus-keywords/?thesaurus={id}` | Valores del tesauro y localización según contrato de metadatos. |
 | `assets/{id}/{download,link}/{path?}` y listado/detalle | Familias homónimas | Rutas por handler, conservar distinción inline/attachment. `download-url` en el listado por recurso usa el endpoint v4 del plugin de assets y vale `null` si el plugin no está instalado o el solicitante carece de permiso. |

@@ -15,7 +15,8 @@ discovery = ApiDiscoveryView.as_view(collections=describe_collections(plugins))
 urlpatterns = [
     path("", discovery, name="api-v4-root"),
     path("schema/", discovery, name="api-v4-schema"),
-    path("schema/<slug:collection>/", discovery, name="api-v4-collection-schema"),
+    path("<slug:collection>/schema/", discovery, name="api-v4-collection-schema"),
+    path("schema/<slug:collection>/", discovery, name="api-v4-collection-schema-legacy"),
 ]
 if find_spec("geonoxt") is not None and find_spec("geonoxt.oidc_logout") is not None:
     from geonoxt.oidc_logout import GeoNodeOIDCDiscoveryView, GeoNodeOIDCLogoutView

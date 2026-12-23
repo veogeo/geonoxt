@@ -107,7 +107,7 @@ importación sin autenticación mantiene el contrato normal de URL pública.
 
 ## Schema por recurso
 
-`GET /metadata/schema/?lang=es` entrega el schema global. Para construir el
+`GET /metadata/form-schema/?lang=es` entrega el schema global. Para construir el
 formulario de un recurso existente, pide
 `GET /metadata/instances/42/schema/?lang=es`. El resultado es
 `application/schema+json` y añade `geonode:resource` con `id`,
@@ -178,15 +178,15 @@ las escrituras de base de datos y conserva la validación del POST individual.
 ### Descubrimiento y schemas de colección
 
 `GET /api/v4/` enlaza los contratos de las colecciones registradas.
-`GET /api/v4/schema/{colección}/` describe rutas y métodos habilitados,
+`GET /api/v4/{colección}/schema/` describe rutas y métodos habilitados,
 con rutas relativas al montaje v4. Las familias que venían de Tastypie
 también declaran los campos de su recurso JSON:API, filtros, orden y
 paginación. El schema identifica los campos posibles y la respuesta
 efectiva depende del tipo, permisos y proyección de la solicitud.
-El segmento `schema` va antes de `{colección}` para evitar una colisión:
-`GET /api/v4/metadata/schema/` ya entrega el JSON Schema del formulario de
-metadatos y no el contrato de la colección `metadata`. Ese contrato se obtiene
-en `GET /api/v4/schema/metadata/`.
+`GET /api/v4/metadata/schema/` describe la colección `metadata`. El JSON
+Schema del formulario se sirve en `GET /api/v4/metadata/form-schema/`, con
+`lang`; corresponde a `/api/v2/metadata/schema/`. La forma anterior
+`/api/v4/schema/{colección}/` permanece como alias temporal.
 
 ### Estadísticas de atributos
 

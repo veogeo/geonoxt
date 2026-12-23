@@ -5,7 +5,8 @@ The metadata plugin adds:
 | Route | Behavior and authorization |
 | --- | --- |
 | `GET /api/v4/metadata/` | Discovery links to the current schema and resource-specific instances. |
-| `GET /api/v4/metadata/schema/` | Returns the configured GeoNode JSON Schema for metadata forms; `lang` selects the schema language. This corresponds to legacy `/api/v2/metadata/schema/`, which MapStore uses for its form. The v4 collection contract is a different document at `/api/v4/schema/metadata/`. |
+| `GET /api/v4/metadata/schema/` | Describes the `metadata` collection routes, methods, filters, and pagination. This is the canonical collection contract. |
+| `GET /api/v4/metadata/form-schema/` | Returns the configured GeoNode JSON Schema for metadata forms; `lang` selects the schema language. This corresponds to `/api/v2/metadata/schema/`; MapStore uses this v4 URL for the form. |
 | `GET /api/v4/metadata/instances/{resource-id}/` | Returns the schema instance only when the caller can view the resource. |
 | `PUT /api/v4/metadata/instances/{resource-id}/` | Updates the full instance through GeoNode's metadata manager; requires metadata-change permission and updates the resource and CSW metadata. |
 | `PATCH /api/v4/metadata/instances/{resource-id}/` | Applies a partial instance through the same metadata manager, permission, and side-effect path. |
