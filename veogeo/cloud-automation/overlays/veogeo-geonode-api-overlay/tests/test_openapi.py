@@ -2,7 +2,8 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 from django.test import RequestFactory, SimpleTestCase, override_settings
-from veogeo_geonode_api.public_docs import _public_contract, public_schema, public_swagger
+from django.http import Http404
+from veogeo_geonode_api.public_docs import _public_contract, public_asset, public_schema, public_swagger
 
 
 @override_settings(ALLOWED_HOSTS=["api", "testserver"], MIDDLEWARE=[])
@@ -43,7 +44,8 @@ class OpenAPIDocumentationTests(SimpleTestCase):
                 asset = self.get_api(f"/api/v4/docs-assets/{script}")
                 self.assertEqual(asset.status_code, 200)
                 self.assertEqual(asset.headers["X-Content-Type-Options"], "nosniff")
-        self.assertEqual(self.get_api("/api/v4/docs-assets/unlisted.js").status_code, 404)
+        with self.assertRaises(Http404):
+            public_asset(RequestFactory().get("/api/v4/docs-assets/unlisted.js"), "unlisted.js")
 
     @override_settings(API_LOCKDOWN=True)
     def test_lockdown_keeps_operations_protected_but_reference_is_complete(self):
