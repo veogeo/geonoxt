@@ -5,7 +5,7 @@ from django.test import RequestFactory, SimpleTestCase, override_settings
 from veogeo_geonode_api.public_docs import _public_contract, public_schema, public_swagger
 
 
-@override_settings(ALLOWED_HOSTS=["api", "testserver"])
+@override_settings(ALLOWED_HOSTS=["api", "testserver"], MIDDLEWARE=[])
 class OpenAPIDocumentationTests(SimpleTestCase):
     def get_api(self, path):
         return self.client.get(path, HTTP_HOST="api")
