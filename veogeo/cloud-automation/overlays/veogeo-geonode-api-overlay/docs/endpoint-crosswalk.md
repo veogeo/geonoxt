@@ -17,8 +17,6 @@ Aplicar cada fila al listado y al detalle. El detalle de v4 usa el ID en
 | Ruta legacy | Destino | Nota |
 | --- | --- | --- |
 | `base` | `resources` | Proyección polimórfica; campos y filtros más acotados. Incluye servicios visibles y conserva `resource-type=service` para el modelo Service. |
-
-La lista legacy deja `metadata_only=None` cuando no recibe `filter{metadata_only}`; `ResourceBasePermissionsFilter` incluye entonces recursos con ambos valores. La lista v4 debe pasar explícitamente `metadata_only=None` a `get_visible_resources()`: el valor predeterminado `False` excluye los servicios de solo metadatos. Para pedir solo uno de los valores, usar `filter[metadata-only]=true|false` en v4.
 | `datasets`, `documents`, `maps`, `geoapps` | Familias homónimas | Cada colección aplica su modelo; mapas y GeoApps tienen `configuration` separado. |
 | `featured` | `resources/?filter[featured]=true` | Colección de recursos, no un recurso Featured separado. |
 | `groups` | `groups` | **El ID cambia:** el ID antiguo es Django Group. Resolver con `GET /groups/?filter[auth-group-ids]={legacy_id}`. La respuesta incluye el ID canónico de GroupProfile. |
@@ -32,6 +30,10 @@ La lista legacy deja `metadata_only=None` cuando no recibe `filter{metadata_only
 | `/{familia}/schema/` | `GET /schema/{colección}/` | Usa el nombre v4 de la primera tabla. Por ejemplo, `/api/base/schema/` → `/api/v4/schema/resources/` y `/api/owners/schema/` → `/api/v4/schema/users/`. Devuelve rutas, métodos, campos públicos, filtros y paginación de la colección. |
 | `/{familia}/set/{ids}/` | `GET /{colección}/?filter[ids]=10,20&page[size]=100` | Aplica a las familias de la tabla. Para grupos de Tastypie usar `filter[auth-group-ids]`. Para owners y featured añadir el filtro de su fila. La colección devuelve las coincidencias visibles y ordena con sus reglas habituales. |
 | `/api/` raíz de descubrimiento | `GET /api/v4/` o `GET /api/v4/schema/` | Enlaces públicos a contratos de las colecciones de plugins habilitados. La autenticación se aplica al ejecutar cada operación. |
+
+La lista legacy deja `metadata_only=None` cuando no recibe `filter{metadata_only}`; `ResourceBasePermissionsFilter` incluye entonces recursos con ambos valores. La lista v4 debe pasar explícitamente `metadata_only=None` a `get_visible_resources()`: el valor predeterminado `False` excluye los servicios de solo metadatos. Para pedir solo uno de los valores, usar `filter[metadata-only]=true|false` en v4.
+
+En el detalle, `resource_type` de v2 corresponde a `data.attributes.application-type` de v4. `data.attributes.resource-type` identifica el modelo polimórfico amplio: por ejemplo, `dashboard` y `geostory` pasan a `geoapp`, y un recurso base con tipo de aplicación `dataset` puede mostrar `resourcebase`. El tipo específico no se pierde; el cliente debe leer `application-type` cuando necesita distinguir esas variantes.
 
 ## GeoNode core: Dynamic REST y otras vistas de `/api/v2/`
 
