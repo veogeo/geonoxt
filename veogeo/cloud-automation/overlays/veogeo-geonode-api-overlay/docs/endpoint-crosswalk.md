@@ -35,7 +35,8 @@ La ruta de contrato de colección en v4 mantiene `schema` antes del nombre:
 `/api/v4/schema/{colección}/`. No se puede aplicar la forma legacy
 `/api/v4/{colección}/schema/` a todas las colecciones sin cambiar una URL
 existente: `/api/v4/metadata/schema/` devuelve el JSON Schema del formulario
-de metadatos, mientras `/api/v4/schema/metadata/` describe las rutas y los
+de metadatos (equivalente funcional de `/api/v2/metadata/schema/`, que usa
+MapStore), mientras `/api/v4/schema/metadata/` describe las rutas y los
 filtros de la colección `metadata`. Son contratos distintos.
 
 La lista legacy deja `metadata_only=None` cuando no recibe `filter{metadata_only}`; `ResourceBasePermissionsFilter` incluye entonces recursos con ambos valores. La lista v4 debe pasar explícitamente `metadata_only=None` a `get_visible_resources()`: el valor predeterminado `False` excluye los servicios de solo metadatos. Para pedir solo uno de los valores, usar `filter[metadata-only]=true|false` en v4.
