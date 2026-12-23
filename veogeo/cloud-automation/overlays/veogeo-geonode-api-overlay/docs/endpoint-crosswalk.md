@@ -17,6 +17,8 @@ Aplicar cada fila al listado y al detalle. El detalle de v4 usa el ID en
 | Ruta legacy | Destino | Nota |
 | --- | --- | --- |
 | `base` | `resources` | Proyección polimórfica; campos y filtros más acotados. Incluye servicios visibles y conserva `resource-type=service` para el modelo Service. |
+
+La lista legacy deja `metadata_only=None` cuando no recibe `filter{metadata_only}`; `ResourceBasePermissionsFilter` incluye entonces recursos con ambos valores. La lista v4 debe pasar explícitamente `metadata_only=None` a `get_visible_resources()`: el valor predeterminado `False` excluye los servicios de solo metadatos. Para pedir solo uno de los valores, usar `filter[metadata-only]=true|false` en v4.
 | `datasets`, `documents`, `maps`, `geoapps` | Familias homónimas | Cada colección aplica su modelo; mapas y GeoApps tienen `configuration` separado. |
 | `featured` | `resources/?filter[featured]=true` | Colección de recursos, no un recurso Featured separado. |
 | `groups` | `groups` | **El ID cambia:** el ID antiguo es Django Group. Resolver con `GET /groups/?filter[auth-group-ids]={legacy_id}`. La respuesta incluye el ID canónico de GroupProfile. |

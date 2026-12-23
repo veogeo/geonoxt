@@ -90,11 +90,10 @@ class ResourceView(JSONAPIErrorMixin, APIView):
     def get_queryset(self, request, *, metadata_only=None, detail=False):
         if metadata_only is None and not detail:
             # The legacy ResourceBase list runs ResourceBasePermissionsFilter
-            # against the complete model queryset. get_resources_with_perms()
-            # omits Service rows even for an administrator, although their
-            # detail endpoint is visible through get_visible_resources().
+            # with metadata_only=None when no filter is supplied. The default
+            # False here would hide metadata-only Service rows from the list.
             visible = get_visible_resources(
-                ResourceBase.objects.all(), request.user,
+                ResourceBase.objects.all(), request.user, metadata_only=None,
                 admin_approval_required=settings.ADMIN_MODERATE_UPLOADS,
                 unpublished_not_visible=settings.RESOURCE_PUBLISHING,
                 private_groups_not_visibile=settings.GROUP_PRIVATE_RESOURCES,

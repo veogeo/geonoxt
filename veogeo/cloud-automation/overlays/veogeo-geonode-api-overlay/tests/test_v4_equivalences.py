@@ -129,6 +129,7 @@ class V4EquivalencesTests(SimpleTestCase):
         permissions.assert_called_once()
         self.assertIsInstance(permissions.call_args.args[0], type(ResourceBase.objects.all()))
         self.assertIs(permissions.call_args.args[1], request.user)
+        self.assertIsNone(permissions.call_args.kwargs["metadata_only"])
         visible.none.assert_not_called()
 
     def test_service_resources_keep_their_model_kind(self):
