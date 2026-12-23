@@ -9,6 +9,9 @@ salvo donde se indica un prefijo completo. La evidencia de registros exactos,
 incluidas variantes con regex y namespaces, es
 [api-route-inventory.jsonl](api-route-inventory.jsonl).
 
+La [comparación de los índices `/api/` y `/api/v4/`](root-index-audit.md)
+separa cobertura de rutas, listas públicas y equivalencia funcional.
+
 ## Tastypie: `/api/`
 
 Aplicar cada fila al listado y al detalle. El detalle de v4 usa el ID en
