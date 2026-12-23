@@ -36,7 +36,7 @@ incluida `/api/v4/metadata/schema/`. Describe rutas, métodos, campos y filtros.
 El JSON Schema del formulario de metadatos se obtiene en
 `/api/v4/metadata/form-schema/`; corresponde a `/api/v2/metadata/schema/`.
 MapStore consume la nueva ruta para el formulario. La antigua
-`/api/v4/schema/{colección}/` sigue como alias temporal de colección.
+`/api/v4/schema/{colección}/` deja de estar disponible.
 
 La lista legacy deja `metadata_only=None` cuando no recibe `filter{metadata_only}`; `ResourceBasePermissionsFilter` incluye entonces recursos con ambos valores. La lista v4 debe pasar explícitamente `metadata_only=None` a `get_visible_resources()`: el valor predeterminado `False` excluye los servicios de solo metadatos. Para pedir solo uno de los valores, usar `filter[metadata-only]=true|false` en v4.
 

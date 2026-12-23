@@ -59,7 +59,7 @@ does not hide documentation or the collection contract index.
 index. Individual collection contracts use `/api/v4/{collection}/schema/`,
 including `/api/v4/metadata/schema/`. The metadata form JSON Schema lives at
 `/api/v4/metadata/form-schema/`; `/api/v2/metadata/schema/` remains available
-for legacy clients. `/api/v4/schema/{collection}/` is a compatibility alias.
+for legacy clients. The old `/api/v4/schema/{collection}/` route is removed.
 The OpenAPI document remains the global HTTP contract at `/api/v4/openapi.json`.
 Documentation visibility is not API permission: authenticated or privileged
 operations retain their own access checks. Swagger accepts bearer credentials

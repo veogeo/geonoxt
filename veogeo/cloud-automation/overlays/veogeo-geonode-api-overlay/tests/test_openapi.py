@@ -20,6 +20,7 @@ class OpenAPIDocumentationTests(SimpleTestCase):
         self.assertIn("/datasets/", schema["paths"])
         self.assertIn("/styles/", schema["paths"])
         self.assertIn("/{collection}/schema/", schema["paths"])
+        self.assertNotIn("/schema/{collection}/", schema["paths"])
         self.assertIn("/metadata/form-schema/", schema["paths"])
         self.assertTrue(any(path in schema["paths"] for path in ("/resources/{pk}/thumbnail/", "/resources/{id}/thumbnail/")))
         content = schema["paths"]["/datasets/"]["get"]["responses"]["200"]["content"]

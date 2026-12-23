@@ -186,7 +186,7 @@ efectiva depende del tipo, permisos y proyección de la solicitud.
 `GET /api/v4/metadata/schema/` describe la colección `metadata`. El JSON
 Schema del formulario se sirve en `GET /api/v4/metadata/form-schema/`, con
 `lang`; corresponde a `/api/v2/metadata/schema/`. La forma anterior
-`/api/v4/schema/{colección}/` permanece como alias temporal.
+`/api/v4/schema/{colección}/` deja de estar disponible.
 
 ### Estadísticas de atributos
 

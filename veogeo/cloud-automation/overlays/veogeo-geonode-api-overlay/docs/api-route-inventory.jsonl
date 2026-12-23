@@ -1,7 +1,6 @@
 {"handler": "veogeo_geonode_api.schema.ApiDiscoveryView", "methods": ["GET", "HEAD", "OPTIONS"], "name": "api-v4-root", "pattern": "/api/v4/"}
 {"handler": "veogeo_geonode_api.schema.ApiDiscoveryView", "methods": ["GET", "HEAD", "OPTIONS"], "name": "api-v4-schema", "pattern": "/api/v4/schema/"}
 {"handler": "veogeo_geonode_api.schema.ApiDiscoveryView", "methods": ["GET", "HEAD", "OPTIONS"], "name": "api-v4-collection-schema", "pattern": "/api/v4/<slug:collection>/schema/"}
-{"handler": "veogeo_geonode_api.schema.ApiDiscoveryView", "methods": ["GET", "HEAD", "OPTIONS"], "name": "api-v4-collection-schema-legacy", "pattern": "/api/v4/schema/<slug:collection>/"}
 {"handler": "veogeo_geonode_api_groups.api.v4.bulk.GroupBulkView", "methods": ["DELETE", "OPTIONS", "PATCH", "POST"], "name": "veogeo_groups_v4:group-bulk", "pattern": "/api/v4/groups/bulk/"}
 {"handler": "veogeo_geonode_api_groups.api.v4.views.GroupListView", "methods": ["GET", "HEAD", "OPTIONS", "POST"], "name": "veogeo_groups_v4:group-list", "pattern": "/api/v4/groups/"}
 {"handler": "veogeo_geonode_api_groups.api.v4.views.GroupDetailView", "methods": ["DELETE", "GET", "HEAD", "OPTIONS", "PATCH", "PUT"], "name": "veogeo_groups_v4:group-detail", "pattern": "/api/v4/groups/<int:pk>/"}

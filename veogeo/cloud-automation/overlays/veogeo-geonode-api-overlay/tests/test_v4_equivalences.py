@@ -4,7 +4,7 @@ from unittest.mock import MagicMock, patch
 from django.contrib.auth.models import AnonymousUser
 from django.http import QueryDict
 from django.test import SimpleTestCase, override_settings
-from django.urls import resolve
+from django.urls import Resolver404, resolve
 from geonode.base.models import ResourceBase
 from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.test import APIRequestFactory, force_authenticate
@@ -277,7 +277,8 @@ class V4EquivalencesTests(SimpleTestCase):
         self.assertIn("filter[auth-group-ids]", response.data["filters"])
         self.assertIn({"path": "groups/bulk/", "methods": ["POST", "PATCH", "DELETE", "OPTIONS"]}, response.data["routes"])
         self.assertEqual(self.call("get", "/api/v4/uninstalled/schema/", authenticated=False).status_code, 404)
-        self.assertEqual(self.call("get", "/api/v4/schema/groups/", authenticated=False).data, response.data)
+        with self.assertRaises(Resolver404):
+            resolve("/api/v4/schema/groups/")
         metadata_contract = self.call("get", "/api/v4/metadata/schema/", authenticated=False)
         self.assertEqual(metadata_contract.status_code, 200)
         self.assertEqual(metadata_contract.data["collection"], "metadata")
