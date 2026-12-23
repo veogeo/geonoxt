@@ -1,6 +1,7 @@
 """Request checks for v4 resources; run with the overlay mounted in GeoNode."""
 
-from types import SimpleNamespace
+import sys
+from types import ModuleType, SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 from django.test import SimpleTestCase
@@ -56,7 +57,7 @@ class ResourceRoutesTests(SimpleTestCase):
             patch.object(imports, "UploadLimitValidator"),
             patch.object(imports.proxy_urls_registry, "register_host") as register,
             patch.object(imports.orchestrator, "create_execution_request", return_value=execution_id) as create,
-            patch.object(imports.import_orchestrator, "s") as signature,
+            patch.object(imports, "_dispatch") as dispatch,
             patch.object(imports.transaction, "atomic"),
             patch.object(imports.transaction, "on_commit") as on_commit,
         ):
@@ -64,10 +65,31 @@ class ResourceRoutesTests(SimpleTestCase):
             self.assertEqual(response.status_code, 202, response.data)
             register.assert_called_once_with("example.org")
             self.assertEqual(create.call_args.kwargs["action"], "document_upload")
-            signature.return_value.apply_async.assert_not_called()
+            dispatch.assert_not_called()
             on_commit.call_args.args[0]()
-            signature.return_value.apply_async.assert_called_once()
+            dispatch.assert_called_once()
+            self.assertEqual(dispatch.call_args.args[2], execution_id)
         self.assertEqual(response.data["data"]["id"], execution_id)
+
+    def test_import_dispatch_uses_the_configured_worker_api(self):
+        execution_id = "a7de5768-1e7b-4d65-a49d-dcdfaa354a34"
+        args = ({}, execution_id)
+        kwargs = {"action": "upload", "step": "start_import"}
+        signature = MagicMock()
+        with patch.object(imports, "import_orchestrator", SimpleNamespace(s=signature)):
+            imports._dispatch(args, kwargs, execution_id)
+        signature.assert_called_once_with(*args, **kwargs)
+        signature.return_value.apply_async.assert_called_once_with()
+
+        taskferry = ModuleType("geonode.upload.taskferry")
+        taskferry.enqueue_upload_task = MagicMock()
+        with patch.object(imports, "import_orchestrator", SimpleNamespace()), patch.dict(
+            sys.modules, {"geonode.upload.taskferry": taskferry}
+        ):
+            imports._dispatch(args, kwargs, execution_id)
+        taskferry.enqueue_upload_task.assert_called_once_with(
+            "geonode.upload.import_orchestrator", args, kwargs
+        )
 
     def test_timeseries_requires_explicit_boolean(self):
         url, handler, kwargs = self.endpoint("dataset-timeseries", pk=21)
@@ -193,7 +215,7 @@ class ResourceRoutesTests(SimpleTestCase):
                 "create_execution_request",
                 return_value="55f9a329-f7e1-4b09-b506-3aa0eae9d486",
             ) as create,
-            patch.object(imports.import_orchestrator, "s") as signature,
+            patch.object(imports, "_dispatch") as dispatch,
             patch.object(imports.transaction, "atomic"),
             patch.object(imports.transaction, "on_commit") as on_commit,
         ):
@@ -202,9 +224,10 @@ class ResourceRoutesTests(SimpleTestCase):
             input_params = create.call_args.kwargs["input_params"]
             self.assertNotIn("authentication", input_params)
             self.assertNotIn("never-queue-this", repr(input_params))
-            self.assertNotIn("never-queue-this", repr(signature.call_args.args[0]))
+            dispatch.assert_not_called()
             on_commit.call_args.args[0]()
-            signature.return_value.apply_async.assert_called_once()
+            dispatch.assert_called_once()
+            self.assertNotIn("never-queue-this", repr(dispatch.call_args.args))
 
     def test_grant_translates_profile_id_to_its_backing_group(self):
         resource = SimpleNamespace(owner_id=42, resource_type="dataset", subtype="vector")

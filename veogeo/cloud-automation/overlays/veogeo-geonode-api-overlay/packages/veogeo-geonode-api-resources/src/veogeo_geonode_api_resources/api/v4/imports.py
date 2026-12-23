@@ -61,9 +61,15 @@ def _cleanup(storage):
             logger.exception("Could not clean up staged import files")
 
 
-def _dispatch(signature, execution_id, storage=None):
+def _dispatch(task_args, task_kwargs, execution_id, storage=None):
     try:
-        signature.apply_async()
+        signature = getattr(import_orchestrator, "s", None)
+        if signature is not None:
+            signature(*task_args, **task_kwargs).apply_async()
+        else:
+            from geonode.upload.taskferry import enqueue_upload_task
+
+            enqueue_upload_task("geonode.upload.import_orchestrator", task_args, task_kwargs)
     except Exception:
         logger.exception("Could not dispatch import %s", execution_id)
         _cleanup(storage)
@@ -83,11 +89,10 @@ def queue_handler_copy(request, resource, info, title):
             user=request.user, func_name=step, step=step, action=action,
             resource=resource.pk, input_params=params,
         )
-        signature = import_orchestrator.s(
-            {}, str(execution_id), step=step, handler=info.handler_module_path,
-            action=action, layer_name=resource.title, alternate=resource.alternate,
-        )
-        transaction.on_commit(lambda: _dispatch(signature, execution_id))
+        task_args = ({}, str(execution_id))
+        task_kwargs = {"step": step, "handler": info.handler_module_path,
+                       "action": action, "layer_name": resource.title, "alternate": resource.alternate}
+        transaction.on_commit(lambda: _dispatch(task_args, task_kwargs, execution_id))
     return execution_accepted(request, execution_id)
 
 
@@ -202,10 +207,9 @@ class ImportView(JSONAPIErrorMixin, APIView):
                     resource=params["resource_pk"], name=file.name if file else params.get("title"),
                     input_params={**params, "files": files, "temporary_files": files, "handler_module_path": str(handler)},
                 )
-                signature = import_orchestrator.s(
-                    payload, str(execution_id), handler=str(handler), action=action, step=first_step,
-                )
-                transaction.on_commit(lambda: _dispatch(signature, execution_id, storage))
+                task_args = (files, str(execution_id))
+                task_kwargs = {"handler": str(handler), "action": action, "step": first_step}
+                transaction.on_commit(lambda: _dispatch(task_args, task_kwargs, execution_id, storage))
         except APIException:
             _cleanup(storage)
             raise

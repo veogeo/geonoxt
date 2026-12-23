@@ -112,8 +112,8 @@ jobs:
           docker run --rm --network none \
             --entrypoint /bin/sh \
             --mount "type=bind,source=$GITHUB_WORKSPACE/$BUNDLE/overlays/veogeo-geonode-api-overlay,target=/opt/api-v4-overlay,readonly" \
-            --env DATABASE_URL=postgresql://build:build@127.0.0.1:5432/geonode \
-            --env GEODATABASE_URL=postgresql://build:build@127.0.0.1:5432/geonode_data \
+            --env DATABASE_URL=postgis://build:build@127.0.0.1:5432/geonode \
+            --env GEODATABASE_URL=postgis://build:build@127.0.0.1:5432/geonode_data \
             --env DJANGO_SETTINGS_MODULE=geonoxt.settings_gsxt_overlay \
             --env NOXT_GEOSERVER_CLOUD_ENABLED=True \
             --env NOXT_MEDIA_SERVING_MODE=django \

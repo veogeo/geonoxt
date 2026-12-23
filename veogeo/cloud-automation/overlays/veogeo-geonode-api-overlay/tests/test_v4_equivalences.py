@@ -1,5 +1,6 @@
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
+from urllib.parse import urlsplit
 
 from django.contrib.auth.models import AnonymousUser
 from django.http import QueryDict
@@ -29,7 +30,7 @@ class V4EquivalencesTests(SimpleTestCase):
         factory_method = getattr(self.factory, method)
         request = factory_method(path, data, format="json", **headers) if data is not None else factory_method(path, **headers)
         force_authenticate(request, user=self.user if authenticated else AnonymousUser())
-        match = resolve(path)
+        match = resolve(urlsplit(path).path)
         return match.func(request, **match.kwargs)
 
     @override_settings(
