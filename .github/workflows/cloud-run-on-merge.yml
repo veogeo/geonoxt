@@ -180,6 +180,7 @@ jobs:
           PYLOCK
           )
       - name: Publish immutable image and update GeoNoXT
+        id: content_lab_tests
         if: needs.gate.outputs.deploy == 'true'
         shell: bash
         run: |
@@ -203,12 +204,40 @@ jobs:
           # Start the candidate with the production runtime settings before
           # shifting service traffic. The test job uses the existing lab identity.
           gcloud run jobs update geonoxt-content-lab --project=geonoxt-dev-1 --region=us-central1 --image="$PINNED" --quiet
-          gcloud run jobs execute geonoxt-content-lab --project=geonoxt-dev-1 --region=us-central1 --args="manage.py,test,geonoxt.tests.test_wcs_download,geonoxt.tests.test_cog_export,geonoxt.tests.test_document_preview,geonoxt.tests.test_gsxt_rest,geonoxt.tests.test_geoserver_roles,geonoxt.tests.test_dependency_contracts,geonode.upload.handlers.tiles3d.test_globe_placement,geonode.upload.handlers.tiles3d.test_geodetic_projection,geonoxt.tests.test_acl_geometry,geonode.upload.handlers.tiles3d.test_tileset_zip_routing,geonode.upload.handlers.tiles3d.test_content_staging,geonode.upload.handlers.tiles3d.test_dataset_creation,geonode.security.tests,--noinput" --wait --quiet
+          execution_output="$RUNNER_TEMP/content-lab-execution.txt"
+          set +e
+          gcloud run jobs execute geonoxt-content-lab --project=geonoxt-dev-1 --region=us-central1 --args="manage.py,test,geonoxt.tests.test_wcs_download,geonoxt.tests.test_cog_export,geonoxt.tests.test_document_preview,geonoxt.tests.test_gsxt_rest,geonoxt.tests.test_geoserver_roles,geonoxt.tests.test_dependency_contracts,geonode.upload.handlers.tiles3d.test_globe_placement,geonode.upload.handlers.tiles3d.test_geodetic_projection,geonoxt.tests.test_acl_geometry,geonode.upload.handlers.tiles3d.test_tileset_zip_routing,geonode.upload.handlers.tiles3d.test_content_staging,geonode.upload.handlers.tiles3d.test_dataset_creation,geonode.security.tests,--noinput" --wait --quiet >"$execution_output" 2>&1
+          execution_status=$?
+          set -e
+          cat "$execution_output"
+          if [[ "$execution_status" -ne 0 ]]; then
+            execution_name=$(sed -nE 's/.*gcloud run jobs executions describe ([[:alnum:]_-]+).*/\1/p' "$execution_output" | tail -n1)
+            if [[ -n "$execution_name" ]]; then
+              echo "execution=$execution_name" >> "$GITHUB_OUTPUT"
+            fi
+            exit "$execution_status"
+          fi
           revision_args=()
           if [[ "${{ steps.release.outputs.prebuilt }}" == "true" ]]; then
             revision_args+=(--revision-suffix="c${GITHUB_RUN_ID: -8}a${GITHUB_RUN_ATTEMPT}")
           fi
           gcloud run services update geonoxt-dev-geonode --project=geonoxt-dev-1 --region=us-central1 --image="$PINNED" "${revision_args[@]}" --quiet
+      - name: Summarize failed Cloud Run acceptance execution
+        if: failure() && steps.content_lab_tests.outputs.execution != ''
+        continue-on-error: true
+        env:
+          CONTENT_LAB_EXECUTION: ${{ steps.content_lab_tests.outputs.execution }}
+        run: |
+          set -euo pipefail
+          execution_json="$RUNNER_TEMP/content-lab-execution.json"
+          log_json="$RUNNER_TEMP/content-lab-logs.json"
+          gcloud run jobs executions describe "$CONTENT_LAB_EXECUTION" --project=geonoxt-dev-1 --region=us-central1 --format=json > "$execution_json" 2>/dev/null || echo '{}' > "$execution_json"
+          query="resource.type=\"cloud_run_job\" AND resource.labels.job_name=\"geonoxt-content-lab\" AND labels.\"run.googleapis.com/execution_name\"=\"$CONTENT_LAB_EXECUTION\""
+          if ! gcloud logging read "$query" --project=geonoxt-dev-1 --freshness=1h --limit=300 --format=json > "$log_json" 2>/dev/null; then
+            echo 'Cloud Logging read unavailable; printing execution status only.'
+            echo '[]' > "$log_json"
+          fi
+          python3 "$BUNDLE/deployments/cloud-run/content-lab/summarize_cloud_run_execution.py" "$execution_json" "$log_json"
       - name: Synchronize and verify GeoServer roles
         if: needs.gate.outputs.deploy == 'true'
         run: |
