@@ -7,15 +7,21 @@ from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 from django.conf import settings
 from django.contrib.auth import logout
 from django.db import transaction
-from django.http import HttpResponseBadRequest, HttpResponseRedirect, JsonResponse
+from django.http import HttpResponseBadRequest, HttpResponseRedirect
 from django.shortcuts import render
 from django.views import View
+from drf_spectacular.types import OpenApiTypes
+from drf_spectacular.utils import extend_schema
 from oauth2_provider.models import (
     get_access_token_model,
     get_id_token_model,
     get_refresh_token_model,
 )
 from oauth2_provider.views.oidc import ConnectDiscoveryInfoView
+from rest_framework.permissions import AllowAny
+from rest_framework.renderers import JSONRenderer
+from rest_framework.response import Response
+from rest_framework.views import APIView
 
 
 def _post_logout_redirect_uri():
@@ -23,19 +29,49 @@ def _post_logout_redirect_uri():
     return os.getenv("NOXT_OIDC_POST_LOGOUT_REDIRECT_URI", "").strip()
 
 
-class GeoNodeOIDCDiscoveryView(ConnectDiscoveryInfoView):
-    """Add the logout endpoint while preserving GeoNode's OIDC metadata."""
+class GeoNodeOIDCDiscoveryView(APIView):
+    """Serve GeoNode's standard OIDC discovery document through DRF."""
 
+    authentication_classes = []
+    permission_classes = [AllowAny]
+    renderer_classes = [JSONRenderer]
+
+    @extend_schema(
+        operation_id="oidc_discovery",
+        tags=["OIDC"],
+        description=(
+            "OpenID Connect discovery metadata. This is the provider's standard "
+            "JSON document, not a JSON:API resource."
+        ),
+        responses={200: OpenApiTypes.OBJECT},
+    )
     def get(self, request, *args, **kwargs):
-        response = super().get(request, *args, **kwargs)
-        if response.status_code != 200:
+        provider_response = ConnectDiscoveryInfoView.as_view()(request._request)
+        if provider_response.status_code != 200:
+            content_type = (
+                provider_response.headers.get("Content-Type", "")
+                .split(";", 1)[0]
+                .lower()
+            )
+            if (
+                content_type != "application/json" and not content_type.endswith("+json")
+            ) or not provider_response.content:
+                return provider_response
+            metadata = json.loads(provider_response.content)
+            response = Response(metadata, status=provider_response.status_code)
+            if "Access-Control-Allow-Origin" in provider_response:
+                response["Access-Control-Allow-Origin"] = provider_response[
+                    "Access-Control-Allow-Origin"
+                ]
             return response
 
-        metadata = json.loads(response.content)
+        metadata = json.loads(provider_response.content)
         metadata["end_session_endpoint"] = f"{settings.SITEURL.rstrip('/')}/o/logout/"
-        updated = JsonResponse(metadata, status=response.status_code)
-        if "Access-Control-Allow-Origin" in response:
-            updated["Access-Control-Allow-Origin"] = response["Access-Control-Allow-Origin"]
+        updated = Response(metadata, status=provider_response.status_code)
+        if "Access-Control-Allow-Origin" in provider_response:
+            updated["Access-Control-Allow-Origin"] = provider_response[
+                "Access-Control-Allow-Origin"
+            ]
         return updated
 
 

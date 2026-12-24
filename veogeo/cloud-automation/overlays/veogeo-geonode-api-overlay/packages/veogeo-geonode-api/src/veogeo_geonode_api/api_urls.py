@@ -23,8 +23,12 @@ if find_spec("geonoxt") is not None and find_spec("geonoxt.oidc_logout") is not 
 
     # Cloud Run has these two specialized handlers before GeoNode's /o/ URLs.
     urlpatterns.extend([
-        re_path(r"^o/\.well-known/openid-configuration/?$", GeoNodeOIDCDiscoveryView.as_view(), name="api-v4-oidc-discovery"),
-        re_path(r"^o/logout/?$", GeoNodeOIDCLogoutView.as_view(), name="api-v4-oidc-logout"),
+        path(
+            "o/.well-known/openid-configuration/",
+            GeoNodeOIDCDiscoveryView.as_view(),
+            name="api-v4-oidc-discovery",
+        ),
+        path("o/logout/", GeoNodeOIDCLogoutView.as_view(), name="api-v4-oidc-logout"),
     ])
 
 # Expose the existing provider views at a v4-owned URL while clients migrate.
@@ -33,7 +37,10 @@ urlpatterns.extend([
     path("o/", include(([
         re_path(r"^authorize/$", V4AuthorizationView.as_view(), name="authorize"),
         *(route for route in base_urlpatterns if route.name != "authorize"),
-        *oidc_urlpatterns,
+        # The discovery document has one v4-owned DRF route above. Keeping
+        # OAuth Toolkit's duplicate here would make route and schema ownership
+        # depend on URL order.
+        *(route for route in oidc_urlpatterns if route.name != "oidc-connect-discovery-info"),
     ], oauth2_app_name), namespace="oauth2_provider_v4")),
     path("api-auth/", include(("rest_framework.urls", "rest_framework"), namespace="rest_framework_v4")),
 ])

@@ -81,7 +81,10 @@ NetCDF export routes. The injected composition URLConf mounts them without
 editing the existing GeoNoXT URL module. OIDC discovery advertises the logout
 endpoint; logout requires explicit confirmation, revokes the current user's
 OAuth access, refresh, and ID tokens, clears the Django session, and accepts
-only the configured GeoServer WebUI post-logout URL.
+only the configured GeoServer WebUI post-logout URL. The discovery handler is a
+DRF `APIView` with `JSONRenderer`; it preserves the OpenID Connect
+`application/json` document and exposes one slash-terminated v4 route. It is
+not a JSON:API resource and has no collection filters.
 
 API v4 source stays in separately installable packages. During context
 materialization, the build installs those packages and copies two overlay-owned
