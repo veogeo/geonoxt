@@ -61,7 +61,7 @@ class DependencyContractTests(SimpleTestCase):
         anonymous_schema = json.loads(public.content)
         authenticated = hit("/api/v4/openapi.json", SimpleNamespace(is_authenticated=True))
         self.assertEqual(authenticated.status_code, 200)
-        full = authenticated.data
+        full = json.loads(authenticated.content)
 
         def operations(schema):
             return {(path, method) for path, item in schema["paths"].items()
