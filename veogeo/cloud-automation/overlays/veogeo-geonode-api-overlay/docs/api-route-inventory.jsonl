@@ -1,6 +1,6 @@
 {"handler": "veogeo_geonode_api.schema.ApiDiscoveryView", "methods": ["GET", "HEAD", "OPTIONS"], "name": "api-v4-root", "pattern": "/api/v4/"}
 {"handler": "veogeo_geonode_api.schema.ApiDiscoveryView", "methods": ["GET", "HEAD", "OPTIONS"], "name": "api-v4-schema", "pattern": "/api/v4/schema/"}
-{"handler": "veogeo_geonode_api.schema.ApiDiscoveryView", "methods": ["GET", "HEAD", "OPTIONS"], "name": "api-v4-collection-schema", "pattern": "/api/v4/schema/<slug:collection>/"}
+{"handler": "veogeo_geonode_api.schema.ApiDiscoveryView", "methods": ["GET", "HEAD", "OPTIONS"], "name": "api-v4-collection-schema", "pattern": "/api/v4/<slug:collection>/schema/"}
 {"handler": "veogeo_geonode_api_groups.api.v4.bulk.GroupBulkView", "methods": ["DELETE", "OPTIONS", "PATCH", "POST"], "name": "veogeo_groups_v4:group-bulk", "pattern": "/api/v4/groups/bulk/"}
 {"handler": "veogeo_geonode_api_groups.api.v4.views.GroupListView", "methods": ["GET", "HEAD", "OPTIONS", "POST"], "name": "veogeo_groups_v4:group-list", "pattern": "/api/v4/groups/"}
 {"handler": "veogeo_geonode_api_groups.api.v4.views.GroupDetailView", "methods": ["DELETE", "GET", "HEAD", "OPTIONS", "PATCH", "PUT"], "name": "veogeo_groups_v4:group-detail", "pattern": "/api/v4/groups/<int:pk>/"}
@@ -25,7 +25,7 @@
 {"handler": "veogeo_geonode_api_styles.api.v4.views.StyleView", "methods": ["GET", "HEAD", "OPTIONS"], "name": "veogeo_styles_v4:style-list", "pattern": "/api/v4/styles/"}
 {"handler": "veogeo_geonode_api_styles.api.v4.views.StyleView", "methods": ["GET", "HEAD", "OPTIONS"], "name": "veogeo_styles_v4:style-detail", "pattern": "/api/v4/styles/<int:pk>/"}
 {"handler": "veogeo_geonode_api_metadata.api.v4.views.MetadataView", "methods": ["GET", "HEAD", "OPTIONS"], "name": "veogeo_metadata_v4:metadata-root", "pattern": "/api/v4/metadata/"}
-{"handler": "veogeo_geonode_api_metadata.api.v4.views.MetadataSchemaView", "methods": ["GET", "HEAD", "OPTIONS"], "name": "veogeo_metadata_v4:metadata-schema", "pattern": "/api/v4/metadata/schema/"}
+{"handler": "veogeo_geonode_api_metadata.api.v4.views.MetadataSchemaView", "methods": ["GET", "HEAD", "OPTIONS"], "name": "veogeo_metadata_v4:metadata-form-schema", "pattern": "/api/v4/metadata/form-schema/"}
 {"handler": "veogeo_geonode_api_metadata.api.v4.views.MetadataOptionsView", "methods": ["GET", "HEAD", "OPTIONS"], "name": "veogeo_metadata_v4:metadata-options", "pattern": "/api/v4/metadata/options/<str:kind>/"}
 {"handler": "veogeo_geonode_api_metadata.api.v4.views.MetadataSchemaView", "methods": ["GET", "HEAD", "OPTIONS"], "name": "veogeo_metadata_v4:metadata-resource-schema", "pattern": "/api/v4/metadata/instances/<int:pk>/schema/"}
 {"handler": "veogeo_geonode_api_metadata.api.v4.views.MetadataInstanceView", "methods": ["GET", "HEAD", "OPTIONS", "PATCH", "PUT"], "name": "veogeo_metadata_v4:metadata-instance", "pattern": "/api/v4/metadata/instances/<int:pk>/"}

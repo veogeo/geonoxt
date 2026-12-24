@@ -2,6 +2,7 @@
 
 import json
 import logging
+import uuid
 from urllib.parse import urlsplit
 
 from django.core.exceptions import ValidationError as DjangoValidationError
@@ -11,7 +12,6 @@ from geonode.base.models import Configuration
 from geonode.proxy.utils import proxy_urls_registry
 from geonode.resource.models import ExecutionRequest
 from geonode.security.utils import check_add_remote_resource_perm
-from geonode.storage.manager import FileSystemStorageManager, StorageManager
 from geonode.upload.celery_tasks import import_orchestrator
 from geonode.upload.orchestrator import orchestrator
 from geonode.upload.utils import UploadLimitValidator, get_max_upload_size
@@ -21,6 +21,9 @@ from rest_framework.parsers import JSONParser, MultiPartParser
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
+from veogeo_geonode_storage_overlay.request_files import RequestFileStage
+from veogeo_geonode_storage_overlay.task_files import persist_local_input_files
+from veogeo_geonode_storages import StorageRef, storage_access
 from veogeo_geonode_api.http import JSONAPIErrorMixin, JSONAPIParser, JSONAPIRenderer
 
 from .views import ResourceView
@@ -53,20 +56,26 @@ def execution_accepted(request, execution_id):
     }, status=202, headers={"Location": url})
 
 
-def _cleanup(storage):
-    if storage:
+def _cleanup(refs):
+    for ref in refs:
         try:
-            storage.delete_retrieved_paths(force=True)
+            storage_access.delete(StorageRef.from_value(ref))
         except Exception:
-            logger.exception("Could not clean up staged import files")
+            logger.exception("Could not clean up durable import input %s", ref)
 
 
-def _dispatch(signature, execution_id, storage=None):
+def _dispatch(task_args, task_kwargs, execution_id, durable_refs=()):
     try:
-        signature.apply_async()
+        signature = getattr(import_orchestrator, "s", None)
+        if signature is not None:
+            signature(*task_args, **task_kwargs).apply_async()
+        else:
+            from geonode.upload.taskferry import enqueue_upload_task
+
+            enqueue_upload_task("geonode.upload.import_orchestrator", task_args, task_kwargs)
     except Exception:
         logger.exception("Could not dispatch import %s", execution_id)
-        _cleanup(storage)
+        _cleanup(durable_refs)
         orchestrator.set_as_failed(execution_id, reason="Could not enqueue the import.", delete_file=False)
 
 
@@ -83,11 +92,10 @@ def queue_handler_copy(request, resource, info, title):
             user=request.user, func_name=step, step=step, action=action,
             resource=resource.pk, input_params=params,
         )
-        signature = import_orchestrator.s(
-            {}, str(execution_id), step=step, handler=info.handler_module_path,
-            action=action, layer_name=resource.title, alternate=resource.alternate,
-        )
-        transaction.on_commit(lambda: _dispatch(signature, execution_id))
+        task_args = ({}, str(execution_id))
+        task_kwargs = {"step": step, "handler": info.handler_module_path,
+                       "action": action, "layer_name": resource.title, "alternate": resource.alternate}
+        transaction.on_commit(lambda: _dispatch(task_args, task_kwargs, execution_id))
     return execution_accepted(request, execution_id)
 
 
@@ -153,7 +161,8 @@ class ImportView(JSONAPIErrorMixin, APIView):
                 raise ValidationError({"authentication": "Remote credentials require an HTTPS URL."})
         validator = UploadLimitValidator(request.user)
         validator.validate_parallelism_limit_per_user()
-        storage = None
+        file_stage = None
+        durable_refs = []
         try:
             if url:
                 check_add_remote_resource_perm(request.user)
@@ -169,9 +178,8 @@ class ImportView(JSONAPIErrorMixin, APIView):
                         raise ValidationError({"files": "The document exceeds the configured size limit."})
                 else:
                     validator.validate_files_sum_of_sizes(files)
-                storage = StorageManager(remote_files=files, concrete_storage_manager=FileSystemStorageManager())
-                storage.clone_remote_files(create_tempdir=True, unzip=False)
-                payload.update(storage.get_retrieved_paths())
+                file_stage = RequestFileStage(files)
+                payload.update(file_stage.create())
 
             handler = orchestrator.get_handler(payload)
             if handler is None or not handler.can_do(action):
@@ -192,6 +200,7 @@ class ImportView(JSONAPIErrorMixin, APIView):
                     raise ValidationError({"authentication": "The import handler did not consume the credential payload."})
                 if str(params.get("action")) != action:
                     raise ValidationError({"action": "The handler returned an inconsistent import action."})
+                files, durable_refs = persist_local_input_files(files, f"upload-{uuid.uuid4().hex}")
                 params["action"] = action
                 params["resource_pk"] = target.pk if target else None
                 first_step = next(iter(handler.get_task_list(action=action)))
@@ -200,21 +209,26 @@ class ImportView(JSONAPIErrorMixin, APIView):
                 execution_id = orchestrator.create_execution_request(
                     user=request.user, func_name=first_step, step=first_step, action=action,
                     resource=params["resource_pk"], name=file.name if file else params.get("title"),
-                    input_params={**params, "files": files, "temporary_files": files, "handler_module_path": str(handler)},
+                    input_params={**params, "files": files,
+                                  "temporary_files": {"_veogeo_generated": durable_refs},
+                                  "handler_module_path": str(handler)},
                 )
-                signature = import_orchestrator.s(
-                    payload, str(execution_id), handler=str(handler), action=action, step=first_step,
-                )
-                transaction.on_commit(lambda: _dispatch(signature, execution_id, storage))
+                task_args = (files, str(execution_id))
+                task_kwargs = {"handler": str(handler), "action": action, "step": first_step}
+                transaction.on_commit(lambda: _dispatch(task_args, task_kwargs, execution_id, durable_refs))
         except APIException:
-            _cleanup(storage)
+            _cleanup(durable_refs)
             raise
         except Exception as error:
-            _cleanup(storage)
+            _cleanup(durable_refs)
             if authentication is None:
                 logger.exception("Could not prepare GeoNode import")
             else:
                 logger.error("Could not prepare GeoNode import with remote authentication")
             raise APIException("GeoNode could not prepare the import.") from error
+
+        finally:
+            if file_stage:
+                file_stage.close()
 
         return execution_accepted(request, execution_id)

@@ -1,6 +1,5 @@
 from urllib.parse import urlencode
 
-from django.conf import settings
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import IntegrityError, transaction
 from django.http import Http404
@@ -47,8 +46,6 @@ class UploadLimitView(JSONAPIErrorMixin, APIView):
 
     def get(self, request, pk=None):
         queryset = self.model.objects.all().order_by(self.order_field)
-        if getattr(settings, "API_LOCKDOWN", False) and not request.user.is_authenticated:
-            queryset = queryset.none()
         if pk is not None:
             try:
                 item = queryset.get(pk=pk)

@@ -9,6 +9,9 @@ salvo donde se indica un prefijo completo. La evidencia de registros exactos,
 incluidas variantes con regex y namespaces, es
 [api-route-inventory.jsonl](api-route-inventory.jsonl).
 
+La [comparación de los índices `/api/` y `/api/v4/`](root-index-audit.md)
+separa cobertura de rutas, listas públicas y equivalencia funcional.
+
 ## Tastypie: `/api/`
 
 Aplicar cada fila al listado y al detalle. El detalle de v4 usa el ID en
@@ -16,7 +19,7 @@ Aplicar cada fila al listado y al detalle. El detalle de v4 usa el ID en
 
 | Ruta legacy | Destino | Nota |
 | --- | --- | --- |
-| `base` | `resources` | Proyección polimórfica; campos y filtros más acotados. |
+| `base` | `resources` | Proyección polimórfica; campos y filtros más acotados. Incluye servicios visibles y conserva `resource-type=service` para el modelo Service. |
 | `datasets`, `documents`, `maps`, `geoapps` | Familias homónimas | Cada colección aplica su modelo; mapas y GeoApps tienen `configuration` separado. |
 | `featured` | `resources/?filter[featured]=true` | Colección de recursos, no un recurso Featured separado. |
 | `groups` | `groups` | **El ID cambia:** el ID antiguo es Django Group. Resolver con `GET /groups/?filter[auth-group-ids]={legacy_id}`. La respuesta incluye el ID canónico de GroupProfile. |
@@ -27,9 +30,20 @@ Aplicar cada fila al listado y al detalle. El detalle de v4 usa el ID en
 | `categories`, `regions`, `keywords` | Familias homónimas | IDs de los modelos correspondientes. Ver filtros y conteos. |
 | `thesaurus/keywords` | `thesaurus-keywords` | Distinguir PK del catálogo, URI `about` de relaciones y el identifier del tesauro. |
 | `styles` | `styles` | SLD en detalle; hereda visibilidad de datasets. |
-| `/{familia}/schema/` | `GET /schema/{colección}/` | Usa el nombre v4 de la primera tabla. Por ejemplo, `/api/base/schema/` → `/api/v4/schema/resources/` y `/api/owners/schema/` → `/api/v4/schema/users/`. Devuelve rutas, métodos, campos públicos, filtros y paginación de la colección. |
+| `/{familia}/schema/` | `GET /{colección}/schema/` | Usa el nombre v4 de la primera tabla. Por ejemplo, `/api/base/schema/` → `/api/v4/resources/schema/` y `/api/owners/schema/` → `/api/v4/users/schema/`. Devuelve rutas, métodos, campos públicos, filtros y paginación de la colección. |
 | `/{familia}/set/{ids}/` | `GET /{colección}/?filter[ids]=10,20&page[size]=100` | Aplica a las familias de la tabla. Para grupos de Tastypie usar `filter[auth-group-ids]`. Para owners y featured añadir el filtro de su fila. La colección devuelve las coincidencias visibles y ordena con sus reglas habituales. |
-| `/api/` raíz de descubrimiento | `GET /api/v4/` o `GET /api/v4/schema/` | Enlaces a contratos de las colecciones de plugins habilitados. Respeta `API_LOCKDOWN`. |
+| `/api/` raíz de descubrimiento | `GET /api/v4/` o `GET /api/v4/schema/` | Enlaces públicos a contratos de las colecciones de plugins habilitados. La autenticación se aplica al ejecutar cada operación. |
+
+La ruta canónica de contrato de colección es `/api/v4/{colección}/schema/`,
+incluida `/api/v4/metadata/schema/`. Describe rutas, métodos, campos y filtros.
+El JSON Schema del formulario de metadatos se obtiene en
+`/api/v4/metadata/form-schema/`; corresponde a `/api/v2/metadata/schema/`.
+MapStore consume la nueva ruta para el formulario. La antigua
+`/api/v4/schema/{colección}/` deja de estar disponible.
+
+La lista legacy deja `metadata_only=None` cuando no recibe `filter{metadata_only}`; `ResourceBasePermissionsFilter` incluye entonces recursos con ambos valores. La lista v4 debe pasar explícitamente `metadata_only=None` a `get_visible_resources()`: el valor predeterminado `False` excluye los servicios de solo metadatos. Para pedir solo uno de los valores, usar `filter[metadata-only]=true|false` en v4.
+
+En el detalle, `resource_type` de v2 corresponde a `data.attributes.application-type` de v4. `data.attributes.resource-type` identifica el modelo polimórfico amplio: por ejemplo, `dashboard` y `geostory` pasan a `geoapp`, y un recurso base con tipo de aplicación `dataset` puede mostrar `resourcebase`. El tipo específico no se pierde; el cliente debe leer `application-type` cuando necesita distinguir esas variantes.
 
 ## GeoNode core: Dynamic REST y otras vistas de `/api/v2/`
 
@@ -49,11 +63,11 @@ el serializer, los permisos o el handler pueden restringirla más.
 | `resources/{id}/set_thumbnail`, `delete_thumbnail`, `set_thumbnail_from_bbox` | `PUT/DELETE /resources/{id}/thumbnail/` y `POST /resources/{id}/thumbnail/from-extent/` | Cambian método y payload; extensión usa bbox, CRS y zoom. |
 | `resources/{id}/iso_metadata_xml` | `GET /resources/{id}/iso-metadata/` | XML autorizado, no wrapper JSON. |
 | `resources/{id}/asset`, `/assets`, `/assets/{asset_id}` | `GET/POST /resources/{id}/assets/` y `DELETE /resources/{id}/assets/{asset_id}/` | Consolidación de lectura y escritura. |
-| `resources/{id}/extra_metadata` | `metadata/instances/{id}/schema/`, `metadata/instances/{id}/` y su subruta `sparse/{key}/` | Los campos del schema y sparse tienen contratos distintos. |
+| `resources/{id}/extra_metadata` | `metadata/instances/{id}/sparse/bulk/` para GET/POST/PUT/DELETE; `sparse/{key}/` para una clave | El lote v4 usa `data[]` JSON:API, IDs de SparseField y valores objeto. Solo trata claves `extra_`; máximo 100 por solicitud y permiso de cambio de metadatos para escritura. |
 | `{resources,datasets,maps,documents,geoapps}/{id}/linked_resources` | `GET/POST/DELETE /resources/{id}/linked-resources/` | Resuelve vínculos salientes/entrantes y permisos por recurso. |
 | `{resources,datasets,maps,documents,geoapps}/{id}/{keywords,tkeywords,regions}` | `relationships` de `GET /resources/{id}/`, más catálogos | Enlace JSON:API; no hay ruta separada ni expansión genérica. |
 | `{resources,datasets,maps,documents,geoapps}/{id}/executions` | `GET /executions/?filter[resource]={id}` | Sólo las del solicitante son listables. |
-| `{resources,datasets,maps,documents,geoapps}/{id}/data` | `GET/PUT /resources/{id}/configuration/`; se conservan los atajos tipados de maps y geoapps | Un solo contrato JSON:API de `resource-configurations`; exige permiso de vista/cambio y actualiza el `blob` por el manager real del subtipo. |
+| `{resources,datasets,maps,documents,geoapps}/{id}/data` | `GET/PUT /resources/{id}/configuration/`; se conservan los atajos tipados de maps y geoapps | El serializer anterior toma `ResourceBase.blob`; v4 lo entrega en `data.attributes.configuration`. Exige permiso de vista/cambio y actualiza el `blob` por el manager real del subtipo. |
 | `datasets/{id}/{maps,maplayers}` y `maps/{id}/{datasets,maplayers}` | Mismas subrutas | Las escrituras de capas se hacen en `maps/{id}/maplayers/`; otros enlaces son lecturas. |
 | `datasets/{id}/attribute_set` | `GET /datasets/{id}/attributes/` | Descriptores visibles por defecto. `?include=statistics` agrega las estadísticas persistidas. Acceso para dueño o superusuario. |
 | `datasets/?filter{alternate}=ws:name`, `filter{alternate.in}`, `filter{pk.in}` | `GET /datasets/?filter[alternate]=ws:name`, `filter[alternates]=ws:a,ws:b`, `filter[ids]=10,20` | Comparación exacta de `alternate`, unión dentro de cada lista, AND entre filtros y visibilidad de datasets. También se admite en `resources/` y en facetas. |
@@ -68,12 +82,12 @@ el serializer, los permisos o el handler pueden restringirla más.
 | `executionrequest`, `resource-service/execution-status/{id}` | `executions/`, `executions/{uuid}/status/` | Scope por usuario, formato y nombres nuevos. |
 | `harvesters`, `harvesters/{id}/harvestable-resources`, `harvesting-sessions` | Familias homónimas | Cambios de selección y lifecycle auditados en el contrato de harvesting. |
 | `facets`, `facets/{name}` | Familias homónimas | Adaptador por proveedor, no traducción automática de filtros legacy. |
-| `metadata/schema/{id?}`, `metadata/instance/{id}`, `metadata/sparse/{id}/{key}` | `metadata/schema/`, `metadata/instances/{id}/schema/`, `metadata/instances/{id}/`, `metadata/instances/{id}/sparse/{key}/` | El esquema por ID conserva la versión localizada y añade contexto autorizado en `geonode:resource`. |
+| `metadata/schema/{id?}`, `metadata/instance/{id}`, `metadata/sparse/{id}/{key}` | `metadata/form-schema/`, `metadata/instances/{id}/schema/`, `metadata/instances/{id}/`, `metadata/instances/{id}/sparse/{key}/` | El esquema por ID conserva la versión localizada y añade contexto autorizado en `geonode:resource`. |
 | `metadata/autocomplete/{users,resources,regions,hkeywords,groups,categories,licenses}` | `metadata/options/{kind}/`, `hkeywords` → `keywords` | Usar `q` y leer `data[].attributes.label`, no `results` de Select2. |
 | `metadata/autocomplete/thesaurus/{id}/keywords` | `metadata/options/thesaurus-keywords/?thesaurus={id}` | Valores del tesauro y localización según contrato de metadatos. |
 | `assets/{id}/{download,link}/{path?}` y listado/detalle | Familias homónimas | Rutas por handler, conservar distinción inline/attachment. `download-url` en el listado por recurso usa el endpoint v4 del plugin de assets y vale `null` si el plugin no está instalado o el solicitante carece de permiso. |
 | `upload-size-limits`, `upload-parallelism-limits` | `uploads/limits/sizes/`, `uploads/limits/parallelism/` | GET y POST según métodos efectivos upstream. |
-| `management/commands`, jobs globales o anidados y start/stop/status | `management/commands/` y `management/jobs/` | Plugin optativo. Selección de comandos en servidor y controles separados; Usa `GET /management/jobs/?filter[command]={clave}` para los jobs de una operación configurada. |
+| `management/commands/`, jobs globales o anidados y start/stop/status | `management/commands/` y `management/jobs/` | Plugin optativo. `POST` de commands anterior crea job; usar `POST /management/jobs/` con clave configurada, autostart opcional y args/kwargs fijados por el servidor. Usa `GET /management/jobs/?filter[command]={clave}` para listar. La ejecución arbitraria anterior no está expuesta en v4. |
 | `userinfo` | `userinfo/` | Identidad, no se devuelve el token. |
 | `api-auth/login`, `api-auth/logout`, raíz DREST | `GET /api/v4/` para descubrimiento | La sesión y el protocolo OAuth usan sus propias rutas. |
 | `PATCH/DELETE` de colección en recursos, grupos y assets | `PATCH/DELETE /resources/bulk/`, `/groups/bulk/`, `/assets/bulk/` | IDs explícitos, permisos por objeto y máximo 25 por lote. Las ediciones comunes desde colecciones tipadas usan `/resources/bulk/`. Ver [contratos de lote](v4-query-mapping.md#mutaciones-por-lote). |

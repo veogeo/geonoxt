@@ -1,6 +1,5 @@
 from urllib.parse import urlencode
 
-from django.conf import settings
 from django.http import Http404
 from django.urls import reverse
 from geonode.layers.models import Dataset, Style
@@ -26,8 +25,6 @@ class StyleView(JSONAPIErrorMixin, APIView):
         queryset = Style.objects.filter(
             dataset_styles__in=Dataset.objects.filter(pk__in=request._api_v4_visible_dataset_ids)
         )
-        if getattr(settings, "API_LOCKDOWN", False) and not request.user.is_authenticated:
-            queryset = queryset.none()
         return queryset.select_related().prefetch_related("dataset_styles").distinct().order_by("name", "pk")
 
     def serialize(self, request, style, include_body=False):

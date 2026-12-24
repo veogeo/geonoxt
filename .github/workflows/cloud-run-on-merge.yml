@@ -101,10 +101,30 @@ jobs:
           git fetch --no-tags --depth=1 origin "$BEFORE"
           python3 deployments/cloud-run/overlays/geonode-cloud-runtime/select-prebuilt-release.py --before "$BEFORE" --head "$GITHUB_SHA" >> "$GITHUB_OUTPUT"
       - name: Build GeoNoXT image
-        if: needs.gate.outputs.deploy == 'true' && steps.release.outputs.prebuilt != 'true'
+        if: github.event_name == 'pull_request' || (needs.gate.outputs.deploy == 'true' && steps.release.outputs.prebuilt != 'true')
         run: |
           export IMAGE="geonoxt-local:git-$GITHUB_SHA"
           bash deployments/cloud-run/overlays/geonode-cloud-runtime/build-local-image.sh "$IMAGE"
+      - name: Run API v4 contract suite in the built image
+        if: github.event_name == 'pull_request'
+        run: |
+          set -euo pipefail
+          docker run --rm --network none \
+            --entrypoint /bin/sh \
+            --mount "type=bind,source=$GITHUB_WORKSPACE/$BUNDLE/overlays/veogeo-geonode-api-overlay,target=/opt/api-v4-overlay,readonly" \
+            --env DATABASE_URL=postgis://build:build@127.0.0.1:5432/geonode \
+            --env GEODATABASE_URL=postgis://build:build@127.0.0.1:5432/geonode_data \
+            --env DJANGO_SETTINGS_MODULE=geonoxt.settings_gsxt_overlay \
+            --env NOXT_GEOSERVER_CLOUD_ENABLED=True \
+            --env NOXT_MEDIA_SERVING_MODE=django \
+            --env NOXT_GEONODE_OIDC_PRIVATE_KEY=api-v4-contract-test-only \
+            --env SECRET_KEY=api-v4-contract-test-only \
+            --env PYTHONPATH=/opt/api-v4-overlay \
+            --env 'VEOGEO_DJANGO_STORAGES={"default":{"BACKEND":"django.core.files.storage.FileSystemStorage"},"media":{"BACKEND":"django.core.files.storage.FileSystemStorage"},"datasets":{"BACKEND":"django.core.files.storage.FileSystemStorage"},"legacy_assets":{"BACKEND":"django.core.files.storage.FileSystemStorage"},"staticfiles":{"BACKEND":"geonoxt_staticfiles_build.BuildManifestStaticFilesStorage"}}' \
+            "geonoxt-local:git-$GITHUB_SHA" \
+            -c 'python manage.py check --tag urls &&
+                python -c "import importlib; from django.conf import settings; module = importlib.import_module(settings.SETTINGS_MODULE); print(\"test-settings\", settings.SETTINGS_MODULE, module.__file__, len(settings.INSTALLED_APPS), getattr(settings, \"ROOT_URLCONF\", \"MISSING\"))" &&
+                python manage.py test tests --noinput --verbosity 1'
       - name: Authenticate to Google Cloud
         if: needs.gate.outputs.deploy == 'true'
         uses: google-github-actions/auth@v3

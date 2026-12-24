@@ -1,0 +1,373 @@
+{
+  "observed_at": "2026-12-23T17:26:29.407430+00:00",
+  "base_url": "https://geonoxt-dev-geonode-346buzolaa-uc.a.run.app",
+  "authentication": "anonymous",
+  "old_index_families": [
+    "base",
+    "categories",
+    "datasets",
+    "documents",
+    "featured",
+    "geoapps",
+    "group_profile",
+    "groupcategory",
+    "groups",
+    "keywords",
+    "maps",
+    "owners",
+    "profiles",
+    "regions",
+    "styles",
+    "thesaurus/keywords"
+  ],
+  "v4_index_collections": [
+    "assets",
+    "categories",
+    "datasets",
+    "documents",
+    "executions",
+    "facets",
+    "favorites",
+    "geoapps",
+    "group-categories",
+    "groups",
+    "harvesters",
+    "harvesting-sessions",
+    "identity",
+    "keywords",
+    "licenses",
+    "management",
+    "maps",
+    "metadata",
+    "oidc",
+    "ows-endpoints",
+    "regions",
+    "reqrules",
+    "resource-types",
+    "resources",
+    "restriction-code-types",
+    "spatial-representation-types",
+    "styles",
+    "thesaurus-keywords",
+    "uploads",
+    "userinfo",
+    "users"
+  ],
+  "lists": {
+    "base": {
+      "target": "resources",
+      "legacy": {
+        "status": 200,
+        "total": 42,
+        "ids": [
+          "65",
+          "64"
+        ]
+      },
+      "v4": {
+        "status": 200,
+        "total": 42,
+        "ids": [
+          "65",
+          "64"
+        ]
+      }
+    },
+    "categories": {
+      "target": "categories",
+      "legacy": {
+        "status": 200,
+        "total": 0,
+        "ids": []
+      },
+      "v4": {
+        "status": 200,
+        "total": 20,
+        "ids": [
+          "13",
+          "6"
+        ]
+      }
+    },
+    "datasets": {
+      "target": "datasets",
+      "legacy": {
+        "status": 200,
+        "total": 32,
+        "ids": [
+          "59",
+          "55"
+        ]
+      },
+      "v4": {
+        "status": 200,
+        "total": 32,
+        "ids": [
+          "59",
+          "55"
+        ]
+      }
+    },
+    "documents": {
+      "target": "documents",
+      "legacy": {
+        "status": 200,
+        "total": 3,
+        "ids": [
+          "64",
+          "63"
+        ]
+      },
+      "v4": {
+        "status": 200,
+        "total": 3,
+        "ids": [
+          "64",
+          "63"
+        ]
+      }
+    },
+    "featured": {
+      "target": "resources",
+      "legacy": {
+        "status": 200,
+        "total": 0,
+        "ids": []
+      },
+      "v4": {
+        "status": 200,
+        "total": 0,
+        "ids": []
+      }
+    },
+    "geoapps": {
+      "target": "geoapps",
+      "legacy": {
+        "status": 200,
+        "total": 4,
+        "ids": [
+          "61",
+          "60"
+        ]
+      },
+      "v4": {
+        "status": 200,
+        "total": 4,
+        "ids": [
+          "61",
+          "60"
+        ]
+      }
+    },
+    "group_profile": {
+      "target": "groups",
+      "legacy": {
+        "status": 200,
+        "total": 0,
+        "ids": []
+      },
+      "v4": {
+        "status": 200,
+        "total": 0,
+        "ids": []
+      }
+    },
+    "groupcategory": {
+      "target": "group-categories",
+      "legacy": {
+        "status": 200,
+        "total": 0,
+        "ids": []
+      },
+      "v4": {
+        "status": 200,
+        "total": 0,
+        "ids": []
+      }
+    },
+    "groups": {
+      "target": "groups",
+      "legacy": {
+        "status": 200,
+        "total": 0,
+        "ids": []
+      },
+      "v4": {
+        "status": 200,
+        "total": 0,
+        "ids": []
+      }
+    },
+    "keywords": {
+      "target": "keywords",
+      "legacy": {
+        "status": 200,
+        "total": 0,
+        "ids": []
+      },
+      "v4": {
+        "status": 200,
+        "total": 9,
+        "ids": [
+          "1",
+          "19"
+        ]
+      }
+    },
+    "maps": {
+      "target": "maps",
+      "legacy": {
+        "status": 200,
+        "total": 2,
+        "ids": [
+          "65",
+          "6"
+        ]
+      },
+      "v4": {
+        "status": 200,
+        "total": 2,
+        "ids": [
+          "65",
+          "6"
+        ]
+      }
+    },
+    "owners": {
+      "target": "users",
+      "legacy": {
+        "status": 200,
+        "total": 0,
+        "ids": []
+      },
+      "v4": {
+        "status": 200,
+        "total": 1,
+        "ids": [
+          "1000"
+        ]
+      }
+    },
+    "profiles": {
+      "target": "users",
+      "legacy": {
+        "status": 200,
+        "total": 0,
+        "ids": []
+      },
+      "v4": {
+        "status": 200,
+        "total": 1,
+        "ids": [
+          "1000"
+        ]
+      }
+    },
+    "regions": {
+      "target": "regions",
+      "legacy": {
+        "status": 200,
+        "total": 0,
+        "ids": []
+      },
+      "v4": {
+        "status": 200,
+        "total": 259,
+        "ids": [
+          "17",
+          "10"
+        ]
+      }
+    },
+    "styles": {
+      "target": "styles",
+      "legacy": {
+        "status": 200,
+        "total": 24,
+        "ids": [
+          "5",
+          "4"
+        ]
+      },
+      "v4": {
+        "status": 200,
+        "total": 24,
+        "ids": [
+          "12",
+          "15"
+        ]
+      }
+    },
+    "thesaurus/keywords": {
+      "target": "thesaurus-keywords",
+      "legacy": {
+        "status": 200,
+        "total": 0,
+        "ids": []
+      },
+      "v4": {
+        "status": 200,
+        "total": 10,
+        "ids": [
+          "1",
+          "2"
+        ]
+      }
+    }
+  },
+  "details": {
+    "base": {
+      "legacy_total": 42,
+      "v4_total": 42,
+      "ids_equal": true,
+      "checked": 42,
+      "problems": []
+    },
+    "datasets": {
+      "legacy_total": 32,
+      "v4_total": 32,
+      "ids_equal": true,
+      "checked": 32,
+      "problems": []
+    },
+    "documents": {
+      "legacy_total": 3,
+      "v4_total": 3,
+      "ids_equal": true,
+      "checked": 3,
+      "problems": []
+    },
+    "geoapps": {
+      "legacy_total": 4,
+      "v4_total": 4,
+      "ids_equal": true,
+      "checked": 4,
+      "problems": []
+    },
+    "maps": {
+      "legacy_total": 2,
+      "v4_total": 2,
+      "ids_equal": true,
+      "checked": 2,
+      "problems": []
+    }
+  },
+  "probes": {
+    "styles_full_legacy": 400,
+    "styles_full_v4": 200,
+    "reqrules": {
+      "status": [
+        200,
+        200
+      ],
+      "json_equal": true
+    },
+    "oidc_config": {
+      "status": [
+        200,
+        200
+      ],
+      "json_equal": true
+    }
+  }
+}

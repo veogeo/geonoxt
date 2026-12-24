@@ -5,10 +5,8 @@ from django.conf import settings
 from django.contrib.auth.decorators import login_not_required
 from django.http import FileResponse, Http404, HttpResponse, JsonResponse
 from django.middleware.csrf import get_token
-from django.urls import NoReverseMatch, reverse
 from django.utils.html import format_html
 from django.views.decorators.cache import never_cache
-from urllib.parse import urlencode
 from django.views.decorators.http import require_safe
 
 from .openapi import OpenAPISchemaView
@@ -95,7 +93,9 @@ def public_schema(request):
         "Service-only operations may require additional credentials. "
         "ReDoc is reference-only."
     )
-    return JsonResponse(schema)
+    accept = request.headers.get("Accept", "")
+    content_type = "application/json" if "application/json" in accept and "application/vnd.oai.openapi+json" not in accept else "application/vnd.oai.openapi+json"
+    return JsonResponse(schema, content_type=content_type)
 
 
 def _html(body):
@@ -111,29 +111,10 @@ def _html(body):
     return response
 
 
-def _docs_mode(request, route):
-    signed_in = bool(getattr(getattr(request, "user", None), "is_authenticated", False))
-    full = signed_in and request.GET.get("schema") == "full"
-    target = reverse(route)
-    if signed_in:
-        link = format_html('<nav><a href="{}">Public reference</a> · <a href="{}?schema=full">Full reference</a></nav>',
-                           target, target)
-    else:
-        try:
-            login = reverse("account_login")
-        except NoReverseMatch:
-            login = None
-        link = (format_html('<nav><a href="{}?{}">Sign in to make authenticated requests</a></nav>',
-                            login, urlencode({"next": target}))
-                if login and login.startswith("/") and not login.startswith("//") else "")
-    return ("../openapi.json" if full else "../openapi-public.json"), link
-
-
 @login_not_required
 @require_safe
 @never_cache
 def public_swagger(request):
-    schema, navigation = _docs_mode(request, "api-v4-swagger")
     csrf = ""
     if getattr(getattr(request, "user", None), "is_authenticated", False) and request.is_secure():
         header = settings.CSRF_HEADER_NAME.removeprefix("HTTP_").replace("_", "-")
@@ -142,17 +123,16 @@ def public_swagger(request):
         '{}<link rel="stylesheet" href="../docs-assets/swagger-ui.css">'
         '<div id="swagger-ui" data-schema="{}"{}></div>'
         '<script src="../docs-assets/swagger-ui-bundle.js"></script>'
-        '<script src="../docs-assets/swagger-init.js?v=3"></script>', navigation, schema, csrf))
+        '<script src="../docs-assets/swagger-init.js?v=3"></script>', "", "../openapi.json", csrf))
 
 
 @login_not_required
 @require_safe
 @never_cache
 def public_redoc(request):
-    schema, navigation = _docs_mode(request, "api-v4-redoc")
     return _html(format_html(
         '{}<redoc spec-url="{}" disable-google-font></redoc>'
-        '<script src="../docs-assets/redoc.standalone.js"></script>', navigation, schema))
+        '<script src="../docs-assets/redoc.standalone.js"></script>', "", "../openapi.json"))
 
 
 @login_not_required

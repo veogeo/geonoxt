@@ -17,23 +17,32 @@ una lista; cuando se admiten varias opciones se pasan en una sola clave.
 
 | Origen típico | v4 | Semántica en la implementación |
 | --- | --- | --- |
-| `id`, `pk`, `filter{pk}`, `filter{pk.in}`, `pk__in`; identificador UUID | `filter[id]`, `filter[ids]=10,20`, `filter[uuid]` | PK individual, lista de PK o UUID exacto. Detalle acepta PK o UUID. |
+| `id`/`pk` individuales, `id__in` en Tastypie, `filter{pk}` en v2; identificador UUID | `filter[id]`, `filter[ids]=10,20`, `filter[uuid]` | PK individual, lista de PK o UUID exacto. Detalle acepta PK o UUID. No reutilizar una sintaxis de lista sin comprobar el proveedor. |
 | `title__icontains`, `filter{title.icontains}`; búsqueda libre | `filter[title]` o `filter[search]` | El primero busca una subcadena en título; el segundo une título **o** resumen, sin distinguir mayúsculas. Los proveedores de índice y la búsqueda avanzada legacy no se sustituyen con esto. |
 | Filtros por owner, category, group | `filter[owner]`, `filter[category]`, `filter[group]` | Usuario exacto por username, categoría por identifier, GroupProfile por slug a través de la relación FK. No son números de PK. |
-| Dataset/map/document/GeoApp; `filter{resource_type.in}` | `filter[type]=dataset,map`, `filter[resource-type]=geostory`, `filter[resource-types]=geostory,dashboard` | `type` filtra el modelo polimórfico; acepta lista separada por comas y alias `layer`. `resource-type` filtra un valor exacto del campo de aplicación en BD, que la respuesta muestra como `application-type`. Para varios tipos de aplicación usar `resource-types`. |
+| Dataset/map/document/GeoApp/Service; `filter{resource_type.in}` | `filter[type]=dataset,map,service`, `filter[resource-type]=geostory`, `filter[resource-types]=geostory,dashboard` | `type` filtra el modelo polimórfico; acepta lista separada por comas y alias `layer`. Los servicios son `service`, no `geoapp`. `resource-type` filtra un valor exacto del campo de aplicación en BD, que la respuesta muestra como `application-type`. Para varios tipos de aplicación usar `resource-types`. |
 | `filter{subtype}` / `filter{subtype.in}` | `filter[subtype]`, `filter[subtypes]=vector,raster` | Coincidencia exacta sin distinguir mayúsculas. |
 | `filter{alternate}`, `filter{alternate.in}` usados por MapStore | `filter[alternate]=ws:capa`, `filter[alternates]=ws:a,ws:b` | Comparación exacta y sensible a mayúsculas de `alternate`, con el workspace incluido. Devuelve sólo datasets visibles. Si hay varias coincidencias se devuelven en la colección. |
 | `keywords`, OR / AND | `filter[keyword]`, `filter[keyword-all]=a,b` | Slug exacto o nombre exacto sin distinguir mayúsculas. `keyword-all` hace un filtro por término (AND), 1–20 términos distintos; no hay OR general por lista de keywords. |
 | `tkeywords`, regiones | `filter[thesaurus-keyword]`, `filter[region]` | URI `ThesaurusKeyword.about` exacta o código de región exacto. No aplicar aquí PK de thesaurus o región. |
 | `extent` | `filter[bbox]=oeste,sur,este,norte` | WGS84 en grados, `ll_bbox_polygon__intersects` (PostGIS). Oeste mayor que este cruza el antimeridiano y se consulta con dos polígonos. No admite CRS arbitrario ni el arreglo legacy de múltiples extents. |
-| `metadata_only` | `filter[metadata-only]=true/false` | Elige conjuntos separados; la colección por defecto usa la visibilidad de GeoNode para recursos normales. Pasar `any` para mezclar ambos conjuntos dentro de la misma colección. El detalle admite ambos por defecto. |
+| `metadata_only` | `filter[metadata-only]=true/false` | Elige conjuntos separados; sin filtro, la colección incluye ambos valores según los permisos de GeoNode, igual que v2. `any` pide explícitamente ambos conjuntos. El detalle admite ambos por defecto. |
 | `approved`, `published`, `featured`, `advertised` | `filter[approved]`, `filter[published]`, `filter[featured]`, `filter[advertised]` | Booleanos `true/false` sobre los respectivos campos. Los tres endpoints de listado legacy se consolidan en filtros. |
 | Favoritos | `/favorites/`, `filter[favorite]=true/false` | Intersección con favoritos del usuario, o su complemento, y con los recursos que puede ver. Favoritos de anónimo: vacío para `true`. `/favorites/` requiere login y no admite `false`. |
 | `sort[]`, `order_by` | `sort=-created,title` | Lista ordenada con `-` para descendente; restringida a `created,last-updated,title,popular-count,share-count,date`. Desempata por PK. |
 | `include[]`, `exclude[]`, `api_preset` | `fields[resources]=title,category,owner`, `preset=bare/basic` | Proyección de atributos y relaciones; se mantienen el ID y tipo JSON:API. No expande objetos relacionados. Un fieldset explícito tiene prioridad sobre el preset. |
 | `limit/offset`, `page/page_size` | `page[number]=1&page[size]=25` | Página base uno. Recursos admiten 1–100 registros por página. Un offset que no sea múltiplo del tamaño no se traduce exactamente. |
+| Sesiones: `sort[]=started` / `sort[]=-started` | `sort=started` / `sort=-started` | V4 admite los seis campos del serializador breve y listas separadas por comas; añade ID como desempate. El orden predeterminado legacy no está declarado, así que el cliente debe solicitar orden explícito al comparar páginas. |
 
 ### Consultas por listas de IDs
+
+En la sonda anónima del 2026-12-23,
+`/api/base/?id__in=65,59` devolvió dos recursos, pero
+`/api/base/?filter{pk.in}=65,59` ignoró el filtro y devolvió 42. En
+`/api/v2/resources/`, esa última consulta respondió 400 y `pk__in=65,59`
+devolvió la página sin filtrar. `/api/v4/resources/?filter[ids]=65,59`
+devolvió los dos IDs correctos. Traducir la consulta que realmente ejecuta
+cada proveedor; un 200 no demuestra que haya aplicado el filtro.
 
 `filter[ids]=10,20` funciona en recursos y sus tipos, grupos, usuarios, assets,
 estilos y los catálogos de referencia de la tabla siguiente. Envía de 1 a 100
@@ -106,7 +115,7 @@ importación sin autenticación mantiene el contrato normal de URL pública.
 
 ## Schema por recurso
 
-`GET /metadata/schema/?lang=es` entrega el schema global. Para construir el
+`GET /metadata/form-schema/?lang=es` entrega el schema global. Para construir el
 formulario de un recurso existente, pide
 `GET /metadata/instances/42/schema/?lang=es`. El resultado es
 `application/schema+json` y añade `geonode:resource` con `id`,
@@ -177,11 +186,15 @@ las escrituras de base de datos y conserva la validación del POST individual.
 ### Descubrimiento y schemas de colección
 
 `GET /api/v4/` enlaza los contratos de las colecciones registradas.
-`GET /api/v4/schema/{colección}/` describe rutas y métodos habilitados,
+`GET /api/v4/{colección}/schema/` describe rutas y métodos habilitados,
 con rutas relativas al montaje v4. Las familias que venían de Tastypie
 también declaran los campos de su recurso JSON:API, filtros, orden y
 paginación. El schema identifica los campos posibles y la respuesta
 efectiva depende del tipo, permisos y proyección de la solicitud.
+`GET /api/v4/metadata/schema/` describe la colección `metadata`. El JSON
+Schema del formulario se sirve en `GET /api/v4/metadata/form-schema/`, con
+`lang`; corresponde a `/api/v2/metadata/schema/`. La forma anterior
+`/api/v4/schema/{colección}/` deja de estar disponible.
 
 ### Estadísticas de atributos
 

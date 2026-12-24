@@ -148,9 +148,13 @@ assert not unprivileged.has_perm("base.add_resourcebase"), "The negative upload 
 collection = request(owner, "GET", f"/groups/?filter[slug]={slug}", 200).json()["data"]
 assert len(collection) == 1 and collection[0]["id"] == str(group_profile.pk)
 root = request(owner, "GET", "/", 200).json()
-assert root["collections"]["groups"].endswith("/api/v4/schema/groups/")
-contract = request(owner, "GET", "/schema/groups/", 200).json()
+assert root["collections"]["groups"].endswith("/api/v4/groups/schema/")
+contract = request(owner, "GET", "/groups/schema/", 200).json()
 assert "filter[auth-group-ids]" in contract["filters"]
+metadata_contract = request(owner, "GET", "/metadata/schema/", 200).json()
+assert metadata_contract["collection"] == "metadata"
+form_schema = request(owner, "GET", "/metadata/form-schema/?lang=es", 200).json()
+assert form_schema["type"] == "object"
 new_title = f"V4 batch group {token}"
 new_group = {"type": "groups", "attributes": {"title": new_title, "description": "Fixture", "access": "private"}}
 request(owner, "POST", "/groups/bulk/", 400, json={"data": [new_group, new_group]})

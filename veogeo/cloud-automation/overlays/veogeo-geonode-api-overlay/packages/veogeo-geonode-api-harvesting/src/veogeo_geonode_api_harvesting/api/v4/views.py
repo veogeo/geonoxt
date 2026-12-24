@@ -5,9 +5,10 @@ from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import IntegrityError, transaction
 from django.http import Http404
 from django.urls import reverse
+from drf_spectacular.utils import OpenApiParameter, extend_schema
 from geonode.harvesting import models, tasks
 from rest_framework.exceptions import APIException, PermissionDenied, ValidationError
-from rest_framework.permissions import IsAuthenticated
+from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from veogeo_geonode_api.http import JSONAPIErrorMixin, JSONAPIRenderer
@@ -356,31 +357,74 @@ class HarvestableResourceView(HarvestingBaseView):
 
 class HarvestingSessionView(HarvestingBaseView):
     """Read-only asynchronous harvesting session status."""
+    permission_classes = [AllowAny]
+    sort_fields = {
+        "id": "pk",
+        "started": "started",
+        "updated": "updated",
+        "ended": "ended",
+        "total-records-to-process": "total_records_to_process",
+        "records-done": "records_done",
+    }
+
+    @classmethod
+    def _order_queryset(cls, request, queryset):
+        requested = request.query_params.get("sort")
+        if requested is None:
+            return queryset.order_by("-started", "-pk")
+        names = [part.strip() for part in requested.split(",")]
+        if not all(names) or len(names) != len(set(names)):
+            raise ValidationError({"sort": "Use unique, comma-separated sort fields."})
+        ordering = []
+        for name in names:
+            descending = name.startswith("-")
+            field = cls.sort_fields.get(name[1:] if descending else name)
+            if field is None:
+                raise ValidationError({"sort": f"Unsupported session sort field: {name}."})
+            ordering.append(("-" if descending else "") + field)
+        if not any(field.lstrip("-") == "pk" for field in ordering):
+            ordering.append("-pk" if ordering[0].startswith("-") else "pk")
+        return queryset.order_by(*ordering)
 
     @staticmethod
-    def _serialize(instance):
-        return {
+    def _serialize(instance, *, include_admin_details=False):
+        data = {
             "type": "harvesting-sessions", "id": str(instance.pk),
             "attributes": {
                 "started": instance.started, "updated": instance.updated, "ended": instance.ended,
-                "status": instance.status, "session-type": instance.session_type,
                 "total-records-to-process": instance.total_records_to_process,
                 "records-done": instance.records_done,
             },
-            "relationships": {"harvester": {"data": {"type": "harvesters", "id": str(instance.harvester_id)}}},
         }
+        if include_admin_details:
+            data["attributes"].update({"status": instance.status, "session-type": instance.session_type})
+            data["relationships"] = {"harvester": {"data": {"type": "harvesters", "id": str(instance.harvester_id)}}}
+        return data
 
+    @extend_schema(parameters=[
+        OpenApiParameter("filter[harvester]", int, description="List only: filter by harvester ID."),
+        OpenApiParameter("sort", str, description="List only: comma-separated brief fields; prefix - for descending order."),
+        OpenApiParameter("page[number]", int, description="List only: page number starting at 1."),
+        OpenApiParameter("page[size]", int, description="List only: page size from 1 to 100."),
+    ])
     def get(self, request, pk=None):
-        self._admin(request)
-        queryset = models.AsynchronousHarvestingSession.objects.select_related("harvester").order_by("-started", "-pk")
+        include_admin_details = request.user.is_authenticated and request.user.is_superuser
+        queryset = models.AsynchronousHarvestingSession.objects.select_related("harvester")
         if "filter[harvester]" in request.query_params:
-            queryset = queryset.filter(harvester_id=request.query_params["filter[harvester]"])
+            try:
+                harvester_id = int(request.query_params["filter[harvester]"])
+            except ValueError as error:
+                raise ValidationError({"filter[harvester]": "Use a positive integer harvester ID."}) from error
+            if harvester_id < 1:
+                raise ValidationError({"filter[harvester]": "Use a positive integer harvester ID."})
+            queryset = queryset.filter(harvester_id=harvester_id)
         if pk is not None:
             try:
                 instance = queryset.get(pk=pk)
             except models.AsynchronousHarvestingSession.DoesNotExist as error:
                 raise Http404 from error
-            return Response({"jsonapi": {"version": "1.1"}, "data": self._serialize(instance)})
+            return Response({"jsonapi": {"version": "1.1"}, "data": self._serialize(instance, include_admin_details=include_admin_details)})
+        queryset = self._order_queryset(request, queryset)
         rows, links, page = self._page(request, queryset)
         return Response({"jsonapi": {"version": "1.1"}, "links": links,
-                         "data": [self._serialize(item) for item in rows], "meta": {"page": page}})
+                         "data": [self._serialize(item, include_admin_details=include_admin_details) for item in rows], "meta": {"page": page}})

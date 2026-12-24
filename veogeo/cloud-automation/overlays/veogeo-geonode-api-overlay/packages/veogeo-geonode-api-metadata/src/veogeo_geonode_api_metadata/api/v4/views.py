@@ -40,8 +40,6 @@ logger = logging.getLogger(__name__)
 
 
 def _metadata_resource(request, pk):
-    if getattr(settings, "API_LOCKDOWN", False) and not request.user.is_authenticated:
-        raise Http404
     visible = get_visible_resources(
         ResourceBase.objects.all(), request.user, request=request, metadata_only=None,
         admin_approval_required=settings.ADMIN_MODERATE_UPLOADS,
@@ -68,7 +66,7 @@ class MetadataView(V4ExceptionMixin, APIView):
         contextual_template = reverse("veogeo_metadata_v4:metadata-resource-schema", kwargs={"pk": 0})
         contextual_template = contextual_template.replace("/0/schema/", "/{id}/schema/")
         return Response({
-            "schema": request.build_absolute_uri(reverse("veogeo_metadata_v4:metadata-schema")),
+            "schema": request.build_absolute_uri(reverse("veogeo_metadata_v4:metadata-form-schema")),
             "instance": request.build_absolute_uri(instance_template),
             "resource-schema": request.build_absolute_uri(contextual_template),
         })

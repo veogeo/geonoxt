@@ -76,9 +76,6 @@ class UserView(JSONAPIErrorMixin, APIView):
     def get_queryset(self, request):
         User = get_user_model()
         queryset = User._default_manager.exclude(username="AnonymousUser").filter(is_active=True)
-        if getattr(settings, "API_LOCKDOWN", False) and not request.user.is_authenticated:
-            return queryset.none()
-
         is_owner_filter = request.query_params.get("filter[owners-only]", "false").lower()
         if is_owner_filter not in {"true", "false"}:
             raise ValidationError({"filter[owners-only]": "Use true or false."})

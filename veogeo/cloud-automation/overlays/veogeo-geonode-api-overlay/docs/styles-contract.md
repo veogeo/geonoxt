@@ -11,7 +11,12 @@ The old Tastypie `/api/styles/` collection and detail routes are projected at
 | `dataset__...` translation | Explicit dataset ID filters; unsupported query fields return JSON:API 400 |
 
 Style visibility follows visible dataset permissions. Styles without a visible
-dataset association are not exposed. `type` remains `sld` for compatibility
+dataset association are not exposed. An anonymous caller can read styles of
+publicly visible datasets even when `API_LOCKDOWN` is enabled; the permission
+boundary is the associated dataset. The legacy collection currently returns
+HTTP 400 in the dev deployment because one style has an empty `sld_url`; v4
+serializes that optional field without the legacy Tastypie serialization error.
+`type` remains `sld` for compatibility
 with the old GeoServer-backed resource. This increment is read-only; style
 creation and updates require GeoServer lifecycle operations and a dedicated
 mutation contract. Pagination is bounded at 100 items.

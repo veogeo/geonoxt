@@ -2,12 +2,10 @@
 
 from importlib import import_module
 
-from django.conf import settings
 from django.http import Http404
 from django.urls import URLResolver, reverse
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import extend_schema
-from rest_framework.exceptions import PermissionDenied
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -73,8 +71,6 @@ class ApiDiscoveryView(V4ExceptionMixin, APIView):
 
     @extend_schema(responses={200: OpenApiTypes.OBJECT})
     def get(self, request, collection=None):
-        if getattr(settings, "API_LOCKDOWN", False) and not request.user.is_authenticated:
-            raise PermissionDenied("Sign in to discover API contracts.")
         if collection is not None:
             contract = self.collections.get(collection)
             if contract is None:

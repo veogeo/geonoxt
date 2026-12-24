@@ -2,14 +2,12 @@
 
 from importlib import import_module
 
-from django.conf import settings
 from django.utils.decorators import method_decorator
 from django.views.decorators.cache import never_cache
 from drf_spectacular.extensions import OpenApiAuthenticationExtension
 from drf_spectacular.openapi import AutoSchema
 from drf_spectacular.utils import OpenApiParameter
 from rest_framework import serializers
-from rest_framework.exceptions import PermissionDenied
 from rest_framework.permissions import AllowAny
 
 from .http import V4ExceptionMixin
@@ -136,11 +134,6 @@ class GeoNodeCloudJWTAuthenticationScheme(OpenApiAuthenticationExtension):
 
 class _DocumentationAccessMixin(V4ExceptionMixin):
     permission_classes = [AllowAny]
-
-    def initial(self, request, *args, **kwargs):
-        super().initial(request, *args, **kwargs)
-        if getattr(settings, "API_LOCKDOWN", False) and not request.user.is_authenticated:
-            raise PermissionDenied("Sign in to discover API contracts.")
 
 
 @method_decorator(never_cache, name="dispatch")

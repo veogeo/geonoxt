@@ -24,7 +24,7 @@ from geonode.base.models import Configuration, Link, LinkedResource, ResourceBas
 from geonode.metadata.tracking.operation import metadata_tracker
 from geonode.resource.registry import resource_manager_registry
 from geonode.security.registry import permissions_registry
-from geonode.security.utils import get_resources_with_perms, get_visible_resources
+from geonode.security.utils import get_visible_resources
 from geonode.upload.models import UploadSizeLimit
 from geonode.utils import UnsafeXMLError, assert_safe_xml, get_supported_datasets_file_types
 from PIL import Image, UnidentifiedImageError
@@ -39,7 +39,7 @@ from veogeo_geonode_api.query import csv_values, filter_ids, positive_id
 logger = logging.getLogger(__name__)
 PAGE_SIZE = 25
 MAX_PAGE_SIZE = 100
-MODEL_KIND = {"dataset": "dataset", "layer": "dataset", "map": "map", "document": "document", "geoapp": "geoapp"}
+MODEL_KIND = {"dataset": "dataset", "layer": "dataset", "map": "map", "document": "document", "geoapp": "geoapp", "service": "service"}
 FILTERS = {
     "id", "ids", "uuid", "alternate", "alternates", "title", "owner", "category", "group", "type",
     "resource-type", "resource-types", "subtype", "subtypes",
@@ -89,7 +89,15 @@ class ResourceView(JSONAPIErrorMixin, APIView):
 
     def get_queryset(self, request, *, metadata_only=None, detail=False):
         if metadata_only is None and not detail:
-            visible = get_resources_with_perms(request.user)
+            # The legacy ResourceBase list runs ResourceBasePermissionsFilter
+            # with metadata_only=None when no filter is supplied. The default
+            # False here would hide metadata-only Service rows from the list.
+            visible = get_visible_resources(
+                ResourceBase.objects.all(), request.user, metadata_only=None,
+                admin_approval_required=settings.ADMIN_MODERATE_UPLOADS,
+                unpublished_not_visible=settings.RESOURCE_PUBLISHING,
+                private_groups_not_visibile=settings.GROUP_PRIVATE_RESOURCES,
+            )
         else:
             visible = get_visible_resources(
                 ResourceBase.objects.all(), request.user, request=request, metadata_only=metadata_only,
@@ -102,8 +110,6 @@ class ResourceView(JSONAPIErrorMixin, APIView):
             "owner", "category", "group__groupprofile", "license", "restriction_code_type",
             "spatial_representation_type", "polymorphic_ctype"
         ).prefetch_related("keywords", "tkeywords", "regions")
-        if getattr(settings, "API_LOCKDOWN", False) and not request.user.is_authenticated:
-            return queryset.none()
         if self.resource_kind:
             queryset = queryset.filter(polymorphic_ctype__model=self.resource_kind)
         return queryset
@@ -111,7 +117,7 @@ class ResourceView(JSONAPIErrorMixin, APIView):
     @staticmethod
     def _kind(instance):
         name = instance.polymorphic_ctype.model
-        return MODEL_KIND.get(name, "geoapp" if getattr(instance, "resource_type", None) else name)
+        return MODEL_KIND.get(name, name)
 
     def filter_queryset(self, request, *, ignore_filters=(), detail=False):
         params = request.query_params
@@ -159,9 +165,9 @@ class ResourceView(JSONAPIErrorMixin, APIView):
                 queryset = queryset.filter(group__groupprofile__slug=value)
             elif name == "type":
                 requested_kinds = [token.strip().lower() for token in value.split(",")]
-                allowed_kinds = {"dataset", "layer", "map", "document", "geoapp"}
+                allowed_kinds = {"dataset", "layer", "map", "document", "geoapp", "service"}
                 if not requested_kinds or any(kind not in allowed_kinds for kind in requested_kinds):
-                    raise ValidationError({key: "Supported values: dataset, map, document, geoapp (layer is a dataset alias)."})
+                    raise ValidationError({key: "Supported values: dataset, map, document, geoapp, service (layer is a dataset alias)."})
                 kinds = list(dict.fromkeys(MODEL_KIND[token] for token in requested_kinds))
                 queryset = queryset.filter(polymorphic_ctype__model__in=kinds)
             elif name == "resource-type":

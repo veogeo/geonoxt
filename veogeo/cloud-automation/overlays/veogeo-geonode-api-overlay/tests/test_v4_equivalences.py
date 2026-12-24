@@ -1,19 +1,24 @@
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
+from urllib.parse import urlsplit
 
 from django.contrib.auth.models import AnonymousUser
 from django.http import QueryDict
 from django.test import SimpleTestCase, override_settings
-from django.urls import resolve
+from django.urls import Resolver404, resolve
 from geonode.base.models import ResourceBase
 from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.test import APIRequestFactory, force_authenticate
 from veogeo_geonode_api.query import filter_ids
 from veogeo_geonode_api_catalog.api.v4 import views as catalog
 from veogeo_geonode_api_groups.api.v4 import views as groups
+from veogeo_geonode_api_harvesting.api.v4.views import HarvestingSessionView
 from veogeo_geonode_api_metadata.api.v4 import views as metadata
 from veogeo_geonode_api_resources.api.v4.bulk import ResourceBulkView
 from veogeo_geonode_api_resources.api.v4.views import ResourceView
+from veogeo_geonode_api_styles.api.v4 import views as styles
+from veogeo_geonode_api_upload_settings.api.v4 import views as upload_settings
+from veogeo_geonode_api_users.api.v4.views import UserView
 
 
 class V4EquivalencesTests(SimpleTestCase):
@@ -25,14 +30,14 @@ class V4EquivalencesTests(SimpleTestCase):
         factory_method = getattr(self.factory, method)
         request = factory_method(path, data, format="json", **headers) if data is not None else factory_method(path, **headers)
         force_authenticate(request, user=self.user if authenticated else AnonymousUser())
-        match = resolve(path)
+        match = resolve(urlsplit(path).path)
         return match.func(request, **match.kwargs)
 
     @override_settings(
         SITEURL="https://catalog.example/",
         VEOGEO_API_V4_OWS_URL="https://user:pass@ogc.example/ows?access_token=private&other=secret",
         CATALOGUE={"default": {"URL": "/catalogue/csw?api_key=private"}},
-        API_LOCKDOWN=False,
+        API_LOCKDOWN=True,
     )
     def test_federation_only_announces_public_ows_and_csw_links(self):
         response = self.call("get", "/api/v4/ows-endpoints/", authenticated=False)
@@ -43,9 +48,69 @@ class V4EquivalencesTests(SimpleTestCase):
         self.assertEqual(set(endpoints), {"OGC:WMS", "OGC:WCS", "OGC:WFS", "OGC:CSW", "WWW:LINK"})
 
     @override_settings(API_LOCKDOWN=True)
-    def test_anonymous_ows_discovery_respects_site_lockdown(self):
-        response = self.call("get", "/api/v4/ows-endpoints/", authenticated=False)
-        self.assertEqual(response.status_code, 403)
+    def test_public_metadata_instance_uses_resource_permission(self):
+        request = SimpleNamespace(user=AnonymousUser())
+        resource = object()
+        visible = MagicMock()
+        visible.get.return_value = resource
+        with patch.object(metadata, "get_visible_resources", return_value=visible) as permissions, patch.object(
+            metadata.permissions_registry, "user_has_perm", return_value=True
+        ):
+            self.assertIs(metadata._metadata_resource(request, 65), resource)
+        permissions.assert_called_once()
+
+    @override_settings(API_LOCKDOWN=True)
+    def test_public_styles_keep_visible_dataset_filter(self):
+        request = SimpleNamespace(user=AnonymousUser(), _api_v4_visible_dataset_ids={65})
+        with patch.object(styles.Style, "objects") as manager:
+            queryset = manager.filter.return_value
+            styles.StyleView().get_queryset(request)
+        queryset.none.assert_not_called()
+        manager.filter.assert_called_once()
+
+    @override_settings(API_LOCKDOWN=True)
+    def test_public_upload_limits_return_existing_rows(self):
+        item = SimpleNamespace(pk="default", slug="default", description="limit", max_size=10, max_size_label="10 B")
+        queryset = MagicMock()
+        queryset.count.return_value = 1
+        queryset.__getitem__.return_value = [item]
+        request = SimpleNamespace(
+            user=AnonymousUser(), query_params=QueryDict(), resolver_match=None, path="/api/v4/uploads/limits/sizes/",
+            build_absolute_uri=lambda path=None: "https://catalog.example" + (path or "/api/v4/uploads/limits/sizes/"),
+        )
+        with patch.object(upload_settings.SizeLimitView, "model") as model:
+            model.objects.all.return_value.order_by.return_value = queryset
+            response = upload_settings.SizeLimitView().get(request)
+        self.assertEqual(response.data["meta"]["page"]["total"], 1)
+        self.assertEqual(response.data["data"][0]["id"], "default")
+        queryset.none.assert_not_called()
+
+    def test_anonymous_harvesting_session_projection_has_legacy_brief_fields_only(self):
+        instance = SimpleNamespace(
+            pk=17, started=None, updated=None, ended=None, total_records_to_process=10,
+            records_done=3, status="ready", session_type="harvesting", harvester_id=4,
+        )
+        public = HarvestingSessionView._serialize(instance)
+        admin = HarvestingSessionView._serialize(instance, include_admin_details=True)
+        self.assertEqual(public["id"], "17")
+        self.assertEqual(set(public["attributes"]), {
+            "started", "updated", "ended", "total-records-to-process", "records-done",
+        })
+        self.assertNotIn("relationships", public)
+        self.assertEqual(admin["relationships"]["harvester"]["data"]["id"], "4")
+
+    def test_harvesting_session_sort_maps_legacy_brief_fields_to_jsonapi(self):
+        queryset = MagicMock()
+        ascending = SimpleNamespace(query_params=QueryDict("sort=started"))
+        descending = SimpleNamespace(query_params=QueryDict("sort=-started,-records-done"))
+        HarvestingSessionView._order_queryset(ascending, queryset)
+        queryset.order_by.assert_called_with("started", "pk")
+        HarvestingSessionView._order_queryset(descending, queryset)
+        queryset.order_by.assert_called_with("-started", "-records_done", "-pk")
+        with self.assertRaises(ValidationError):
+            HarvestingSessionView._order_queryset(
+                SimpleNamespace(query_params=QueryDict("sort=--started")), queryset
+            )
 
     def test_alternate_and_ids_are_intersected_in_the_queryset(self):
         request = SimpleNamespace(query_params=QueryDict("filter[alternates]=ws%3Aone,ws%3Atwo&filter[ids]=2,7"))
@@ -55,6 +120,51 @@ class V4EquivalencesTests(SimpleTestCase):
         self.assertIn('"alternate" IN', sql)
         self.assertIn('"id" IN', sql)
         self.assertEqual(params, ("ws:one", "ws:two", "dataset", 2, 7))
+
+    @override_settings(API_LOCKDOWN=True)
+    def test_public_resource_reads_keep_geonode_permission_filter(self):
+        request = SimpleNamespace(user=AnonymousUser())
+        visible = MagicMock()
+        with patch("veogeo_geonode_api_resources.api.v4.views.get_visible_resources", return_value=visible) as permissions:
+            ResourceView().get_queryset(request)
+        permissions.assert_called_once()
+        self.assertIsInstance(permissions.call_args.args[0], type(ResourceBase.objects.all()))
+        self.assertIs(permissions.call_args.args[1], request.user)
+        self.assertIsNone(permissions.call_args.kwargs["metadata_only"])
+        visible.none.assert_not_called()
+
+    def test_service_resources_keep_their_model_kind(self):
+        service = SimpleNamespace(polymorphic_ctype=SimpleNamespace(model="service"), resource_type="service")
+        self.assertEqual(ResourceView._kind(service), "service")
+
+    @override_settings(API_LOCKDOWN=True)
+    def test_public_catalog_reads_are_not_silently_emptied(self):
+        request = SimpleNamespace(user=AnonymousUser(), query_params=QueryDict())
+        queryset = MagicMock()
+        queryset.order_by.return_value.distinct.return_value = queryset
+        with patch.object(catalog.CategoryView, "get_queryset", return_value=queryset):
+            catalog.CategoryView().filtered_queryset(request)
+        queryset.none.assert_not_called()
+
+    def test_public_keywords_follow_visible_resource_tree(self):
+        view = catalog.HierarchicalKeywordView()
+        view.request = SimpleNamespace(user=AnonymousUser())
+        tree = [
+            {"href": "used", "tags": [1], "nodes": [{"href": "nested", "tags": [2], "nodes": []}]},
+            {"href": "unused", "tags": [], "nodes": []},
+        ]
+        with patch.object(catalog.HierarchicalKeyword, "resource_keywords_tree", return_value=tree), patch.object(
+            catalog.HierarchicalKeyword, "objects"
+        ) as manager:
+            view.get_queryset()
+        self.assertEqual(manager.filter.call_args.kwargs["slug__in"], {"used", "nested"})
+
+    @override_settings(API_LOCKDOWN=True)
+    def test_anonymous_owner_collection_uses_visible_resources(self):
+        request = SimpleNamespace(user=AnonymousUser(), query_params=QueryDict())
+        with patch.object(UserView, "visible_resources", return_value=ResourceBase.objects.all()) as visible:
+            UserView().get_queryset(request)
+        visible.assert_called_once_with(request)
 
     def test_bad_id_lists_fail_instead_of_widening_query(self):
         queryset = MagicMock()
@@ -161,13 +271,25 @@ class V4EquivalencesTests(SimpleTestCase):
     def test_public_schema_describes_installed_collections_and_group_ids(self):
         root = self.call("get", "/api/v4/", authenticated=False)
         self.assertEqual(root.status_code, 200)
-        self.assertTrue(root.data["collections"]["groups"].endswith("/api/v4/schema/groups/"))
-        response = self.call("get", "/api/v4/schema/groups/", authenticated=False)
+        self.assertTrue(root.data["collections"]["groups"].endswith("/api/v4/groups/schema/"))
+        response = self.call("get", "/api/v4/groups/schema/", authenticated=False)
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.data["resource"]["properties"]["type"]["const"], "groups")
         self.assertIn("filter[auth-group-ids]", response.data["filters"])
         self.assertIn({"path": "groups/bulk/", "methods": ["POST", "PATCH", "DELETE", "OPTIONS"]}, response.data["routes"])
-        self.assertEqual(self.call("get", "/api/v4/schema/uninstalled/", authenticated=False).status_code, 404)
+        self.assertEqual(self.call("get", "/api/v4/uninstalled/schema/", authenticated=False).status_code, 404)
+        with self.assertRaises(Resolver404):
+            resolve("/api/v4/schema/groups/")
+        metadata_contract = self.call("get", "/api/v4/metadata/schema/", authenticated=False)
+        self.assertEqual(metadata_contract.status_code, 200)
+        self.assertEqual(metadata_contract.data["collection"], "metadata")
+        with patch.object(metadata.metadata_manager, "get_schema", return_value={"type": "object"}) as get_schema:
+            form = self.call("get", "/api/v4/metadata/form-schema/?lang=es", authenticated=False)
+        self.assertEqual(form.status_code, 200)
+        self.assertEqual(form.data["type"], "object")
+        get_schema.assert_called_once_with("es")
+        discovery = self.call("get", "/api/v4/metadata/", authenticated=False)
+        self.assertTrue(discovery.data["schema"].endswith("/api/v4/metadata/form-schema/"))
 
     def test_bulk_map_creation_validates_all_items_before_enqueuing(self):
         self.user.username = "creator"
