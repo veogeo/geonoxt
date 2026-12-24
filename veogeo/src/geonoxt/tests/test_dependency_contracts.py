@@ -77,6 +77,12 @@ class DependencyContractTests(SimpleTestCase):
         self.assertEqual(actual, operations(full))
         self.assertGreaterEqual(len(anonymous_schema["paths"]), 105)
         self.assertGreaterEqual(len(actual), 173)
+        request_rules_endpoints = [
+            (path, method)
+            for path, _, method, _ in EndpointEnumerator(patterns=urlpatterns).get_api_endpoints()
+            if path.endswith("reqrules/")
+        ]
+        self.assertEqual(request_rules_endpoints, [("/reqrules/", "GET")])
         for path, method in (("/resources/", "post"), ("/identity/token-info/", "post"),
                              ("/management/jobs/", "get"), ("/reqrules/", "get"), ("/oidc/config/", "get")):
             self.assertIn((path, method), actual)
