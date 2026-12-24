@@ -95,11 +95,11 @@ class DependencyContractTests(SimpleTestCase):
 
         for name in ("swagger", "redoc"):
             response = hit(f"/api/v4/{name}/")
-            self.assertContains(response, "../openapi-public.json")
+            self.assertContains(response, "../openapi.json")
             self.assertIn("no-store", response["Cache-Control"])
             self.assertNotIn(b"data-csrf-token", response.content)
 
         signed_in = hit("/api/v4/swagger/", SimpleNamespace(is_authenticated=True))
-        self.assertContains(signed_in, "../openapi-public.json")
+        self.assertContains(signed_in, "../openapi.json")
         self.assertRegex(signed_in.content.decode(), r'data-csrf-token="[A-Za-z0-9]{64}"')
         print(f"GeoNoXT v4 public/full parity: {len(anonymous_schema['paths'])} paths / {len(actual)} operations; API access checks unchanged.", flush=True)
