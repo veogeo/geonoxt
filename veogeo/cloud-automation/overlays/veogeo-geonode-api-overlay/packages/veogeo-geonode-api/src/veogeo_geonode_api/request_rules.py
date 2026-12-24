@@ -48,13 +48,7 @@ def _geoserver_location():
 
 
 def _geoserver_bearer_enabled():
-    # Keep the old setting as a compatibility fallback for deployments that
-    # have not yet adopted the GeoNoXT-wide name.
-    return getattr(
-        settings,
-        "NOXT_GEOSERVER_BEARER_ENABLED",
-        getattr(settings, "NOXT_MAPSTORE_GEOSERVER_BEARER_ENABLED", False),
-    )
+    return getattr(settings, "NOXT_GEOSERVER_BEARER_ENABLED", False)
 
 
 def _builtin_rules(request):
