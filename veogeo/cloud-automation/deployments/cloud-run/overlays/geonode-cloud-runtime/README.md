@@ -101,13 +101,15 @@ browser header to the configured `GEOSERVER_PUBLIC_LOCATION` only. Set
 profile.
 
 PR #429 moved the remaining API v4 settings wiring into the injected settings
-extension. Its image build and 64 API v4 contract tests passed. A later
-post-merge acceptance run (`51520785947`) failed in
-`geonoxt-content-lab-qbkjh`: `test_dependency_contracts.py` still expected
-`/api/v4/openapi.json` to return 403 under `API_LOCKDOWN`, while the documented
-public, redacted schema contract returns 200. The service update did not run.
-The dependency gate now checks that the canonical schema returns 200 and
-matches its public alias; candidate acceptance and deployed route verification
+extension. Its image build and 64 API v4 contract tests passed. PR #431 corrected
+two stale expectations in the dependency gate: the canonical schema is public
+under `API_LOCKDOWN`, and Swagger/ReDoc link to `/api/v4/openapi.json` while
+`/api/v4/openapi-public.json` remains an alias. Its image build, Django checks
+and all 64 API v4 contract tests passed. The post-merge acceptance run
+`51527468956` then exposed the outdated documentation-link assertion in
+`geonoxt-content-lab-5zfxt`. The service update did not run. This follow-up
+updates that assertion and adds `geonoxt.tests.test_dependency_contracts` to
+the pre-merge image suite; candidate acceptance and deployed route verification
 remain pending.
 
 Current Cloud Run deployment (2026-12-14): GeoNoXT source

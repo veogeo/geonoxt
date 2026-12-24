@@ -124,7 +124,7 @@ jobs:
             "geonoxt-local:git-$GITHUB_SHA" \
             -c 'python manage.py check --tag urls &&
                 python -c "import importlib; from django.conf import settings; module = importlib.import_module(settings.SETTINGS_MODULE); print(\"test-settings\", settings.SETTINGS_MODULE, module.__file__, len(settings.INSTALLED_APPS), getattr(settings, \"ROOT_URLCONF\", \"MISSING\"))" &&
-                python manage.py test tests --noinput --verbosity 1'
+                python manage.py test tests geonoxt.tests.test_dependency_contracts --noinput --verbosity 1'
       - name: Authenticate to Google Cloud
         if: needs.gate.outputs.deploy == 'true'
         uses: google-github-actions/auth@v3
