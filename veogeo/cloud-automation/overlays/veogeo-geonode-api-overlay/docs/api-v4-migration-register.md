@@ -299,7 +299,7 @@ it. Keep API v3 untouched throughout.
 | Resource `extra_metadata` | `/api/v4/metadata/` schema, instance, and sparse-field endpoints | Uses the metadata manager; migrate client payloads by schema field rather than copying obsolete wrappers. |
 | Resource create/update/delete service actions | Resource collection creation, import actions, or detail writes by operation | V4 uses async creation/import with progress when needed. Ordinary metadata writes and delete on the resource detail run synchronously. |
 | Dynamic REST `api_preset=bare/basic` | `preset=bare/basic` or `fields[resources]` | Configurable named fieldsets. MapStore viewer presets that included the blob use the configuration routes. |
-| MapStore `GET /api/v2/reqrules` | Retain as a client-owned configuration route until the MapStore deployment changes | Registered by `geonode_mapstore_client`, not by GeoNode's shared Dynamic REST router. |
+| MapStore `GET /api/v2/reqrules`; current `GET /api/v4/reqrules` | Keep `/api/v2/reqrules` as the legacy MapStore route. The current v4 path is a GeoNoXT URL alias to MapStore's `RequestConfigurationView`; migrate its implementation into a GeoNoXT-owned DRF API package before treating it as the autonomous SPA contract. | V4 currently still requires `geonode_mapstore_client`. Preserve the rule document, `${securityToken}`, host scope, expiration refresh and extension behavior. Keep v2 during client migration. See [MapStore consumers](mapstore-consumers.md#propiedad-actual-y-dirección-futura-de-reqrules) and issue #435. |
 | Dynamic REST collection writes | `/resources/bulk/`, `/maps/bulk/`, `/geoapps/bulk/`, `/groups/bulk/`, `/users/bulk/`, `/assets/bulk/` | POST by supported creation type. PATCH and DELETE require explicit IDs and authorization per object. See [batch contracts](v4-query-mapping.md#mutaciones-por-lote). |
 
 ## Reproduce the route inventory
@@ -312,12 +312,16 @@ python scripts/list_api_routes.py --scope v4
 python -m django test tests
 ```
 
-The checked-in `api-route-inventory.jsonl` captures the audited deployment,
-including the optional operations plugin and MapStore: 103 v4 patterns and 554
-legacy registrations (339 distinct patterns, including Tastypie routes). This
-is an inventory of URL registrations, not a measure of behavioral parity. The
-inventory includes framework-generated aliases and marks function-based
-callbacks with unknown methods rather than guessing. The tests exercise
-requests, payload handling and dispatch preparation with external systems
-stubbed. They do not write to a live GIS, storage, database, or worker.
+The checked-in `api-route-inventory.jsonl` captures the audited API v4 plugin
+patterns and legacy registrations, including the optional operations plugin
+and MapStore's v2 route: 103 v4 patterns and 554 legacy registrations (339
+distinct patterns, including Tastypie routes). It is a snapshot, not a complete
+list of compatibility aliases in the current Cloud Run URL composition; for
+example, `/api/v4/reqrules` is covered in `method-parity.md` and
+`mapstore-consumers.md`. This is an inventory of URL registrations, not a
+measure of behavioral parity. The inventory includes framework-generated
+aliases and marks function-based callbacks with unknown methods rather than
+guessing. The tests exercise requests, payload handling and dispatch
+preparation with external systems stubbed. They do not write to a live GIS,
+storage, database, or worker.
 The local run used the QGIS GDAL available in the workspace.
