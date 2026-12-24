@@ -15,8 +15,8 @@ class GeoServerBearerRuleHandlerTests(SimpleTestCase):
         GEOSERVER_PUBLIC_LOCATION="https://geoserver.example.test/",
         ACCESS_TOKEN_EXPIRE_SECONDS=600,
     )
-    @patch("geonoxt.oauth.geonode_cloud_access_token_generator", return_value="signed.jwt")
-    def test_rule_scopes_bearer_to_exact_geoserver_origin_and_expires(self, generate):
+    @patch("geonoxt.oauth.geonode_cloud_access_token_generator")
+    def test_rule_scopes_security_token_placeholder_to_exact_geoserver_origin(self, generate):
         request = SimpleNamespace(user=SimpleNamespace(is_authenticated=True))
         before = timezone.now() + timedelta(seconds=590)
 
@@ -26,9 +26,9 @@ class GeoServerBearerRuleHandlerTests(SimpleTestCase):
             rule["urlPattern"],
             r"^https://geoserver\.example\.test(?:/|$).*",
         )
-        self.assertEqual(rule["headers"], {"Authorization": "Bearer signed.jwt"})
+        self.assertEqual(rule["headers"], {"Authorization": "Bearer ${securityToken}"})
         self.assertGreaterEqual(datetime.fromisoformat(rule["expires"]), before)
-        generate.assert_called_once_with(request)
+        generate.assert_not_called()
 
     @override_settings(
         NOXT_MAPSTORE_GEOSERVER_BEARER_ENABLED=False,
@@ -51,7 +51,6 @@ class GeoServerBearerRuleHandlerTests(SimpleTestCase):
     @override_settings(
         NOXT_MAPSTORE_GEOSERVER_BEARER_ENABLED=True,
         GEOSERVER_PUBLIC_LOCATION="https://user:password@geoserver.example.test/",
-        ACCESS_TOKEN_EXPIRE_SECONDS=600,
     )
     def test_embedded_geoserver_credentials_are_rejected(self):
         request = SimpleNamespace(user=SimpleNamespace(is_authenticated=True))

@@ -95,8 +95,10 @@ files stay untouched by API v4 wiring.
 The image exposes API v4 under `/api/v4/`, including
 `/api/v4/openapi.json`, `/api/v4/swagger/`, and `/api/v4/redoc/`. It leaves
 Tastypie, Dynamic REST, API v2, and API v3 enabled. The MapStore request-rule
-overlay signs a short-lived token for the GeoServer audience and scopes its
-browser header to the configured `GEOSERVER_PUBLIC_LOCATION` only. Set
+overlay returns `Bearer ${securityToken}` and scopes it to the configured
+`GEOSERVER_PUBLIC_LOCATION`. MapStore resolves it from the active security
+state. The rule keeps its `expires` refresh deadline, and the `reqrules`
+response no longer contains a minted JWT. Set
 `NOXT_MAPSTORE_GEOSERVER_BEARER_ENABLED=false` to disable that rule in either
 profile.
 

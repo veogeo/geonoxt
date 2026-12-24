@@ -1,4 +1,4 @@
-"""Issue GeoServer-scoped bearer rules to the signed-in MapStore client."""
+"""Issue GeoServer-scoped OIDC bearer rules to the signed-in MapStore client."""
 
 import re
 from datetime import timedelta
@@ -12,7 +12,7 @@ from geonode_mapstore_client.registry import BaseRequestConfigurationRuleHandler
 
 
 class GeoServerBearerRuleHandler(BaseRequestConfigurationRuleHandler):
-    """Attach a short-lived JWT only to the configured GeoServer endpoint."""
+    """Use MapStore's active OIDC token only on the configured GeoServer host."""
 
     def get_rules(self, request):
         if not getattr(settings, "NOXT_MAPSTORE_GEOSERVER_BEARER_ENABLED", False):
@@ -32,10 +32,7 @@ class GeoServerBearerRuleHandler(BaseRequestConfigurationRuleHandler):
                 "GEOSERVER_PUBLIC_LOCATION must not contain embedded credentials."
             )
 
-        from geonoxt.oauth import geonode_cloud_access_token_generator
-
         django_request = getattr(request, "_request", request)
-        token = geonode_cloud_access_token_generator(django_request)
         expires_in = int(
             getattr(django_request, "expires_in", settings.ACCESS_TOKEN_EXPIRE_SECONDS)
         )
@@ -43,7 +40,9 @@ class GeoServerBearerRuleHandler(BaseRequestConfigurationRuleHandler):
         return [
             {
                 "urlPattern": f"^{re.escape(location)}(?:/|$).*",
-                "headers": {"Authorization": f"Bearer {token}"},
+                "headers": {"Authorization": "Bearer ${securityToken}"},
+                # Keep MapStore's request-rule refresh cadence without embedding
+                # a second bearer token in this response.
                 "expires": expires,
             }
         ]
