@@ -1,7 +1,7 @@
 diff --git a/geonoxt/settings_gsxt_overlay.py b/geonoxt/settings_gsxt_overlay.py
 --- a/geonoxt/settings_gsxt_overlay.py
 +++ b/geonoxt/settings_gsxt_overlay.py
-@@ -5,6 +5,59 @@
+@@ -8,10 +8,63 @@
  from geonode.settings import *  # noqa: F401,F403
  
  
@@ -61,23 +61,8 @@ diff --git a/geonoxt/settings_gsxt_overlay.py b/geonoxt/settings_gsxt_overlay.py
  if not NOXT_GEOSERVER_CLOUD_ENABLED:
      raise ImproperlyConfigured("The GSXT REST overlay requires GeoServer Cloud Bearer authentication.")
  
-diff --git a/geonoxt/urls_gsxt_overlay.py b/geonoxt/urls_gsxt_overlay.py
---- a/geonoxt/urls_gsxt_overlay.py
-+++ b/geonoxt/urls_gsxt_overlay.py
-@@ -1,7 +1,7 @@
- """Keep GeoNode routes and add the GeoNoXT Cloud integration routes."""
- 
- from django.conf import settings
--from django.urls import re_path
-+from django.urls import include, re_path
- 
- from geonode import urls as geonode_urls
- 
-@@ -44,6 +44,7 @@
-     ),
- ]
- urlpatterns.extend(_uploaded_media_patterns(settings.NOXT_MEDIA_SERVING_MODE))
-+urlpatterns.insert(0, re_path(r"^api/v4/", include("veogeo_geonode_api.urls")))
- urlpatterns.extend(geonode_urls.urlpatterns)
- urlpatterns.append(
-     re_path(
+-ROOT_URLCONF = "geonoxt.urls_gsxt_overlay"
++ROOT_URLCONF = "geonoxt.urls_gsxt_api_v4_overlay"
+ NOXT_MEDIA_SERVING_MODE = os.getenv("NOXT_MEDIA_SERVING_MODE", "nginx").strip().lower()
+ if NOXT_MEDIA_SERVING_MODE not in {"nginx", "django"}:
+     raise ImproperlyConfigured(

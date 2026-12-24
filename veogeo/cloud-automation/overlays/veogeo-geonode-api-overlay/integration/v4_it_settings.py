@@ -35,7 +35,7 @@ DATABASES = {
     **DATABASES,  # noqa: F405
     "geoserver_catalog": {**DATABASES["default"], "NAME": "geoserver_v4_it"},  # noqa: F405
 }
-ROOT_URLCONF = "v4_it_urls"
+ROOT_URLCONF = "geonoxt.urls_gsxt_api_v4_overlay"
 ALLOWED_HOSTS = ["api", "localhost", "127.0.0.1"]
 SECRET_KEY = "v4-integration-disposable-not-used-outside-compose"
 EMAIL_BACKEND = "django.core.mail.backends.locmem.EmailBackend"

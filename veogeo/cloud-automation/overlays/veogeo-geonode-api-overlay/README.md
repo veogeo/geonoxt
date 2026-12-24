@@ -39,9 +39,10 @@ lives in installable Python packages.
   claims without embedding bearer credentials in the response.
 - `packages/veogeo-geonode-api-harvesting/` exposes harvester configuration,
   harvestable-resource selection, and asynchronous session status.
-- The GeoNode project URLConf includes `veogeo_geonode_api.urls` once under
-  `/api/v4/`. The host discovers the installed domain apps; no app mutates a
-  shared router or changes `urlpatterns` from `AppConfig.ready()`.
+- The deployment injects an overlay-owned composition URLConf that mounts
+  `veogeo_geonode_api.urls` under `/api/v4/` before the existing GeoNoXT
+  routes. The host discovers installed domain apps; no app mutates a shared
+  router or changes `urlpatterns` from `AppConfig.ready()`.
 
 The host serves the DRF-generated OpenAPI 3.1 contract at `/api/v4/openapi.json`
 and the `drf-spectacular` Swagger and ReDoc views at `/api/v4/swagger/` and
@@ -81,12 +82,12 @@ The HTML reference and static documentation assets use ordinary Django HTTP
 responses because they are HTML, JavaScript, CSS or files.
 
 The API implementation remains in the installable packages in this overlay.
-The Cloud Run build copies and installs those packages, then applies the
-additive `api-v4-wiring.patch` to GeoNoXT's own runtime settings and URL
-wrapper. That registers the apps and includes the host at `/api/v4/`; it does
-not change GeoNode's legacy view implementations. The older
-`api-v4-routing.patch` and `apply_api_v4_routing.py` helper target a different
-staged-source integration and are not used by the Cloud Run build.
+The Cloud Run build copies and installs those packages and injects
+`deployments/cloud-run/overlays/geonode-cloud-runtime/extra_source/geonoxt/urls_gsxt_api_v4_overlay.py`.
+`api-v4-wiring.patch` registers the apps and DRF settings, then changes only
+`ROOT_URLCONF` to select the injected composition. That module mounts v4 first,
+then preserves the existing GeoNoXT routes. The patch does not edit GeoNode or
+GeoNoXT URL/view modules.
 
 Installing a domain package and adding its Django app to `INSTALLED_APPS` is
 the opt-in. The resource plugin requires execution tracking, and facets require
@@ -121,19 +122,16 @@ shadowing an endpoint. Root plugins may use an empty prefix to register
 top-level resources; exact duplicate routes across plugins fail startup.
 
 Install the host and desired domain wheels and add their Django app configs to
-`INSTALLED_APPS`. The project-owned URLConf includes the host once:
+`INSTALLED_APPS`. A project can include the host once in its own URLConf:
 
 ```python
 path("api/v4/", include("veogeo_geonode_api.urls")),
 ```
 
-For the audited GeoNoXT source snapshot at commit
-`3e6ffa003a21b340809e6723754f3655d605018e`,
-`api-v4-routing.patch` adds this include before Tastypie's catch-all API route.
-Apply it to a disposable staged source tree with
-`scripts/apply_api_v4_routing.py /path/to/staged/geonoxt`. The script checks
-the source revision, runs `git apply --check`, and is safe to rerun. Keep this
-additive routing patch separate from future patches that remove v1/v2 routes.
+Cloud Run uses the injected composition URLConf above so its routing remains
+separate from GeoNode's and GeoNoXT's existing URL modules. An integration
+that cannot use that build overlay should create an equivalent project-owned
+root URLConf instead of patching a GeoNode view or URL file.
 
 Each domain app exports one immutable descriptor from
 `<app>.api.v4.plugin`:
