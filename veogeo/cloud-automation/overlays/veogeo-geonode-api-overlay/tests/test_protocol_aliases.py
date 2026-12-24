@@ -1,10 +1,12 @@
-"""The v4 transition URLs dispatch to the existing protocol handlers."""
+"""Check protocol aliases and the GeoNoXT-owned request-rules endpoint."""
 
 from importlib.util import find_spec
 from types import SimpleNamespace
 
 from django.test import RequestFactory, SimpleTestCase
 from django.urls import resolve
+
+from veogeo_geonode_api.request_rules import RequestRulesView
 
 
 class ProtocolAliasTests(SimpleTestCase):
@@ -49,10 +51,16 @@ class ProtocolAliasTests(SimpleTestCase):
         for previous, current in (
             ("/api/v2/api-auth/login/", "/api/v4/api-auth/login/"),
             ("/api/v2/api-auth/logout/", "/api/v4/api-auth/logout/"),
-            ("/api/v2/reqrules", "/api/v4/reqrules"),
             ("/api/v2/oidc/config", "/api/v4/oidc/config"),
         ):
             with self.subTest(previous=previous):
                 old = resolve(previous).func
                 new = resolve(current).func
                 self.assertIs(old.view_class, new.view_class)
+
+    def test_request_rules_v4_is_owned_by_geonoxt(self):
+        legacy = resolve("/api/v2/reqrules").func
+        current = resolve("/api/v4/reqrules/").func
+
+        self.assertIs(current.view_class, RequestRulesView)
+        self.assertIsNot(legacy.view_class, current.view_class)

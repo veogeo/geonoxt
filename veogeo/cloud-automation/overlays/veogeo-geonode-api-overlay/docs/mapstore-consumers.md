@@ -7,32 +7,37 @@ prefijo de la API en el frontend no migra los contratos de los dos lados.
 
 | Ruta | Registro y función | Qué llevar al trabajo de MapStore |
 | --- | --- | --- |
-| `GET /api/v2/reqrules` | `geonode_mapstore_client.apps.run_setup_hooks` registra `RequestConfigurationView`; usa `RequestConfigurationRulesRegistry.get_rules(request)`. La aplicación consume la ruta vía `client/js/api/geonode/v2/constants.js` y las epics de seguridad. | Es la ruta legacy registrada por MapStore. Conservarla mientras haya clientes que la consuman. El alias v4 actual y la propiedad futura se describen abajo. |
-| `GET /api/v2/oidc/config` (barra opcional) | La **variante instalada** añade `geonode_mapstore_client.noxt.oidc.OIDCClientConfigView`. Lee `NOXT_MAPSTORE_OIDC_*` y las opciones de GeoServer Cloud. Devuelve solamente configuración pública y `Cache-Control: no-store`. El checkout auditado `b924e0b` no registra esta ruta. | Tratarla como parte de la variante GeoNoXT de MapStore. No sustituirla por `/api/v4/userinfo/` ni por `/o/.well-known/openid-configuration/`: esos endpoints tienen otro contrato. Rastrear el consumidor en el bundle de la variante antes de renombrarla. |
+| `GET /api/v2/reqrules` | `geonode_mapstore_client.apps.run_setup_hooks` registra `RequestConfigurationView`; usa `RequestConfigurationRulesRegistry.get_rules(request)`. El cliente actual la pide desde `client/js/api/geonode/v2/constants.js` y las epics de seguridad. | Ruta legacy de MapStore. Se conserva mientras el cliente actual siga llamándola. |
+| `GET /api/v2/oidc/config` y `GET /api/v4/oidc/config` (barra opcional) | La **variante instalada** añade `geonode_mapstore_client.noxt.oidc.OIDCClientConfigView`. Lee `NOXT_MAPSTORE_OIDC_*` y las opciones de GeoServer Cloud. Devuelve solamente configuración pública y `Cache-Control: no-store`. El checkout auditado `b924e0b` no registra estas rutas. | Tratar ambas como parte de la variante GeoNoXT de MapStore. No sustituirlas por `/api/v4/userinfo/` ni por `/o/.well-known/openid-configuration/`: esos endpoints tienen otro contrato. Rastrear el consumidor en el bundle de la variante antes de renombrarlas. |
 | `/client/extensions` | `ExtensionsView`; URL de `extensionsRegistry` en `client/js/utils/AppUtils.js`. | Mantener bajo el namespace del cliente. Fuera del inventario `/api/*`. |
 | `/client/pluginsconfig` | `PluginsConfigView`; lo llama `client/js/api/geonode/config/index.js` al cargar la configuración de plugins. | Mantener bajo el namespace del cliente. Fuera del inventario `/api/*`. |
 | Inclusión de `/api/v2/` | El AppConfig de MapStore vuelve a incluir **el router importado de `geonode.api.urls`**. | Eliminar esa inclusión redundante en el cambio de MapStore cuando sus llamadas ya no dependan de ella. Las rutas duplicadas siguen siendo de GeoNode. |
 
 ## Propiedad actual y dirección futura de `reqrules`
 
-Actualmente las rutas tienen dos capas distintas:
+Las rutas ahora tienen propietarios distintos:
 
 - `/api/v2/reqrules` la registra MapStore en `run_setup_hooks`; la vista y
   `RequestConfigurationRulesRegistry` también pertenecen a
-  `geonode_mapstore_client`.
-- `/api/v4/reqrules` la registra el URLConf v4 de GeoNoXT en
-  `veogeo_geonode_api/api_urls.py`, pero importa y llama a esa misma vista de
-  MapStore. GeoNoXT posee hoy el alias y el prefijo v4; la implementación aún
-  depende de que `geonode_mapstore_client` esté instalado. La prueba
-  `test_protocol_aliases.py` confirma que ambos paths resuelven a la misma
-  clase de vista.
+  `geonode_mapstore_client`. El MapStore desplegado aún consume esta ruta.
+- `/api/v4/reqrules/` usa `RequestRulesView` de
+  `veogeo_geonode_api.request_rules`. La crea GeoNoXT con DRF; no importa la
+  vista ni el registry de MapStore y sigue disponible si MapStore no está
+  instalado. La respuesta v4 genera una regla para `/api/v4`; no devuelve la
+  regla `/api/v2` que usa la vista legacy.
+- El plugin v4 de MapStore ya no registra un endpoint `reqrules`. Las
+  peticiones a `/api/v4/reqrules` sin barra redirigen a la ruta canónica con
+  barra final; ambas formas llegan al mismo contrato GeoNoXT.
+- `/api/v2/oidc/config` y `/api/v4/oidc/config` usan la vista OIDC de la
+  variante GeoNoXT de MapStore. Sus datos describen la configuración pública
+  del cliente OIDC; no equivalen al perfil `/userinfo` ni al documento de
+  descubrimiento.
 
-El alias es una transición de ruta, no una migración de propiedad. Para que
-MapStore pueda convertirse en una SPA autónoma, la implementación futura de
-`/api/v4/reqrules` debe vivir en un paquete API de GeoNoXT y no importar vistas,
-registry ni clases base de MapStore. La SPA será un consumidor HTTP del
-contrato v4. `/api/v2/reqrules` seguirá siendo el endpoint legacy de MapStore
-mientras existan clientes antiguos.
+No cambié las llamadas del frontend MapStore en este trabajo porque todavía
+falta verificar que sus consumidores y recursos sean compatibles con v4. Por
+eso `/api/v2/reqrules` y sus reglas v2 permanecen para el cliente actual. Una
+SPA autónoma u otro cliente puede usar desde ahora el endpoint y las reglas
+v4; la migración del frontend se decide aparte.
 
 ### Razones
 
@@ -47,23 +52,25 @@ mientras existan clientes antiguos.
 
 ### Implicaciones
 
-- Inventariar todas las reglas que agrega hoy `RequestConfigurationRulesRegistry`
-  y definir una fuente de reglas propiedad de GeoNoXT. No copiar solo la regla
-  GeoServer si el cliente depende también de reglas de otros plugins.
+- Las extensiones v4 pueden añadir reglas mediante
+  `GEONODE_API_V4_REQUEST_RULE_HANDLERS`, que usa clases propias de GeoNoXT.
+  El registry v2 de MapStore sigue perteneciendo a la ruta legacy.
 - Mantener el contrato del documento (`{"rules": [...]}`), el placeholder
   `Bearer ${securityToken}`, el host permitido y el refresco `expires`; la
   respuesta nunca debe incluir el JWT del usuario.
 - Implementar con DRF y documentar en OpenAPI. `reqrules` es configuración de
   solicitudes, no una colección de recursos; no necesita filtros ni un
   envelope JSON:API salvo que se decida un contrato distinto.
-- Cambiar el consumidor MapStore a `/api/v4/reqrules`, publicar la versión
-  fijada del cliente y conservar `/api/v2/reqrules` durante la migración.
+- La llamada del frontend MapStore a v4 se hará después de comprobar qué
+  recursos puede migrar; este cambio de servidor no modifica sus consumidores.
 - Probar v4 con y sin `geonode_mapstore_client` instalado, usuario autenticado
   y anónimo, regla deshabilitada, scopes de URL, expiración/refresh y reglas de
   extensiones. Comparar el comportamiento de v2 y v4; no exigir identidad de
   clase una vez que v4 tenga implementación propia.
 
-El seguimiento de esta separación y sus criterios está en el issue #435.
+La implementación del servidor está en este cambio y el seguimiento del
+contrato permanece en el issue #435. La revisión del resto de APIs propias de
+MapStore está separada de esta implementación.
 
 Las páginas `/catalogue/`, `/metadata/{id}`, `/metadata/{id}/embed`,
 `/datasets`, `/maps`, `/documents`, `/geostories` y `/dashboards`

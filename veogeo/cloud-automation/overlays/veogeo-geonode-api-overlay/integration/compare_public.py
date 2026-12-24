@@ -153,7 +153,7 @@ def main(base):
     result["probes"]["styles_full_legacy"] = fetch(base, "/api/styles/")["status"]
     result["probes"]["styles_full_v4"] = fetch(base, "/api/v4/styles/?page[size]=100", v4=True)["status"]
     for name, old, new in (
-        ("reqrules", "/api/v2/reqrules", "/api/v4/reqrules"),
+        ("reqrules", "/api/v2/reqrules", "/api/v4/reqrules/"),
         ("oidc_config", "/api/v2/oidc/config", "/api/v4/oidc/config"),
     ):
         a, b = fetch(base, old), fetch(base, new)

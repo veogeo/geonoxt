@@ -29,6 +29,15 @@ class OpenAPIDocumentationTests(SimpleTestCase):
         self.assertTrue(any(path in schema["paths"] for path in ("/resources/{pk}/thumbnail/", "/resources/{id}/thumbnail/")))
         content = schema["paths"]["/datasets/"]["get"]["responses"]["200"]["content"]
         self.assertIn("application/vnd.api+json", content)
+        path = "/reqrules/"
+        self.assertIn(path, schema["paths"])
+        response_content = schema["paths"][path]["get"]["responses"]["200"]["content"]
+        self.assertIn("application/json", response_content)
+        response_schema = response_content["application/json"]["schema"]
+        if "$ref" in response_schema:
+            component = response_schema["$ref"].rsplit("/", 1)[-1]
+            response_schema = schema["components"]["schemas"][component]
+        self.assertIn("rules", response_schema["properties"])
 
     def test_openapi_schema_accepts_application_json(self):
         response = self.client.get("/api/v4/openapi.json", HTTP_HOST="api", HTTP_ACCEPT="application/json")

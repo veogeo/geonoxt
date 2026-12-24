@@ -95,12 +95,14 @@ y `GET /api/v4/reqrules` respondieron 200 para los tres; el cuerpo anónimo
 fue idéntico. Con sesión, la forma del JSON coincidió y las únicas
 diferencias entre llamadas consecutivas fueron `rules[0].expires` y
 `rules[0].headers.Authorization`, valores efímeros generados por solicitud.
-La ruta v2 la registra MapStore. GeoNoXT registra el path v4, pero hoy ambos
-resuelven a `geonode_mapstore_client.views.RequestConfigurationView`; por eso
-la vista v4 todavía depende del paquete MapStore. `tests/test_protocol_aliases.py`
-comprueba la resolución compartida. No se registraron los valores de
-autorización. La decisión futura es mover la implementación v4 a la API de
-GeoNoXT, manteniendo v2 como compatibilidad legacy; ver issue #435.
+En el despliegue auditado el 2026-12-23, MapStore registraba v2 y el URLConf de
+GeoNoXT delegaba v4 a `geonode_mapstore_client.views.RequestConfigurationView`;
+la prueba de entonces comprobaba esa resolución compartida. Ese dato describe
+el despliegue y no la implementación fuente actual. El cambio actual da a v4
+una vista DRF propia de GeoNoXT en `/api/v4/reqrules/` con regla `/api/v4`; v2 conserva la vista y el
+patrón legacy para los consumidores que aún usan esa ruta. La implementación
+nueva requiere su propia validación de despliegue antes de reemplazar la
+evidencia histórica. No se registraron los valores de autorización.
 Los issues de sólo lectura [#367](https://github.com/veogeo/geonoxt/issues/367)
 y [#371](https://github.com/veogeo/geonoxt/issues/371) se cerraron con esa
 evidencia; el issue global #189 permanece abierto.
