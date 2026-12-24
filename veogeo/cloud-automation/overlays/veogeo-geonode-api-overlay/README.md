@@ -66,6 +66,28 @@ operations retain their own access checks. Swagger accepts bearer credentials
 over HTTPS, or GeoNoXT sign-in with CSRF-protected same-origin requests;
 ReDoc is read-only.
 
+## Response contract
+
+Resource and action JSON endpoints are DRF views returning DRF `Response`.
+Routes that represent JSON:API resources use the shared JSON:API 1.1 renderer
+and `application/vnd.api+json`; collection filters, sort fields and pagination
+are declared per collection and documented in the collection schema and
+OpenAPI. File and XML endpoints use response types suited to those
+representations.
+OpenAPI documents, discovery documents and JSON Schemas are also served through
+DRF `Response`, with their standard document structure and media types. They
+are not JSON:API resource documents, so they do not receive a `data` envelope.
+The HTML reference and static documentation assets use ordinary Django HTTP
+responses because they are HTML, JavaScript, CSS or files.
+
+The API implementation remains in the installable packages in this overlay.
+The Cloud Run build copies and installs those packages, then applies the
+additive `api-v4-wiring.patch` to GeoNoXT's own runtime settings and URL
+wrapper. That registers the apps and includes the host at `/api/v4/`; it does
+not change GeoNode's legacy view implementations. The older
+`api-v4-routing.patch` and `apply_api_v4_routing.py` helper target a different
+staged-source integration and are not used by the Cloud Run build.
+
 Installing a domain package and adding its Django app to `INSTALLED_APPS` is
 the opt-in. The resource plugin requires execution tracking, and facets require
 the resource plugin. The host reports missing dependencies during URL checks. Add `veogeo_geonode_api.apps.VeoGeoGeoNodeApiConfig` and
