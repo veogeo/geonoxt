@@ -108,7 +108,8 @@ under `API_LOCKDOWN`, and Swagger/ReDoc link to `/api/v4/openapi.json` while
 and all 64 API v4 contract tests passed. The post-merge acceptance run
 `51527468956` then exposed the outdated documentation-link assertion in
 `geonoxt-content-lab-5zfxt`. The service update did not run. This follow-up
-updates that assertion; candidate acceptance and deployed route verification
+updates that assertion and adds `geonoxt.tests.test_dependency_contracts` to
+the pre-merge image suite; candidate acceptance and deployed route verification
 remain pending.
 
 Current Cloud Run deployment (2026-12-14): GeoNoXT source
