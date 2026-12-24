@@ -120,7 +120,7 @@ class DependencyContractTests(SimpleTestCase):
         factory = APIRequestFactory()
         user = SimpleNamespace(is_authenticated=True, access_token="must-not-be-serialized")
         rules_by_path = {}
-        for path in ("/api/v2/reqrules", "/api/v4/reqrules"):
+        for path in ("/api/v2/reqrules", "/api/v4/reqrules/"):
             request = factory.get(path)
             force_authenticate(request, user=user)
             response = resolve(path).func(request)
@@ -139,7 +139,7 @@ class DependencyContractTests(SimpleTestCase):
             self.assertNotIn("must-not-be-serialized", response.content.decode())
 
         legacy_patterns = [rule["urlPattern"] for rule in rules_by_path["/api/v2/reqrules"]]
-        v4_patterns = [rule["urlPattern"] for rule in rules_by_path["/api/v4/reqrules"]]
+        v4_patterns = [rule["urlPattern"] for rule in rules_by_path["/api/v4/reqrules/"]]
         self.assertTrue(any("/api/v2" in pattern for pattern in legacy_patterns))
         self.assertFalse(any("/api/v4" in pattern for pattern in legacy_patterns))
         self.assertTrue(any("/api/v4" in pattern for pattern in v4_patterns))

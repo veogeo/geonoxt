@@ -60,7 +60,7 @@ class ProtocolAliasTests(SimpleTestCase):
 
     def test_request_rules_v4_is_owned_by_geonoxt(self):
         legacy = resolve("/api/v2/reqrules").func
-        current = resolve("/api/v4/reqrules").func
+        current = resolve("/api/v4/reqrules/").func
 
         self.assertIs(current.view_class, RequestRulesView)
         self.assertIsNot(legacy.view_class, current.view_class)

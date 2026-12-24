@@ -303,5 +303,5 @@ estado,metodo_anterior,ruta_anterior,variantes_y_auxiliares,ficha_anterior,opera
 🟠 Parcial,GET,/api/v2/upload-parallelism-limits/{pk}/,"437,438,654,655 · sin declarar",L058,GET /api/v4/uploads/limits/parallelism/{pk}/,N061,"V4 usa slug, atributos JSON:API y permisos administrativos para cambios."
 🟠 Parcial,GET,/api/v2/,"439,440,656,657 · HEAD, OPTIONS",L019,GET /api/v4/ ; GET /api/v4/schema/,N001,Descubrimiento de plugins y esquemas. Revisar enlaces y sufijos.
 🟠 Parcial,GET,/api/ows_endpoints/,"441 · HEAD, OPTIONS",L053,GET /api/v4/ows-endpoints/,N046,Respuesta JSON:API y URLs de servicios. Confirmar consumidores.
-🔵 Contrato externo a v4,GET,/api/v2/reqrules,"442 · HEAD, OPTIONS",L061,GET /api/v4/reqrules,—,MapStore conserva v2 legacy; v4 usa vista DRF propia de GeoNoXT y devuelve regla /api/v4. Cliente actual sigue en v2 hasta revisar compatibilidad.
+🔵 Contrato externo a v4,GET,/api/v2/reqrules,"442 · HEAD, OPTIONS",L061,GET /api/v4/reqrules/,—,MapStore conserva v2 legacy; v4 usa vista DRF propia de GeoNoXT y devuelve regla /api/v4. La forma sin barra redirige. Cliente actual sigue en v2 hasta revisar compatibilidad.
 🔵 Contrato externo a v4,GET,/api/v2/oidc/config/,"443 · HEAD, OPTIONS",L060,GET /api/v4/oidc/config/,—,Contrato de MapStore o sesión Django. Mantener ruta y flujo. CSRF en escrituras de sesión. Alias de la misma vista MapStore.

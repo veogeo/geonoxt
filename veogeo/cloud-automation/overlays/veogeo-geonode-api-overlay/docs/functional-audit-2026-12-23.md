@@ -99,7 +99,7 @@ En el despliegue auditado el 2026-12-23, MapStore registraba v2 y el URLConf de
 GeoNoXT delegaba v4 a `geonode_mapstore_client.views.RequestConfigurationView`;
 la prueba de entonces comprobaba esa resolución compartida. Ese dato describe
 el despliegue y no la implementación fuente actual. El cambio actual da a v4
-una vista DRF propia de GeoNoXT con regla `/api/v4`; v2 conserva la vista y el
+una vista DRF propia de GeoNoXT en `/api/v4/reqrules/` con regla `/api/v4`; v2 conserva la vista y el
 patrón legacy para los consumidores que aún usan esa ruta. La implementación
 nueva requiere su propia validación de despliegue antes de reemplazar la
 evidencia histórica. No se registraron los valores de autorización.

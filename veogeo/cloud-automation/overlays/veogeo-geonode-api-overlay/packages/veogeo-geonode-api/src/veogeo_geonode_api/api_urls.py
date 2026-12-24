@@ -39,7 +39,7 @@ urlpatterns.extend([
 ])
 
 # The canonical v4 request-rules contract is owned by this API package.
-urlpatterns.append(path("reqrules", RequestRulesView.as_view(), name="api-v4-request-rules"))
+urlpatterns.append(path("reqrules/", RequestRulesView.as_view(), name="api-v4-request-rules"))
 
 if "geonode_mapstore_client" in settings.INSTALLED_APPS:
     from geonode_mapstore_client.noxt.oidc import OIDCClientConfigView

@@ -21,7 +21,7 @@ class ExtraRequestRulesHandler(BaseRequestRulesHandler):
 
 
 class RequestRulesTests(SimpleTestCase):
-    def request(self, path="/api/v4/reqrules", user=None):
+    def request(self, path="/api/v4/reqrules/", user=None):
         request = RequestFactory().get(path)
         force_authenticate(request, user=user or SimpleNamespace(is_authenticated=False))
         response = resolve(path).func(request)
@@ -30,10 +30,21 @@ class RequestRulesTests(SimpleTestCase):
         return response
 
     def test_canonical_v4_route_resolves_to_geo_noxt_view(self):
-        callback = resolve("/api/v4/reqrules").func
+        callback = resolve("/api/v4/reqrules/").func
 
         self.assertIs(callback.view_class, RequestRulesView)
         self.assertNotIn("geonode_mapstore_client", callback.view_class.__module__)
+
+    @override_settings(
+        MIDDLEWARE=["django.middleware.common.CommonMiddleware"],
+        APPEND_SLASH=True,
+        ALLOWED_HOSTS=["testserver"],
+    )
+    def test_missing_trailing_slash_redirects_to_canonical_route(self):
+        response = self.client.get("/api/v4/reqrules", follow=False)
+
+        self.assertEqual(response.status_code, 301)
+        self.assertEqual(response["Location"], "/api/v4/reqrules/")
 
     def test_anonymous_request_gets_empty_private_document(self):
         response = self.request()
