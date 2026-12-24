@@ -101,11 +101,14 @@ browser header to the configured `GEOSERVER_PUBLIC_LOCATION` only. Set
 profile.
 
 PR #429 moved the remaining API v4 settings wiring into the injected settings
-extension. Its image build and 64 API v4 contract tests passed, but the
-post-merge Cloud Run acceptance job failed (`geonoxt-content-lab-xr9nf`, one
-failed task). The workflow identity could not read Cloud Logging, so the test
-failure is not identified. The job stopped before updating the GeoNoXT service;
-the deployed API must be rechecked after the acceptance failure is diagnosed.
+extension. Its image build and 64 API v4 contract tests passed. A later
+post-merge acceptance run (`51520785947`) failed in
+`geonoxt-content-lab-qbkjh`: `test_dependency_contracts.py` still expected
+`/api/v4/openapi.json` to return 403 under `API_LOCKDOWN`, while the documented
+public, redacted schema contract returns 200. The service update did not run.
+The dependency gate now checks that the canonical schema returns 200 and
+matches its public alias; candidate acceptance and deployed route verification
+remain pending.
 
 Current Cloud Run deployment (2026-12-14): GeoNoXT source
 `e78e8e5c16d439194415bc30dfc1463e7d350fee` was rebuilt locally and deployed as
