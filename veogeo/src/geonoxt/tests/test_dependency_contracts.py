@@ -103,3 +103,37 @@ class DependencyContractTests(SimpleTestCase):
         self.assertContains(signed_in, "../openapi.json")
         self.assertRegex(signed_in.content.decode(), r'data-csrf-token="[A-Za-z0-9]{64}"')
         print(f"GeoNoXT v4 public/full parity: {len(anonymous_schema['paths'])} paths / {len(actual)} operations; API access checks unchanged.", flush=True)
+
+    @override_settings(
+        NOXT_MAPSTORE_GEOSERVER_BEARER_ENABLED=True,
+        GEOSERVER_PUBLIC_LOCATION="https://geoserver.example.test/",
+        ACCESS_TOKEN_EXPIRE_SECONDS=600,
+        REQUEST_CONFIGURATION_RULES_HANDLERS=[
+            "geonoxt.mapstore_auth.GeoServerBearerRuleHandler",
+        ],
+    )
+    def test_v2_and_v4_reqrules_use_a_geoserver_scoped_oidc_placeholder(self):
+        """The installed MapStore route must not serialize a backend JWT."""
+        factory = APIRequestFactory()
+        user = SimpleNamespace(is_authenticated=True)
+        responses = []
+        for path in ("/api/v2/reqrules", "/api/v4/reqrules"):
+            request = factory.get(path)
+            force_authenticate(request, user=user)
+            response = resolve(path).func(request)
+            if hasattr(response, "render"):
+                response.render()
+            self.assertEqual(response.status_code, 200)
+            rules = json.loads(response.content)["rules"]
+            [rule] = [
+                candidate for candidate in rules
+                if candidate["urlPattern"] == r"^https://geoserver\.example\.test(?:/|$).*"
+            ]
+            self.assertEqual(rule["headers"], {"Authorization": "Bearer ${securityToken}"})
+            self.assertIn("expires", rule)
+            responses.append([
+                {key: value for key, value in candidate.items() if key != "expires"}
+                for candidate in rules
+            ])
+
+        self.assertEqual(responses[0], responses[1])

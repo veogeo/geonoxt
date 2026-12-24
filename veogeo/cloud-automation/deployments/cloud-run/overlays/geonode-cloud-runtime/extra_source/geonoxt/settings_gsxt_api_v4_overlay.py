@@ -47,8 +47,8 @@ SPECTACULAR_SETTINGS = {
 }
 ROOT_URLCONF = "geonoxt.urls_gsxt_api_v4_overlay"
 
-# The browser receives a short-lived, GeoServer-audience JWT only for the
-# exact configured GeoServer public URL. VM/Compose can disable this at runtime.
+# MapStore applies its active OIDC token only to the configured GeoServer host.
+# VM/Compose can disable this rule at runtime.
 NOXT_MAPSTORE_GEOSERVER_BEARER_ENABLED = (
     os.getenv("NOXT_MAPSTORE_GEOSERVER_BEARER_ENABLED", "true").strip().lower()
     in {"1", "true", "yes", "on"}
