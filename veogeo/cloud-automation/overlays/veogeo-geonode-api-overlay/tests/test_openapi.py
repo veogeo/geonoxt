@@ -3,6 +3,7 @@ from unittest.mock import patch
 
 from django.test import RequestFactory, SimpleTestCase, override_settings
 from django.http import Http404
+from rest_framework.response import Response
 from veogeo_geonode_api.public_docs import _public_contract, public_asset, public_schema, public_swagger
 
 
@@ -114,6 +115,8 @@ class OpenAPIDocumentationTests(SimpleTestCase):
             }
             response = public_schema(RequestFactory().get("/api/v4/openapi-public.json",
                                                          HTTP_AUTHORIZATION="Bearer FIXTURE"))
+            self.assertIsInstance(response, Response)
+            self.assertEqual(response.accepted_renderer.media_type, "application/vnd.oai.openapi+json")
             self.assertEqual(response.status_code, 200)
             factory.assert_called_once_with(urlconf="veogeo_geonode_api.api_urls")
             factory.return_value.get_schema.assert_called_once_with(request=None, public=True)
