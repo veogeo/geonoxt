@@ -3,15 +3,26 @@ from importlib.resources import files
 
 from django.conf import settings
 from django.contrib.auth.decorators import login_not_required
-from django.http import FileResponse, Http404, HttpResponse, JsonResponse
+from django.http import FileResponse, Http404, HttpResponse
 from django.middleware.csrf import get_token
 from django.utils.html import format_html
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_safe
+from rest_framework.decorators import api_view, authentication_classes, permission_classes, renderer_classes
+from rest_framework.permissions import AllowAny
+from rest_framework.renderers import JSONRenderer
+from rest_framework.response import Response
 
 from .openapi import OpenAPISchemaView
 
 BASE_PATH = "/api/v4"
+
+
+class OpenAPISchemaRenderer(JSONRenderer):
+    media_type = "application/vnd.oai.openapi+json"
+    format = "openapi"
+
+
 ASSETS = {
     "swagger-ui.css": ("swagger-ui-dist/swagger-ui.css", "text/css"),
     "swagger-ui-bundle.js": ("swagger-ui-dist/swagger-ui-bundle.js", "text/javascript"),
@@ -76,8 +87,11 @@ def _public_contract(node, *, name_map=False):
 
 
 @login_not_required
-@require_safe
 @never_cache
+@api_view(["GET", "HEAD"])
+@authentication_classes([])
+@permission_classes([AllowAny])
+@renderer_classes([OpenAPISchemaRenderer, JSONRenderer])
 def public_schema(request):
     # Use the same generator and installed v4 URLConf as the full reference.
     # In particular, do not pass the caller's request/User/headers or invoke
@@ -93,9 +107,7 @@ def public_schema(request):
         "Service-only operations may require additional credentials. "
         "ReDoc is reference-only."
     )
-    accept = request.headers.get("Accept", "")
-    content_type = "application/json" if "application/json" in accept and "application/vnd.oai.openapi+json" not in accept else "application/vnd.oai.openapi+json"
-    return JsonResponse(schema, content_type=content_type)
+    return Response(schema)
 
 
 def _html(body):

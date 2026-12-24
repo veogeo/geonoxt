@@ -76,12 +76,19 @@ does not mount a bucket. GeoServer Cloud keeps its separate read-only GCSFuse
 mount for Java consumers that require filesystem paths. Local Compose uses
 `FileSystemStorage` on local persistent Docker volumes.
 
-The Cloud Run-specific `extra_source/` package and `oidc-session.patch` add an
-RP-initiated OIDC logout endpoint without changing the GeoNode or GeoNoXT
-checkout. It advertises the endpoint in GeoNode discovery, requires an explicit
-confirmation, revokes the current user's OAuth access, refresh, and ID tokens,
-clears the Django session, and accepts only the configured GeoServer WebUI
-post-logout URL.
+The Cloud Run `extra_source/` package includes RP-initiated OIDC logout and
+NetCDF export routes. The injected composition URLConf mounts them without
+editing the existing GeoNoXT URL module. OIDC discovery advertises the logout
+endpoint; logout requires explicit confirmation, revokes the current user's
+OAuth access, refresh, and ID tokens, clears the Django session, and accepts
+only the configured GeoServer WebUI post-logout URL.
+
+API v4 source stays in separately installable packages. During context
+materialization, the build installs those packages and copies an overlay-owned
+root URLConf that composes `/api/v4/` ahead of the existing GeoNoXT URLConf.
+`api-v4-wiring.patch` adds app and DRF settings, then selects that injected
+root module with a single `ROOT_URLCONF` setting. Existing GeoNode and GeoNoXT
+view/URL files are not edited for v4 routing.
 
 The image exposes API v4 under `/api/v4/`, including
 `/api/v4/openapi.json`, `/api/v4/swagger/`, and `/api/v4/redoc/`. It leaves

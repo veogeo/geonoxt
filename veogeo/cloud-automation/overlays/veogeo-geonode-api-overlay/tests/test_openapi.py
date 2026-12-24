@@ -3,6 +3,8 @@ from unittest.mock import patch
 
 from django.test import RequestFactory, SimpleTestCase, override_settings
 from django.http import Http404
+from django.urls import resolve
+from rest_framework.response import Response
 from veogeo_geonode_api.public_docs import _public_contract, public_asset, public_schema, public_swagger
 
 
@@ -34,6 +36,16 @@ class OpenAPIDocumentationTests(SimpleTestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.headers["Content-Type"].split(";")[0], "application/json")
         self.assertEqual(response.json()["openapi"], "3.1.0")
+
+    @override_settings(ROOT_URLCONF="geonoxt.urls_gsxt_api_v4_overlay")
+    def test_injected_root_urlconf_composes_v4_with_existing_routes(self):
+        self.assertEqual(resolve("/api/v4/openapi.json").url_name, "api-v4-openapi")
+        resolve("/api/v2/metadata/schema/")
+        self.assertEqual(
+            resolve("/gsxt/datasets/123/netcdf/").url_name,
+            "gsxt_dataset_netcdf_export",
+        )
+        self.assertEqual(resolve("/o/logout/").url_name, "gsxt_oidc_logout")
 
     def test_public_docs_pages_use_first_party_assets(self):
         for name, script in (("swagger", "swagger-ui-bundle.js"), ("redoc", "redoc.standalone.js")):
@@ -114,6 +126,8 @@ class OpenAPIDocumentationTests(SimpleTestCase):
             }
             response = public_schema(RequestFactory().get("/api/v4/openapi-public.json",
                                                          HTTP_AUTHORIZATION="Bearer FIXTURE"))
+            self.assertIsInstance(response, Response)
+            self.assertEqual(response.accepted_renderer.media_type, "application/vnd.oai.openapi+json")
             self.assertEqual(response.status_code, 200)
             factory.assert_called_once_with(urlconf="veogeo_geonode_api.api_urls")
             factory.return_value.get_schema.assert_called_once_with(request=None, public=True)

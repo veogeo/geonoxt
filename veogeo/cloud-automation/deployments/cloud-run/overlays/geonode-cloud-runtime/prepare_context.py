@@ -27,6 +27,21 @@ def apply_patch(tree: Path, patch: Path) -> None:
     subprocess.run(["git", "apply", "--recount", str(patch)], cwd=tree, check=True)
 
 
+def validate_api_v4_composition(tree: Path) -> None:
+    settings = (tree / "geonoxt" / "settings_gsxt_overlay.py").read_text()
+    expected_setting = 'ROOT_URLCONF = "geonoxt.urls_gsxt_api_v4_overlay"'
+    if expected_setting not in settings:
+        raise RuntimeError("Cloud Run settings do not select the injected API v4 URLConf.")
+
+    composition = tree / "geonoxt" / "urls_gsxt_api_v4_overlay.py"
+    if not composition.is_file():
+        raise RuntimeError("The injected API v4 composition URLConf is missing.")
+
+    legacy_urlconf = (tree / "geonoxt" / "urls_gsxt_overlay.py").read_text()
+    if "veogeo_geonode_api.urls" in legacy_urlconf:
+        raise RuntimeError("API v4 routes must be mounted by the injected URLConf.")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--repo-root", type=Path, required=True)
@@ -134,14 +149,12 @@ def main() -> None:
                 ignore=shutil.ignore_patterns("__pycache__", "*.pyc"),
             )
 
-        cloud_run_patch = overlay_dir / "oidc-session.patch"
-        if cloud_run_patch.exists():
-            apply_patch(staging, cloud_run_patch)
-        apply_patch(staging, overlay_dir / "netcdf-route.patch")
         apply_patch(staging, overlay_dir / "tileset-zip-routing.patch")
         apply_patch(staging, overlay_dir / "tileset-content-staging.patch")
         apply_patch(staging, overlay_dir / "acl-test-compat.patch")
         apply_patch(staging, overlay_dir / "anonymous-permission-cache.patch")
+
+        validate_api_v4_composition(staging)
 
         shutil.rmtree(staging / "docker" / "geoserver-cloud-config", ignore_errors=True)
         shutil.copy2(root / "veogeo" / "src" / "seed-cloud-demo.sh", staging)
