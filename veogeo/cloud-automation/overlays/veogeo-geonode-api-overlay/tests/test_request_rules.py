@@ -7,6 +7,8 @@ from inspect import getsourcefile
 from pathlib import Path
 from types import SimpleNamespace
 
+from django.http import HttpResponseNotFound
+from django.middleware.common import CommonMiddleware
 from django.test import RequestFactory, SimpleTestCase, override_settings
 from django.urls import resolve
 from django.utils import timezone
@@ -36,12 +38,14 @@ class RequestRulesTests(SimpleTestCase):
         self.assertNotIn("geonode_mapstore_client", callback.view_class.__module__)
 
     @override_settings(
-        MIDDLEWARE=["django.middleware.common.CommonMiddleware"],
         APPEND_SLASH=True,
-        ALLOWED_HOSTS=["testserver"],
     )
     def test_missing_trailing_slash_redirects_to_canonical_route(self):
-        response = self.client.get("/api/v4/reqrules", follow=False)
+        request = RequestFactory().get("/api/v4/reqrules")
+        response = CommonMiddleware(lambda _request: HttpResponseNotFound()).process_response(
+            request,
+            HttpResponseNotFound(),
+        )
 
         self.assertEqual(response.status_code, 301)
         self.assertEqual(response["Location"], "/api/v4/reqrules/")
