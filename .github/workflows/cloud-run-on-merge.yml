@@ -114,7 +114,7 @@ jobs:
             --mount "type=bind,source=$GITHUB_WORKSPACE/$BUNDLE/overlays/veogeo-geonode-api-overlay,target=/opt/api-v4-overlay,readonly" \
             --env DATABASE_URL=postgis://build:build@127.0.0.1:5432/geonode \
             --env GEODATABASE_URL=postgis://build:build@127.0.0.1:5432/geonode_data \
-            --env DJANGO_SETTINGS_MODULE=geonoxt.settings_gsxt_overlay \
+            --env DJANGO_SETTINGS_MODULE=geonoxt.settings_gsxt_api_v4_overlay \
             --env NOXT_GEOSERVER_CLOUD_ENABLED=True \
             --env NOXT_MEDIA_SERVING_MODE=django \
             --env NOXT_GEONODE_OIDC_PRIVATE_KEY=api-v4-contract-test-only \
@@ -203,7 +203,7 @@ jobs:
           echo "PINNED=$PINNED" >> "$GITHUB_ENV"
           # Start the candidate with the production runtime settings before
           # shifting service traffic. The test job uses the existing lab identity.
-          gcloud run jobs update geonoxt-content-lab --project=geonoxt-dev-1 --region=us-central1 --image="$PINNED" --quiet
+          gcloud run jobs update geonoxt-content-lab --project=geonoxt-dev-1 --region=us-central1 --image="$PINNED" --update-env-vars=DJANGO_SETTINGS_MODULE=geonoxt.settings_gsxt_api_v4_overlay --quiet
           execution_output="$RUNNER_TEMP/content-lab-execution.txt"
           set +e
           gcloud run jobs execute geonoxt-content-lab --project=geonoxt-dev-1 --region=us-central1 --args="manage.py,test,geonoxt.tests.test_wcs_download,geonoxt.tests.test_cog_export,geonoxt.tests.test_document_preview,geonoxt.tests.test_gsxt_rest,geonoxt.tests.test_geoserver_roles,geonoxt.tests.test_dependency_contracts,geonode.upload.handlers.tiles3d.test_globe_placement,geonode.upload.handlers.tiles3d.test_geodetic_projection,geonoxt.tests.test_acl_geometry,geonode.upload.handlers.tiles3d.test_tileset_zip_routing,geonode.upload.handlers.tiles3d.test_content_staging,geonode.upload.handlers.tiles3d.test_dataset_creation,geonode.security.tests,--noinput" --wait --quiet >"$execution_output" 2>&1
@@ -221,7 +221,7 @@ jobs:
           if [[ "${{ steps.release.outputs.prebuilt }}" == "true" ]]; then
             revision_args+=(--revision-suffix="c${GITHUB_RUN_ID: -8}a${GITHUB_RUN_ATTEMPT}")
           fi
-          gcloud run services update geonoxt-dev-geonode --project=geonoxt-dev-1 --region=us-central1 --image="$PINNED" "${revision_args[@]}" --quiet
+          gcloud run services update geonoxt-dev-geonode --project=geonoxt-dev-1 --region=us-central1 --image="$PINNED" --update-env-vars=DJANGO_SETTINGS_MODULE=geonoxt.settings_gsxt_api_v4_overlay "${revision_args[@]}" --quiet
       - name: Summarize failed Cloud Run acceptance execution
         if: failure() && steps.content_lab_tests.outputs.execution != ''
         continue-on-error: true

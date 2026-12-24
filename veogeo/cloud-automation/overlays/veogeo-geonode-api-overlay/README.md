@@ -82,12 +82,12 @@ The HTML reference and static documentation assets use ordinary Django HTTP
 responses because they are HTML, JavaScript, CSS or files.
 
 The API implementation remains in the installable packages in this overlay.
-The Cloud Run build copies and installs those packages and injects
-`deployments/cloud-run/overlays/geonode-cloud-runtime/extra_source/geonoxt/urls_gsxt_api_v4_overlay.py`.
-`api-v4-wiring.patch` registers the apps and DRF settings, then changes only
-`ROOT_URLCONF` to select the injected composition. That module mounts v4 first,
-then preserves the existing GeoNoXT routes. The patch does not edit GeoNode or
-GeoNoXT URL/view modules.
+The Cloud Run build copies and installs those packages and injects two modules:
+`settings_gsxt_api_v4_overlay.py` registers the API apps and DRF settings, and
+`urls_gsxt_api_v4_overlay.py` composes the v4 routes with existing GeoNoXT
+routes. Cloud Run selects the settings extension with `DJANGO_SETTINGS_MODULE`;
+it imports and extends the shared `settings_gsxt_overlay` module. API v4 does
+not patch the existing settings, URL or view modules.
 
 Installing a domain package and adding its Django app to `INSTALLED_APPS` is
 the opt-in. The resource plugin requires execution tracking, and facets require

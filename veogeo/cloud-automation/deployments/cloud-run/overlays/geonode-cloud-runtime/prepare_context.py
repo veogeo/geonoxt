@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import ast
 import os
 import shutil
 import subprocess
@@ -27,11 +28,43 @@ def apply_patch(tree: Path, patch: Path) -> None:
     subprocess.run(["git", "apply", "--recount", str(patch)], cwd=tree, check=True)
 
 
-def validate_api_v4_composition(tree: Path) -> None:
-    settings = (tree / "geonoxt" / "settings_gsxt_overlay.py").read_text()
+def validate_api_v4_composition(tree: Path, api_v4_overlay: Path) -> None:
+    base_settings = (tree / "geonoxt" / "settings_gsxt_overlay.py").read_text()
+    if "veogeo_geonode_api" in base_settings:
+        raise RuntimeError("API v4 settings must stay outside the shared GeoNoXT settings module.")
+
+    settings_module = tree / "geonoxt" / "settings_gsxt_api_v4_overlay.py"
+    if not settings_module.is_file():
+        raise RuntimeError("The injected API v4 settings module is missing.")
+    settings = settings_module.read_text()
+    if "from geonoxt.settings_gsxt_overlay import *" not in settings:
+        raise RuntimeError("The API v4 settings module must extend the shared GeoNoXT settings.")
     expected_setting = 'ROOT_URLCONF = "geonoxt.urls_gsxt_api_v4_overlay"'
     if expected_setting not in settings:
         raise RuntimeError("Cloud Run settings do not select the injected API v4 URLConf.")
+
+    module = ast.parse(settings)
+    configured_apps = next(
+        (
+            ast.literal_eval(node.value)
+            for node in module.body
+            if isinstance(node, ast.Assign)
+            and any(isinstance(target, ast.Name) and target.id == "API_V4_APPS" for target in node.targets)
+        ),
+        None,
+    )
+    if not isinstance(configured_apps, (list, tuple)):
+        raise RuntimeError("The injected API v4 settings module must declare API_V4_APPS.")
+    for app in configured_apps:
+        if app == "drf_spectacular":
+            continue
+        app_module, app_config = app.rsplit(".", 1)
+        if not app_module.endswith(".apps"):
+            raise RuntimeError(f"Invalid API v4 AppConfig reference: {app}")
+        package_module = app_module.rsplit(".", 1)[0]
+        app_files = list(api_v4_overlay.glob(f"packages/*/src/{package_module}/apps.py"))
+        if len(app_files) != 1 or f"class {app_config}(" not in app_files[0].read_text():
+            raise RuntimeError(f"API v4 AppConfig does not match an installed plugin: {app}")
 
     composition = tree / "geonoxt" / "urls_gsxt_api_v4_overlay.py"
     if not composition.is_file():
@@ -40,6 +73,25 @@ def validate_api_v4_composition(tree: Path) -> None:
     legacy_urlconf = (tree / "geonoxt" / "urls_gsxt_overlay.py").read_text()
     if "veogeo_geonode_api.urls" in legacy_urlconf:
         raise RuntimeError("API v4 routes must be mounted by the injected URLConf.")
+
+
+def validate_api_v4_settings_selection(repo_root: Path, overlay_dir: Path) -> None:
+    setting_module = "geonoxt.settings_gsxt_api_v4_overlay"
+    dockerfile = (overlay_dir / "Dockerfile").read_text()
+    if f"DJANGO_SETTINGS_MODULE={setting_module}" not in dockerfile:
+        raise RuntimeError("The image build must collect assets with the API v4 settings module.")
+
+    terraform = (repo_root / "deployments" / "cloud-run" / "main.tf").read_text()
+    if f'DJANGO_SETTINGS_MODULE              = "{setting_module}"' not in terraform:
+        raise RuntimeError("Cloud Run Terraform must select the API v4 settings module.")
+
+    workflow = (repo_root / ".github" / "workflows" / "cloud-run-on-merge.yml").read_text()
+    if f"--env DJANGO_SETTINGS_MODULE={setting_module}" not in workflow:
+        raise RuntimeError("The built-image API v4 contract suite must use the API v4 settings module.")
+    for resource in ("jobs update geonoxt-content-lab", "services update geonoxt-dev-geonode"):
+        update = next((line for line in workflow.splitlines() if resource in line), "")
+        if f"--update-env-vars=DJANGO_SETTINGS_MODULE={setting_module}" not in update:
+            raise RuntimeError(f"Cloud Run {resource} must select the API v4 settings module.")
 
 
 def main() -> None:
@@ -120,8 +172,6 @@ def main() -> None:
             staging,
             overlay_dir / "taskferry-media-routes.patch",
         )
-        apply_patch(staging, overlay_dir / "api-v4-wiring.patch")
-
         # The shared runtime replaces Celery with Taskferry, so its storage
         # integration must patch that existing worker wrapper rather than use
         # the generic Celery-based GeoNoXT patch.
@@ -154,7 +204,8 @@ def main() -> None:
         apply_patch(staging, overlay_dir / "acl-test-compat.patch")
         apply_patch(staging, overlay_dir / "anonymous-permission-cache.patch")
 
-        validate_api_v4_composition(staging)
+        validate_api_v4_composition(staging, api_v4_overlay)
+        validate_api_v4_settings_selection(root, overlay_dir)
 
         shutil.rmtree(staging / "docker" / "geoserver-cloud-config", ignore_errors=True)
         shutil.copy2(root / "veogeo" / "src" / "seed-cloud-demo.sh", staging)
