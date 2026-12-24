@@ -100,6 +100,13 @@ browser header to the configured `GEOSERVER_PUBLIC_LOCATION` only. Set
 `NOXT_MAPSTORE_GEOSERVER_BEARER_ENABLED=false` to disable that rule in either
 profile.
 
+PR #429 moved the remaining API v4 settings wiring into the injected settings
+extension. Its image build and 64 API v4 contract tests passed, but the
+post-merge Cloud Run acceptance job failed (`geonoxt-content-lab-xr9nf`, one
+failed task). The workflow identity could not read Cloud Logging, so the test
+failure is not identified. The job stopped before updating the GeoNoXT service;
+the deployed API must be rechecked after the acceptance failure is diagnosed.
+
 Current Cloud Run deployment (2026-12-14): GeoNoXT source
 `e78e8e5c16d439194415bc30dfc1463e7d350fee` was rebuilt locally and deployed as
 `thumbnail-persist-from-location-e78e8e5c-20261214`. The Artifact Registry OCI
