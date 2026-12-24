@@ -1,3 +1,4 @@
+from importlib.util import find_spec
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -27,6 +28,16 @@ class OpenAPIDocumentationTests(SimpleTestCase):
         self.assertNotIn("/schema/{collection}/", schema["paths"])
         self.assertIn("/metadata/form-schema/", schema["paths"])
         self.assertTrue(any(path in schema["paths"] for path in ("/resources/{pk}/thumbnail/", "/resources/{id}/thumbnail/")))
+        if (
+            find_spec("geonoxt") is not None
+            and find_spec("geonoxt.oidc_logout") is not None
+        ):
+            self.assertIn("/o/.well-known/openid-configuration/", schema["paths"])
+            discovery = schema["paths"][
+                "/o/.well-known/openid-configuration/"
+            ]["get"]["responses"]["200"]["content"]
+            self.assertIn("application/json", discovery)
+            self.assertNotIn("application/vnd.api+json", discovery)
         content = schema["paths"]["/datasets/"]["get"]["responses"]["200"]["content"]
         self.assertIn("application/vnd.api+json", content)
         path = "/reqrules/"

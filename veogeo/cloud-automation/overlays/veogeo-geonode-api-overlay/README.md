@@ -78,6 +78,11 @@ representations.
 OpenAPI documents, discovery documents and JSON Schemas are also served through
 DRF `Response`, with their standard document structure and media types. They
 are not JSON:API resource documents, so they do not receive a `data` envelope.
+The Cloud Run OIDC discovery endpoint at `/api/v4/o/.well-known/openid-configuration/`
+uses `APIView` and `JSONRenderer` while preserving the provider's standard
+`application/json` document. It has no collection filters. The OAuth2/OIDC
+protocol endpoints delegated to Django OAuth Toolkit keep their protocol
+contracts and remain outside the resource API serializers.
 The HTML reference and static documentation assets use ordinary Django HTTP
 responses because they are HTML, JavaScript, CSS or files.
 

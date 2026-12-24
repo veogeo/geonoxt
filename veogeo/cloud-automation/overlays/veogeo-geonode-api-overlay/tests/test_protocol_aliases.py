@@ -1,10 +1,18 @@
 """Check protocol aliases and the GeoNoXT-owned request-rules endpoint."""
 
+import json
 from importlib.util import find_spec
+from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import patch
 
-from django.test import RequestFactory, SimpleTestCase
+from django.apps import apps
+from django.http import HttpResponse, HttpResponseNotFound
+from django.middleware.common import CommonMiddleware
+from django.test import RequestFactory, SimpleTestCase, override_settings
 from django.urls import resolve
+from rest_framework.response import Response as DRFResponse
+from rest_framework.views import APIView
 
 from veogeo_geonode_api.request_rules import RequestRulesView
 
@@ -46,6 +54,72 @@ class ProtocolAliasTests(SimpleTestCase):
                 old = resolve(f"/o/{suffix}").func
                 new = resolve(f"/api/v4/o/{suffix}").func
                 self.assertIs(old.view_class, new.view_class)
+        discovery = resolve("/api/v4/o/.well-known/openid-configuration/").func
+        self.assertTrue(issubclass(discovery.view_class, APIView))
+
+    @override_settings(SITEURL="https://geonoxt.example", APPEND_SLASH=True)
+    def test_cloud_run_oidc_discovery_returns_drf_json_and_preserves_protocol_document(self):
+        if find_spec("geonoxt") is None or find_spec("geonoxt.oidc_logout") is None:
+            self.skipTest("Cloud Run OIDC module is not installed")
+
+        from geonoxt.oidc_logout import GeoNodeOIDCDiscoveryView
+
+        document = {
+            "issuer": "https://geonoxt.example/o/",
+            "authorization_endpoint": "https://geonoxt.example/o/authorize/",
+            "token_endpoint": "https://geonoxt.example/o/token/",
+        }
+        provider_response = HttpResponse(
+            json.dumps(document), status=200, content_type="application/json"
+        )
+        provider_response["Access-Control-Allow-Origin"] = "https://client.example"
+        request = RequestFactory().get("/api/v4/o/.well-known/openid-configuration/")
+
+        with patch(
+            "geonoxt.oidc_logout.ConnectDiscoveryInfoView.as_view",
+            return_value=lambda _request: provider_response,
+        ):
+            response = GeoNodeOIDCDiscoveryView.as_view()(request)
+
+        self.assertIsInstance(response, DRFResponse)
+        response.render()
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response["Content-Type"].split(";")[0], "application/json")
+        self.assertEqual(response["Access-Control-Allow-Origin"], "https://client.example")
+        self.assertEqual(
+            json.loads(response.content),
+            {**document, "end_session_endpoint": "https://geonoxt.example/o/logout/"},
+        )
+
+    def test_v4_special_oidc_routes_without_slash_redirect_to_canonical_routes(self):
+        if find_spec("geonoxt") is None or find_spec("geonoxt.oidc_logout") is None:
+            self.skipTest("Cloud Run OIDC module is not installed")
+        for path in (
+            "/api/v4/o/.well-known/openid-configuration",
+            "/api/v4/o/logout",
+        ):
+            with self.subTest(path=path):
+                request = RequestFactory().get(path)
+                response = CommonMiddleware(
+                    lambda _request: HttpResponseNotFound()
+                ).process_response(request, HttpResponseNotFound())
+
+                self.assertIn(response.status_code, (301, 308))
+                self.assertEqual(response["Location"], f"{path}/")
+
+    def test_installed_v4_packages_do_not_use_django_jsonresponse(self):
+        violations = []
+        for app_config in apps.get_app_configs():
+            if not app_config.name.startswith("veogeo_geonode_api"):
+                continue
+            v4_source = Path(app_config.path) / "api" / "v4"
+            if not v4_source.is_dir():
+                continue
+            for path in v4_source.rglob("*.py"):
+                if "JsonResponse" in path.read_text(encoding="utf-8"):
+                    violations.append(str(path))
+
+        self.assertEqual(violations, [])
 
     def test_session_and_mapstore_aliases_keep_the_same_handler(self):
         for previous, current in (
