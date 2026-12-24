@@ -8,6 +8,7 @@ from oauth2_provider.urls import app_name as oauth2_app_name, base_urlpatterns, 
 
 from .discovery import discover_plugins
 from .oauth_aliases import V4AuthorizationView
+from .request_rules import RequestRulesView
 from .schema import ApiDiscoveryView, describe_collections
 
 plugins = discover_plugins()
@@ -36,14 +37,16 @@ urlpatterns.extend([
     ], oauth2_app_name), namespace="oauth2_provider_v4")),
     path("api-auth/", include(("rest_framework.urls", "rest_framework"), namespace="rest_framework_v4")),
 ])
+
+# The canonical v4 request-rules contract is owned by this API package.
+urlpatterns.append(path("reqrules", RequestRulesView.as_view(), name="api-v4-request-rules"))
+
 if "geonode_mapstore_client" in settings.INSTALLED_APPS:
     from geonode_mapstore_client.noxt.oidc import OIDCClientConfigView
-    from geonode_mapstore_client.views import RequestConfigurationView
 
-    urlpatterns.extend([
-        path("reqrules", RequestConfigurationView.as_view(), name="api-v4-request-rules"),
-        re_path(r"^oidc/config/?$", OIDCClientConfigView.as_view(), name="api-v4-mapstore-oidc-config"),
-    ])
+    urlpatterns.append(
+        re_path(r"^oidc/config/?$", OIDCClientConfigView.as_view(), name="api-v4-mapstore-oidc-config")
+    )
 for _app_config, plugin in plugins:
     urlpatterns.append(
         path(

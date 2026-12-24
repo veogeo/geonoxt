@@ -47,12 +47,13 @@ SPECTACULAR_SETTINGS = {
 }
 ROOT_URLCONF = "geonoxt.urls_gsxt_api_v4_overlay"
 
-# MapStore applies its active OIDC token only to the configured GeoServer host.
-# VM/Compose can disable this rule at runtime.
-NOXT_MAPSTORE_GEOSERVER_BEARER_ENABLED = (
+# API v4 and the legacy MapStore rule source use the active OIDC token only on
+# the configured GeoServer host. VM/Compose can disable this rule at runtime.
+NOXT_GEOSERVER_BEARER_ENABLED = (
     os.getenv("NOXT_MAPSTORE_GEOSERVER_BEARER_ENABLED", "true").strip().lower()
     in {"1", "true", "yes", "on"}
 )
+NOXT_MAPSTORE_GEOSERVER_BEARER_ENABLED = NOXT_GEOSERVER_BEARER_ENABLED
 if NOXT_MAPSTORE_GEOSERVER_BEARER_ENABLED:
     REQUEST_CONFIGURATION_RULES_HANDLERS = [
         *globals().get("REQUEST_CONFIGURATION_RULES_HANDLERS", []),

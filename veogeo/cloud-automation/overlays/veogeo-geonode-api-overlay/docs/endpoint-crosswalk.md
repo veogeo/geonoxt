@@ -102,7 +102,7 @@ el serializer, los permisos o el handler pueden restringirla más.
 | `GET /api/ows_endpoints/` | GeoNode core, `geonode.proxy.OWSListView` | `GET /api/v4/ows-endpoints/`. En el procesador WMS, leer `data[].attributes.service` y `data[].attributes.url`. Las URLs se publican sin credenciales. Enviar Bearer por cabecera al servicio protegido. |
 | `/api/roles`, `/api/adminRole`, `/api/users`, `/api/o/v4/tokeninfo` | Integración GeoServer | Adaptadores bajo `/api/v4/identity/`; deben probarse con el cliente correspondiente. |
 | `/o/` (authorize/token/JWKS/introspect/userinfo/logout según instalación) | Proveedor OAuth/OIDC | Protocolo que permanece con su URL y no se elimina al retirar Tastypie. |
-| `/api/v2/reqrules`, `/api/v2/oidc/config` | MapStore y variante GeoNoXT instalada | `/api/v4/reqrules` existe hoy como alias GeoNoXT a la vista de MapStore; su futura implementación debe ser API propia de GeoNoXT para la SPA autónoma. `/api/v4/oidc/config` sigue la vista de la variante MapStore. Ver [inventario y decisión de MapStore](mapstore-consumers.md). |
+| `/api/v2/reqrules`, `/api/v2/oidc/config` | MapStore y variante GeoNoXT instalada | `/api/v4/reqrules` sin barra final es `RequestRulesView` nativa de GeoNoXT y apunta sus reglas a `/api/v4`; `/api/v4/reqrules/` con barra final sigue siendo del plugin MapStore. V2 sigue intacta para el cliente actual. `/api/v4/oidc/config` continúa usando la vista de la variante MapStore. Ver [inventario de consumidores](mapstore-consumers.md). |
 
 Las diferencias contractuales intencionales son acotadas: la creación acepta
 sólo tipos con manager/plugin v4 registrado; no ofrece creación polimórfica
