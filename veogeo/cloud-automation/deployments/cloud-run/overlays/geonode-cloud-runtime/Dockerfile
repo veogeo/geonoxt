@@ -21,7 +21,7 @@ RUN find /etc/apt -type f \( -name '*.list' -o -name '*.sources' \) -exec sed -i
     curl=8.18.0-1ubuntu2.8 \
     wget=1.25.0-2ubuntu4.4 \
     unzip=6.0-29ubuntu1 \
-    libc-bin=2.43-2ubuntu2.8 \
+    libc-bin=2.43-2ubuntu2.9 \
     dirmngr=2.4.8-4ubuntu3.2 \
     gnupg=2.4.8-4ubuntu3.2 \
     gnupg-l10n=2.4.8-4ubuntu3.2 \
@@ -32,7 +32,7 @@ RUN find /etc/apt -type f \( -name '*.list' -o -name '*.sources' \) -exec sed -i
     gpgconf=2.4.8-4ubuntu3.2 \
     gpg-wks-client=2.4.8-4ubuntu3.2 \
     gpgsm=2.4.8-4ubuntu3.2 \
-    locales=2.43-2ubuntu2.8 \
+    locales=2.43-2ubuntu2.9 \
     netcat-openbsd=1.234-1 \
     && sed -i -e 's/# C.UTF-8 UTF-8/C.UTF-8 UTF-8/' /etc/locale.gen \
     && locale-gen \
