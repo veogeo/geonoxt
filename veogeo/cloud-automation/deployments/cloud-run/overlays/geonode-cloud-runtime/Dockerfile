@@ -84,7 +84,7 @@ RUN PIP_BUILD_CONSTRAINT=/opt/noxt-python-constraints.txt python -m pip install 
 # wheel. Cloud Run still uses the standard WhiteNoise manifest storage.
 RUN DATABASE_URL=postgresql://build:build@127.0.0.1:5432/geonode \
     GEODATABASE_URL=postgresql://build:build@127.0.0.1:5432/geonode_data \
-    DJANGO_SETTINGS_MODULE=geonoxt.settings_gsxt_overlay \
+    DJANGO_SETTINGS_MODULE=geonoxt.settings_gsxt_api_v4_overlay \
     CACHE_BUSTING_STATIC_ENABLED=True \
     VEOGEO_DJANGO_STORAGES='{"default":{"BACKEND":"django.core.files.storage.FileSystemStorage"},"media":{"BACKEND":"django.core.files.storage.FileSystemStorage"},"datasets":{"BACKEND":"django.core.files.storage.FileSystemStorage"},"legacy_assets":{"BACKEND":"django.core.files.storage.FileSystemStorage"},"staticfiles":{"BACKEND":"geonoxt_staticfiles_build.BuildManifestStaticFilesStorage"}}' \
     NOXT_GEOSERVER_CLOUD_ENABLED=True \

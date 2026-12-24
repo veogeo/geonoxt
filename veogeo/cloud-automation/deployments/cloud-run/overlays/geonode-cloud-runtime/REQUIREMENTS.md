@@ -8,7 +8,7 @@ Este documento reúne las instrucciones explícitas del usuario para el trabajo 
 - El usuario ejecuta el build/publicación de MapStore con GitHub Actions. No hacer un build local de MapStore; usar el artefacto que el usuario indique como publicado.
 - Los cambios de GeoServer Cloud pertenecen a su overlay correspondiente. No trasladarlos al código base de GeoNoXT.
 - Los cambios de API v4 pertenecen a su overlay de API v4.
-- `geonoxt/settings_gsxt_overlay.py` contiene configuración necesaria. Preservar y reconciliar sus reglas existentes; no reemplazar el módulo por una versión simplificada ni duplicar implementaciones divergentes.
+- `geonoxt/settings_gsxt_overlay.py` contiene configuración necesaria. Preservar y reconciliar sus reglas existentes; no reemplazarlo ni duplicar implementaciones divergentes. Las ampliaciones específicas de API v4 deben vivir en un módulo de settings overlay aparte que importe la configuración común.
 - No hacer stage, commit ni revert de cambios preexistentes del usuario.
 
 ## Build y despliegue
@@ -24,7 +24,7 @@ Este documento reúne las instrucciones explícitas del usuario para el trabajo 
 - **Taskferry debe estar activo en ambos entornos.** En Compose, Taskferry usa el backend Celery con Redis. En Cloud Run, Taskferry usa Google Cloud Tasks. No omitir Taskferry ni volver a enrutar las tareas de Compose directamente por fuera de él.
 - **En Cloud Run, WhiteNoise sirve `/static/` desde la imagen.** `STATIC_ROOT` es `/usr/src/geonode/staticfiles/` y se llena con `collectstatic` durante el Docker build. No montar `STATIC_ROOT` en GCSFuse ni ejecutar `invoke statics` como parte del bootstrap. GCSFuse se reserva para medios subidos y Assets; no registrar una ruta Django adicional para estáticos. Compose conserva su enrutamiento estático local ya existente.
 - Mantener configuración de runtime en variables de entorno; no crear dos builds con comportamiento distinto.
-- Unificar el uso de `settings_gsxt_overlay.py`, preservando sus opciones de GeoServer Cloud, medios, impresión, API v4, autenticación de MapStore y sesiones OIDC que correspondan.
+- Reutilizar `settings_gsxt_overlay.py` como base común, preservando sus opciones de GeoServer Cloud, medios, impresión, autenticación de MapStore y sesiones OIDC. La API v4 agrega su configuración desde un settings overlay inyectado y no edita el módulo base.
 
 ## Proveedor OIDC y ubicación de cambios
 

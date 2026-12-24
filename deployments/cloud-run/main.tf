@@ -306,7 +306,7 @@ locals {
 
   geonode_runtime_env = {
     SITEURL                             = var.geonode_site_url
-    DJANGO_SETTINGS_MODULE              = "geonoxt.settings_gsxt_overlay"
+    DJANGO_SETTINGS_MODULE              = "geonoxt.settings_gsxt_api_v4_overlay"
     GEONODE_INSTANCE_NAME               = "geonode"
     GEONODE_LB_HOST_IP                  = "localhost"
     GEONODE_LB_PORT                     = "80"

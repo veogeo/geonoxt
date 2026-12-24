@@ -84,11 +84,13 @@ OAuth access, refresh, and ID tokens, clears the Django session, and accepts
 only the configured GeoServer WebUI post-logout URL.
 
 API v4 source stays in separately installable packages. During context
-materialization, the build installs those packages and copies an overlay-owned
-root URLConf that composes `/api/v4/` ahead of the existing GeoNoXT URLConf.
-`api-v4-wiring.patch` adds app and DRF settings, then selects that injected
-root module with a single `ROOT_URLCONF` setting. Existing GeoNode and GeoNoXT
-view/URL files are not edited for v4 routing.
+materialization, the build installs those packages and copies two overlay-owned
+modules: a settings extension and a root URLConf. Cloud Run selects the
+extension through `DJANGO_SETTINGS_MODULE`; it imports the shared
+`settings_gsxt_overlay` module and adds the API apps, DRF schema settings, and
+the API v4 root URLConf. That URLConf composes `/api/v4/` ahead of the existing
+GeoNoXT URLConf. The shared settings and existing GeoNode/GeoNoXT view and URL
+files stay untouched by API v4 wiring.
 
 The image exposes API v4 under `/api/v4/`, including
 `/api/v4/openapi.json`, `/api/v4/swagger/`, and `/api/v4/redoc/`. It leaves
