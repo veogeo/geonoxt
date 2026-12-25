@@ -3,12 +3,13 @@
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from django.test import RequestFactory, SimpleTestCase
+from django.test import RequestFactory, SimpleTestCase, override_settings
 from django.urls import NoReverseMatch
 
 from veogeo_geonode_api_assets.api.v4 import views as asset_views
 
 
+@override_settings(ALLOWED_HOSTS=["testserver"])
 class AssetRepresentationTests(SimpleTestCase):
     def setUp(self):
         self.request = RequestFactory().get("/api/v4/assets/39/")
