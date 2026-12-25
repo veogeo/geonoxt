@@ -3,7 +3,7 @@ from urllib.parse import urlencode
 from django.conf import settings
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.http import Http404
-from django.urls import reverse
+from django.urls import NoReverseMatch, reverse
 from geonode.assets.handlers import asset_handler_registry
 from geonode.assets.models import Asset
 from geonode.assets.utils import get_perms_response, is_asset_deletable
@@ -32,12 +32,18 @@ def _serialize(request, asset):
         "asset-type": type(real).__name__, "created": asset.created,
         "deletable": is_asset_deletable(asset),
     }
-    if hasattr(real, "location"):
-        attributes["location"] = real.location
+    owner = {"data": {"type": "users", "id": str(asset.owner_id)}}
+    try:
+        owner_path = reverse("veogeo_users_v4:user-detail", kwargs={"pk": asset.owner_id})
+    except NoReverseMatch:
+        # The asset plugin can be installed without the optional users plugin.
+        pass
+    else:
+        owner["links"] = {"related": request.build_absolute_uri(owner_path)}
     detail_path = reverse("veogeo_assets_v4:asset-detail", kwargs={"pk": asset.pk})
     return {
         "type": "assets", "id": str(asset.pk), "attributes": attributes,
-        "relationships": {"owner": {"data": {"type": "users", "id": str(asset.owner_id)}}},
+        "relationships": {"owner": owner},
         "links": {
             "self": request.build_absolute_uri(detail_path),
             "download": request.build_absolute_uri(reverse("veogeo_assets_v4:asset-download", kwargs={"pk": asset.pk})),

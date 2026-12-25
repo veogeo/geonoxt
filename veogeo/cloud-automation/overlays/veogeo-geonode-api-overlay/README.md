@@ -269,6 +269,8 @@ viewsets' effective HTTP methods. See `docs/upload-settings-contracts.md`.
 Asset lists/details and metadata PUT/PATCH are available at `/api/v4/assets/`;
 download/link actions go through GeoNode's registered handlers, and deletion
 uses the asset lifecycle signals after permission and protected-asset checks.
+Asset response fields and privacy boundaries are documented in
+`docs/asset-contract.md`.
 Style lists and details are available at `/api/v4/styles/`; visibility follows
 the permissions on associated datasets, and SLD bodies are returned only for
 detail requests. See `docs/styles-contract.md` for field and filter mappings.
