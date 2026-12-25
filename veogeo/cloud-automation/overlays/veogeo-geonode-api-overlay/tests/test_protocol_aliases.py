@@ -7,6 +7,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 from django.apps import apps
+from django.contrib.auth.models import AnonymousUser
 from django.http import HttpResponse, HttpResponseNotFound
 from django.middleware.common import CommonMiddleware
 from django.test import RequestFactory, SimpleTestCase, override_settings
@@ -26,6 +27,11 @@ class _JSONAPIProbeView(JSONAPIErrorMixin, APIView):
 
 
 class ProtocolAliasTests(SimpleTestCase):
+    @override_settings(TEMPLATES=[{
+        "BACKEND": "django.template.backends.django.DjangoTemplates",
+        "APP_DIRS": True,
+        "OPTIONS": {"context_processors": []},
+    }])
     def test_jsonapi_views_offer_browsable_api_without_changing_jsonapi(self):
         view = _JSONAPIProbeView.as_view()
 
@@ -45,9 +51,14 @@ class ProtocolAliasTests(SimpleTestCase):
         )
         self.assertEqual(json_response.data, {"jsonapi": {"version": "1.1"}, "data": []})
 
+    @override_settings(TEMPLATES=[{
+        "BACKEND": "django.template.backends.django.DjangoTemplates",
+        "APP_DIRS": True,
+        "OPTIONS": {"context_processors": []},
+    }])
     def test_request_rules_support_browsable_api(self):
         request = RequestFactory().get("/api/v4/reqrules/", HTTP_ACCEPT="text/html")
-        request.user = SimpleNamespace(is_authenticated=False)
+        request.user = AnonymousUser()
         response = RequestRulesView.as_view()(request)
         response.render()
 
