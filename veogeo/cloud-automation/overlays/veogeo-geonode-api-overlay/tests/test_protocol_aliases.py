@@ -7,6 +7,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 from django.apps import apps
+from django.contrib.auth.models import AnonymousUser
 from django.http import HttpResponse, HttpResponseNotFound
 from django.middleware.common import CommonMiddleware
 from django.test import RequestFactory, SimpleTestCase, override_settings
@@ -14,10 +15,57 @@ from django.urls import resolve
 from rest_framework.response import Response as DRFResponse
 from rest_framework.views import APIView
 
+from veogeo_geonode_api.http import JSONAPIErrorMixin, JSONAPIRenderer
 from veogeo_geonode_api.request_rules import RequestRulesView
 
 
+class _JSONAPIProbeView(JSONAPIErrorMixin, APIView):
+    renderer_classes = [JSONAPIRenderer]
+
+    def get(self, request):
+        return DRFResponse({"jsonapi": {"version": "1.1"}, "data": []})
+
+
 class ProtocolAliasTests(SimpleTestCase):
+    @override_settings(TEMPLATES=[{
+        "BACKEND": "django.template.backends.django.DjangoTemplates",
+        "APP_DIRS": True,
+        "OPTIONS": {"context_processors": []},
+    }])
+    def test_jsonapi_views_offer_browsable_api_without_changing_jsonapi(self):
+        view = _JSONAPIProbeView.as_view()
+
+        html_response = view(RequestFactory().get("/api/v4/example/", HTTP_ACCEPT="text/html"))
+        html_response.render()
+        self.assertEqual(html_response.status_code, 200)
+        self.assertEqual(html_response["Content-Type"].split(";")[0], "text/html")
+        self.assertIn(b"Django REST framework", html_response.content)
+
+        json_response = view(RequestFactory().get(
+            "/api/v4/example/", HTTP_ACCEPT="application/vnd.api+json"
+        ))
+        json_response.render()
+        self.assertEqual(json_response.status_code, 200)
+        self.assertEqual(
+            json_response["Content-Type"].split(";")[0], "application/vnd.api+json"
+        )
+        self.assertEqual(json_response.data, {"jsonapi": {"version": "1.1"}, "data": []})
+
+    @override_settings(TEMPLATES=[{
+        "BACKEND": "django.template.backends.django.DjangoTemplates",
+        "APP_DIRS": True,
+        "OPTIONS": {"context_processors": []},
+    }])
+    def test_request_rules_support_browsable_api(self):
+        request = RequestFactory().get("/api/v4/reqrules/", HTTP_ACCEPT="text/html")
+        request.user = AnonymousUser()
+        response = RequestRulesView.as_view()(request)
+        response.render()
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response["Content-Type"].split(";")[0], "text/html")
+        self.assertIn(b"Django REST framework", response.content)
+
     def test_oauth_provider_aliases_keep_the_same_handler(self):
         for suffix in (
             "token/", "revoke_token/", "introspect/",

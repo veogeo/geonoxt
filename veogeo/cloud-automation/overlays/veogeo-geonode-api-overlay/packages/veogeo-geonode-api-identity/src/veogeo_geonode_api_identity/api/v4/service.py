@@ -11,7 +11,7 @@ from oauth2_provider.models import get_access_token_model
 from rest_framework.exceptions import ValidationError
 from rest_framework.parsers import FormParser, JSONParser
 from rest_framework.permissions import BasePermission
-from rest_framework.renderers import JSONRenderer
+from rest_framework.renderers import BrowsableAPIRenderer, JSONRenderer
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from veogeo_geonode_api.http import V4ExceptionMixin
@@ -29,7 +29,7 @@ class IsIdentityService(BasePermission):
 
 class IdentityServiceView(V4ExceptionMixin, APIView):
     permission_classes = [IsIdentityService]
-    renderer_classes = [JSONRenderer]
+    renderer_classes = [JSONRenderer, BrowsableAPIRenderer]
 
     def finalize_response(self, request, response, *args, **kwargs):
         response = super().finalize_response(request, response, *args, **kwargs)
