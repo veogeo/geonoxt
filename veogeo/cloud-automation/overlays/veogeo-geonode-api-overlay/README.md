@@ -73,7 +73,11 @@ Resource and action JSON endpoints are DRF views returning DRF `Response`.
 Routes that represent JSON:API resources use the shared JSON:API 1.1 renderer
 and `application/vnd.api+json`; collection filters, sort fields and pagination
 are declared per collection and documented in the collection schema and
-OpenAPI. File and XML endpoints use response types suited to those
+OpenAPI. Those DRF APIViews also offer `BrowsableAPIRenderer` when the caller
+requests `text/html`, so opening a collection in a browser shows the DRF page
+instead of a raw JSON viewer. JSON:API remains the API representation for
+clients that request it; HTML negotiation does not bypass visibility or write
+permissions. File and XML endpoints use response types suited to those
 representations.
 OpenAPI documents, discovery documents and JSON Schemas are also served through
 DRF `Response`, with their standard document structure and media types. They
@@ -82,7 +86,8 @@ The Cloud Run OIDC discovery endpoint at `/api/v4/o/.well-known/openid-configura
 uses `APIView` and `JSONRenderer` while preserving the provider's standard
 `application/json` document. It has no collection filters. The OAuth2/OIDC
 protocol endpoints delegated to Django OAuth Toolkit keep their protocol
-contracts and remain outside the resource API serializers.
+contracts and remain outside the resource API serializers. OIDC discovery
+remains protocol JSON rather than the browsable resource API.
 The HTML reference and static documentation assets use ordinary Django HTTP
 responses because they are HTML, JavaScript, CSS or files.
 

@@ -11,7 +11,7 @@ from django.utils.module_loading import import_string
 from drf_spectacular.utils import extend_schema
 from rest_framework import serializers
 from rest_framework.permissions import AllowAny
-from rest_framework.renderers import JSONRenderer
+from rest_framework.renderers import BrowsableAPIRenderer, JSONRenderer
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -117,7 +117,7 @@ class RequestRulesView(V4ExceptionMixin, APIView):
     """Return request rules using GeoNoXT's API v4 contract, independently of MapStore."""
 
     permission_classes = [AllowAny]
-    renderer_classes = [JSONRenderer]
+    renderer_classes = [JSONRenderer, BrowsableAPIRenderer]
     openapi_response_serializers = {200: RequestRulesDocumentSerializer}
 
     @extend_schema(responses={200: RequestRulesDocumentSerializer})

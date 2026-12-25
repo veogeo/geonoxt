@@ -1,7 +1,7 @@
 """Shared HTTP contract for the v4 plugins."""
 
 from rest_framework.parsers import JSONParser
-from rest_framework.renderers import JSONRenderer
+from rest_framework.renderers import BrowsableAPIRenderer, JSONRenderer
 from rest_framework.views import exception_handler
 
 
@@ -22,6 +22,12 @@ class V4ExceptionMixin:
 
 class JSONAPIErrorMixin(V4ExceptionMixin):
     parser_classes = [JSONAPIParser, JSONParser]
+
+    def get_renderers(self):
+        renderers = super().get_renderers()
+        if not any(isinstance(renderer, BrowsableAPIRenderer) for renderer in renderers):
+            renderers.append(BrowsableAPIRenderer())
+        return renderers
 
     def handle_exception(self, exc):
         response = super().handle_exception(exc)
