@@ -133,6 +133,11 @@ def main():
             raise SystemExit("Invalid Git reference")
     current = read_lock(args.head)
     previous = read_lock(args.before)
+    # A new GeoServer Cloud pin needs a fresh GeoNoXT image and runtime checks.
+    # Reusing the previous image would leave the GeoNoXT build unpublished.
+    if current.get("geoserver_cloud") != previous.get("geoserver_cloud"):
+        print("prebuilt=false")
+        return
     image = current.get("build", {}).get("prebuilt_image")
     if not image:
         print("prebuilt=false")
