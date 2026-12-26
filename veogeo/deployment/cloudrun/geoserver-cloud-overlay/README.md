@@ -18,6 +18,8 @@ project, region, and Artifact Registry repository:
 Then run `veogeo/deployment/cloudrun/geoserver-cloud-overlay/build-and-push.sh`.
 It targets `linux/amd64` for Cloud Run, publishes all eight images under the
 same immutable tag, and verifies the GeoNoXT file in each service image.
-Update both `geoserver_cloud_image_tag` and
-`geoserver_cloud_base_image_tag` to that same tag in the Cloud Run OpenTofu
-configuration before applying the full plan.
+The tag fields in `veogeo/cloud-automation/deployments/cloud-run/deployment-profile.tfvars`
+are rolling local/legacy preferences. The maintained Cloud Run configuration
+uses the image digests in `deployments/cloud-run/overlays/geonode-cloud-runtime/environment.lock.json`.
+Promote a new GeoServer build by verifying its source tag and updating that
+release lock through a GeoNoXT PR before applying the Cloud Run plan.
