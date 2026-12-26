@@ -4,7 +4,7 @@ This local Compose deployment is maintained under `veogeo/deployment`; it does n
 
 GeoNode and GeoServer Cloud share the existing GeoNode PostGIS server. GeoNode keeps its `geonode` and `geonode_data` databases; GeoServer Cloud keeps its catalog and ACL in the separate `geoserver` database, under the `pgconfig` and `acl` schemas. GeoServer Cloud’s JNDI PostGIS datasource points to GeoNode’s `geonode_data` database. The launcher materializes and adjusts ignored local copies of GeoServer Cloud Compose files, leaving the upstream checkout untouched.
 
-The `NOXT_GEOSERVER_CLOUD_TAG` value in `.env.geoserver-cloud` selects one immutable GeoServer Cloud build for all Cloud images. The maintained local sample is pinned to `cn-vg-3517e31737c098424f89d87224c99ba2039d93ef`, published by the successful [manual Actions build](https://github.com/veogeo/geoserver-cloud/actions/runs/49404532276). Bearer JWT validation is packaged in each GeoServer service image and is controlled by `NOXT_GEOSERVER_CLOUD_BEARER_AUTH_ENABLED`; the tracked example and overlay default to `false`. Set it to `true` in your local `.env.geoserver-cloud` to enable validation with a configured JWT issuer.
+The local Compose samples set `NOXT_GEOSERVER_CLOUD_TAG=latest`, the moving multi-architecture GHCR tag published after a successful `cn-vg` build. Pull the images again to pick up a newer build; an existing container does not update when the tag moves. Set `NOXT_GEOSERVER_CLOUD_TAG=cn-vg-<full SHA>` and the matching gateway image when you need a reproducible local run. Cloud Run uses the independently verified image digests in `environment.lock.json`. Bearer JWT validation is packaged in each GeoServer service image and is controlled by `NOXT_GEOSERVER_CLOUD_BEARER_AUTH_ENABLED`; the tracked example and overlay default to `false`. Set it to `true` in your local `.env.geoserver-cloud` to enable validation with a configured JWT issuer.
 
 Authentication components are separate: the inherited `geonode-oauth2` setting is forced off by this deployment; interactive OIDC login is enabled only in WebUI; and service-side Bearer JWT validation protects API and OGC requests. Keep the `GEOSERVER_SECURITY_GEONODE_ENABLED=false` override while the upstream Cloud default remains `true`. See [authentication and overlay transition notes](OVERLAY-TO-HARD-FORK.md) before removing or replacing deployment overlays.
 
@@ -39,7 +39,7 @@ From the GeoNode repository root, start the stack with:
 ./veogeo/deployment/compose.sh up -d
 ```
 
-After a new GeoServer Cloud image build has been published and its tag is set in `.env.geoserver-cloud`, refresh the Cloud services from GHCR without restarting their dependencies:
+After a new GeoServer Cloud image build has been published, refresh the Cloud services from GHCR without restarting their dependencies:
 
 ```sh
 ./veogeo/deployment/compose.sh up -d --pull always --no-deps config acl geoserver webui wfs wms wcs wps restconfig gwc

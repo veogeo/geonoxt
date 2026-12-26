@@ -26,6 +26,14 @@ already deployed GeoServer pins. GeoServer service updates attempt to
 restore previously updated images on failure. Inspect Cloud Run revisions
 and logs if a rollback fails. Review Cloud Run readiness after deployment.
 
+Local Compose examples and the legacy tag fields in `deployment-profile.tfvars`
+use the moving GHCR `latest` tag, so those files need no new SHA after each
+GeoServer build. The current Cloud Run Terraform module does not consume those
+tag fields. Cloud Run services use the immutable digests in
+`environment.lock.json`; moving `latest` does not update a running Cloud Run
+revision. Promote a new GeoServer build through the verified release lock and
+GeoNoXT PR before deploying it to Cloud Run.
+
 ## Access and secrets
 
 Google authentication uses Workload Identity Federation restricted to

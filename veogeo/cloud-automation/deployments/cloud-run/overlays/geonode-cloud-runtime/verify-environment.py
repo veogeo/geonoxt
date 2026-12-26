@@ -54,16 +54,19 @@ for package, version in LOCK["build"]["apt_packages"]["packages"].items():
     )
 
 cloud = LOCK["geoserver_cloud"]
+rolling_repository = "ghcr.io/veogeo"
+rolling_tag = "latest"
 for key, value in (
-    ("NOXT_GEOSERVER_CLOUD_TAG", cloud["compose_tag"]),
-    ("NOXT_GEOSERVER_CLOUD_CONFIG_IMAGE", cloud["compose_config_image"]),
-    ("NOXT_GEOSERVER_CLOUD_GATEWAY_IMAGE", cloud["compose_gateway_image"]),
+    ("NOXT_GEOSERVER_CLOUD_REPOSITORY", rolling_repository),
+    ("NOXT_GEOSERVER_CLOUD_TAG", rolling_tag),
+    ("NOXT_GEOSERVER_CLOUD_CONFIG_IMAGE", f"{rolling_repository}/geoserver-cloud-config:{rolling_tag}"),
+    ("NOXT_GEOSERVER_CLOUD_GATEWAY_IMAGE", f"{rolling_repository}/geoserver-cloud-gateway:{rolling_tag}"),
     ("NOXT_GEOSERVER_CLOUD_ACL_IMAGE", cloud["cloud_run_acl_image"]),
 ):
     require(re.search(rf"^{key}={re.escape(value)}$", storage_env, re.MULTILINE) is not None,
             f"{key} in local-storage.env.example differs from the lock")
-require(cloud["compose_config_image"] in storage_compose or "NOXT_GEOSERVER_CLOUD_CONFIG_IMAGE" in storage_compose,
-        "the storage profile must use the pinned GeoServer Cloud Config image")
+require("NOXT_GEOSERVER_CLOUD_CONFIG_IMAGE" in storage_compose,
+        "the storage profile must use the configured GeoServer Cloud Config image")
 require(cloud["cloud_run_acl_image"] in storage_compose or "NOXT_GEOSERVER_CLOUD_ACL_IMAGE" in storage_compose,
         "the storage profile must use the pinned GeoServer Cloud ACL image")
 require("geonode/geoserver" not in storage_compose and "kartoza/geoserver" not in storage_compose,
@@ -79,9 +82,9 @@ require(
 )
 for variable in ("geoserver_cloud_image_tag", "geoserver_cloud_base_image_tag"):
     require(
-        re.search(rf'^{variable}\s*=\s*"{re.escape(cloud["compose_tag"])}"$', terraform, re.MULTILINE)
+        re.search(rf'^{variable}\s*=\s*"{rolling_tag}"$', terraform, re.MULTILINE)
         is not None,
-        f"{variable} in terraform.auto.tfvars differs from the GeoServer Cloud lock",
+        f"{variable} in deployment-profile.tfvars must use the rolling GeoServer Cloud tag",
     )
 acl_tag = cloud["cloud_run_acl_image"].rsplit(":", 1)[1]
 require(
