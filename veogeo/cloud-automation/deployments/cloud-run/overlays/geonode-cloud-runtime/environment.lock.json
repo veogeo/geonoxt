@@ -58,25 +58,25 @@
   },
   "geoserver_cloud": {
     "source_repository": "https://github.com/veogeo/geoserver-cloud",
-    "actions_run": "https://github.com/veogeo/geoserver-cloud/actions/runs/50852224200",
+    "actions_run": "https://github.com/veogeo/geoserver-cloud/actions/runs/51878603975",
     "actions_run_to_image_mapping_verified": true,
-    "source_commit": "cea783d3f5b7fd9a83fbe2432d84f5410832dbfb",
-    "compose_tag": "cn-vg-cea783d3f5b7fd9a83fbe2432d84f5410832dbfb",
-    "compose_config_image": "ghcr.io/veogeo/geoserver-cloud-config:cn-vg-cea783d3f5b7fd9a83fbe2432d84f5410832dbfb",
-    "compose_gateway_image": "ghcr.io/veogeo/geoserver-cloud-gateway:cn-vg-cea783d3f5b7fd9a83fbe2432d84f5410832dbfb",
+    "source_commit": "ce2f1573333b76c29ba7e495539289a82b5fddfb",
+    "compose_tag": "cn-vg-ce2f1573333b76c29ba7e495539289a82b5fddfb",
+    "compose_config_image": "ghcr.io/veogeo/geoserver-cloud-config:cn-vg-ce2f1573333b76c29ba7e495539289a82b5fddfb",
+    "compose_gateway_image": "ghcr.io/veogeo/geoserver-cloud-gateway:cn-vg-ce2f1573333b76c29ba7e495539289a82b5fddfb",
     "artifact_registry_image_digests": {
-      "geoserver-cloud-rest": "sha256:b00bd95c81ceb35efc8d4e641aab32706ab14df8fb070b0fb6add1feb160dcad",
-      "geoserver-cloud-webui": "sha256:9571191aa5e4a6f1646477c958e9df937d6153b53862fcef9a1eae388a50e4f1",
-      "geoserver-cloud-wfs": "sha256:0ae32dc7b30588845dd35ec3770cd7bb05a7cca8f1cff79dfb7b966d3edcce69",
-      "geoserver-cloud-wms": "sha256:f45371a0950552f624eb445d28c88cb257e8a7dea49d8b9c794616bf1d621433",
-      "geoserver-cloud-wcs": "sha256:cd03692842fea8326e2e437216d8f7105cdedd94884bc52bca6e1b28000d89cc",
-      "geoserver-cloud-wps": "sha256:a7396e21f8899ea769e26e3b2b417f9e15a850e47e50a31d14598becf017d59d",
-      "geoserver-cloud-gwc": "sha256:97eb816996ef3b51cb96db15794baafd03695e0cebadd5f61725fef531a2ad5d",
-      "geoserver-cloud-gateway": "sha256:42d72c4cd2d367311606b60752010ed7e76510e887fa85b45ded0aba6e86b64b"
+      "geoserver-cloud-rest": "sha256:00b4e684b9a52c187edbdc486ab0b645e97e20d214621856113092042b9c9cd1",
+      "geoserver-cloud-webui": "sha256:760c408fe3926d74d81c7a41188a2f788706c90920cf733be269f890beeee59f",
+      "geoserver-cloud-wfs": "sha256:f2728078f3ad348f7e129f7090eabc0601542cf8659e35e8d8fac6487cb14d2f",
+      "geoserver-cloud-wms": "sha256:cc7f98f43515742cf488a406307f25dfc035c2b5894dd3889b909ee3d54a6d6d",
+      "geoserver-cloud-wcs": "sha256:5d0517d814f45d3a796597840c4df3b92d56ef161b44a4086c8d454c5441f34c",
+      "geoserver-cloud-wps": "sha256:035f6d6a1febbe0d2e1d85ac11f284b194640d7e2e74f569129080bf4f2c2f2b",
+      "geoserver-cloud-gwc": "sha256:a239a3e61403cef43459212f3cb602310a7ec1688c0ad7c2cc491f83bc7eb8b2",
+      "geoserver-cloud-gateway": "sha256:a4a6fe41f1b3638e554b6cb0ae6709c385468d2dd84fe7cbd28b8a3580aaa389"
     },
     "cloud_run_acl_image": "us-central1-docker.pkg.dev/geonoxt-dev-1/geonoxt-dev-images/geoserver-cloud-acl:cloudrun-cn-vg-dcbef624f17b6e7d6c09864f698503dc4670475a",
     "classic_geoserver_allowed": false,
-    "veogeo_build_commit": "cea783d3f5b7fd9a83fbe2432d84f5410832dbfb"
+    "veogeo_build_commit": "ce2f1573333b76c29ba7e495539289a82b5fddfb"
   },
   "geoxt_runtime_image": {
     "local_default_tag": "geonoxt-local:git-4478e7c828992db6c84ee25f74c344b54db25096",

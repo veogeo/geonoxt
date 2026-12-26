@@ -1,6 +1,9 @@
 import importlib.util
+import io
 import unittest
+from contextlib import redirect_stdout
 from pathlib import Path
+from unittest import mock
 
 spec = importlib.util.spec_from_file_location("release", Path(__file__).with_name("select-prebuilt-release.py"))
 release = importlib.util.module_from_spec(spec)
@@ -8,6 +11,21 @@ spec.loader.exec_module(release)
 
 
 class PrebuiltReleaseTests(unittest.TestCase):
+    def test_geoserver_update_builds_new_geonoxt_image(self):
+        previous = {"build": {"prebuilt_image": "existing"},
+                    "geoserver_cloud": {"commit": "a" * 40}}
+        current = {"build": {"prebuilt_image": "existing"},
+                   "geoserver_cloud": {"commit": "b" * 40}}
+        output = io.StringIO()
+        with (mock.patch.object(release, "read_lock", side_effect=[current, previous]),
+              mock.patch.object(release, "git") as git,
+              mock.patch("sys.argv", ["select-prebuilt-release.py", "--before", "a" * 40,
+                                      "--head", "b" * 40]),
+              redirect_stdout(output)):
+            release.main()
+        self.assertEqual(output.getvalue(), "prebuilt=false\n")
+        git.assert_not_called()
+
     def test_matching_profiles(self):
         source = "a" * 40
         digest = "sha256:" + "b" * 64

@@ -17,7 +17,8 @@ materialize the overlay without cloud credentials.
    deployment-profile.tfvars together. Verify the source overlays and
    Cloud Run settings. Merging into cn-vg builds GeoNoXT on GitHub,
    promotes changed GeoServer pins, then deploys the GeoNoXT image by
-   digest. Unchanged GeoServer pins are left alone.
+   digest. A GeoServer pin change builds and publishes a fresh GeoNoXT
+   image. Unchanged GeoServer pins are left alone.
 
 The workflow uses the GitHub commit SHA as the image tag. Deployment
 summaries record the actual digest. The initial adoption retains the
