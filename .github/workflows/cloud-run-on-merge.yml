@@ -42,56 +42,6 @@ jobs:
           fi
           echo "deploy=$deploy" >> "$GITHUB_OUTPUT"
 
-  classify-3d-stage:
-    needs: gate
-    if: github.event_name == 'push' && needs.gate.outputs.deploy == 'true'
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      id-token: write
-    steps:
-      - uses: actions/checkout@v4
-      - uses: google-github-actions/auth@v3
-        with:
-          workload_identity_provider: projects/166414900085/locations/global/workloadIdentityPools/geonoxt-github/providers/cn-vg
-          service_account: geonoxt-github-deploy@geonoxt-dev-1.iam.gserviceaccount.com
-      - uses: google-github-actions/setup-gcloud@v3
-      - name: Classify 3D probe stage without task or log permissions
-        run: |
-          set -euo pipefail
-          bits=0
-          for bit in 0 1 2 3 4; do
-            code=$(BIT="$bit" python3 - <<'PYWRAP' | base64 -w0
-          import base64, os
-          from pathlib import Path
-          payload = base64.b64encode(Path('deployments/cloud-run/content-lab/verify-3d-placement.py').read_bytes()).decode()
-          mask = 1 << int(os.environ['BIT'])
-          wrapper = (
-              'import base64, sys\n'
-              'stage = 0\n'
-              'try:\n'
-              f' exec(compile(base64.b64decode({payload!r}), "verify-3d-placement.py", "exec"), globals())\n'
-              'except SystemExit as exc:\n'
-              ' stage = exc.code if isinstance(exc.code, int) else 31\n'
-              'except Exception:\n'
-              ' stage = 31\n'
-              f'raise SystemExit(0 if stage & {mask} else 1)\n'
-          )
-          print(wrapper, end='')
-          PYWRAP
-            )
-            output="$RUNNER_TEMP/3d-stage-bit-$bit.txt"
-            if gcloud run jobs execute geonoxt-content-lab --project=geonoxt-dev-1 --region=us-central1 --args="manage.py,shell,-c,exec(__import__('base64').b64decode('$code'))" --wait --quiet > "$output" 2>&1; then
-              bits=$((bits | (1 << bit)))
-            elif ! grep -q 'The execution failed' "$output"; then
-              echo "3D stage probe infrastructure failure at bit $bit"
-              tail -n 5 "$output"
-              exit 1
-            fi
-            echo "3D_STAGE_BIT $bit $(( (bits >> bit) & 1 ))"
-          done
-          echo "3D_STAGE_CODE $bits"
-
   verify-and-build:
     needs: gate
     if: github.event_name == 'pull_request' || needs.gate.outputs.deploy == 'true'
@@ -267,6 +217,10 @@ jobs:
             fi
             exit "$execution_status"
           fi
+          # The candidate tests use a temporary test database. Apply any new
+          # upstream migrations to the live databases before serving the image.
+          gcloud run jobs execute geonoxt-content-lab --project=geonoxt-dev-1 --region=us-central1 --args="manage.py,migrate,--noinput" --wait --quiet
+          gcloud run jobs execute geonoxt-content-lab --project=geonoxt-dev-1 --region=us-central1 --args="manage.py,migrate,dynamic_models,--noinput,--database=datastore" --wait --quiet
           revision_args=()
           if [[ "${{ steps.release.outputs.prebuilt }}" == "true" ]]; then
             revision_args+=(--revision-suffix="c${GITHUB_RUN_ID: -8}a${GITHUB_RUN_ATTEMPT}")
