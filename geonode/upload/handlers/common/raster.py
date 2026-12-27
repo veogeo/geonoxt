@@ -25,8 +25,10 @@ from subprocess import PIPE, Popen
 from typing import List
 
 from django.conf import settings
-from geonode.base.models import ResourceBase
+from geonode.base.models import LinkedResource, ResourceBase
 from geonode.layers.models import Dataset
+from geonode.metadata.handlers.abstract import CONTEXT_COPY_SOURCE
+from geonode.metadata.manager import metadata_manager
 from geonode.metadata.tracking.operation import metadata_tracker
 from geonode.resource.enumerator import ExecutionRequestAction as exa
 from geonode.resource.registry import resource_manager_registry
@@ -48,7 +50,7 @@ from geonode.storage.manager import storage_manager
 from geonode.assets.handlers import asset_handler_registry
 from geonode.assets.models import Asset
 from geonode.assets.utils import create_link
-from veogeo_geonode_storage_overlay.location import from_location
+from veogeo_geonode_storage_overlay.location import from_location, location_basename
 from veogeo_geonode_storages import storage_access
 from xml.sax.saxutils import escape
 
@@ -183,7 +185,11 @@ class BaseRasterFileHandler(BaseHandler):
             f"{publisher.cat.service_url}/workspaces/{resource.workspace}/"
             f"coveragestores/{resource.alternate.split(':')[-1]}.xml"
         )
-        source_ref = from_location(asset.location[0])
+        # Assets can contain sidecars before the raster. Resolve the selected
+        # object through Django storage before giving GeoServer its source URI.
+        base_name = Path(files["base_file"]).name
+        location = next((item for item in asset.location if location_basename(item) == base_name), asset.location[0])
+        source_ref = from_location(location)
         source_uri = escape(storage_access.geoserver_uri(source_ref))
         payload = f"<coverageStore><url>{source_uri}</url></coverageStore>"
 
@@ -271,7 +277,8 @@ class BaseRasterFileHandler(BaseHandler):
 
     @staticmethod
     def perform_last_step(execution_id):
-        BaseHandler.perform_last_step(execution_id=execution_id)
+        _exec = BaseHandler.perform_last_step(execution_id=execution_id)
+        BaseHandler.remove_temporary_file(_exec)
 
     def extract_resource_to_publish(self, files, action, layer_name, alternate, **kwargs):
         if action == exa.COPY.value:
@@ -578,14 +585,27 @@ class BaseRasterFileHandler(BaseHandler):
     ):
         cloned_asset, assets_to_link = self._prepare_assets_for_copy(resource, kwargs)
 
-        new_resource = self.create_geonode_resource(
-            layer_name=data_to_update.get("title"),
-            alternate=new_alternate,
-            execution_id=str(_exec.exec_id),
-            asset=cloned_asset,
-        )
+        # the raster clone does not go through the resource manager copy(): one metadata change as well
+        with metadata_tracker(_exec.user):
+            new_resource = self.create_geonode_resource(
+                layer_name=data_to_update.get("title"),
+                alternate=new_alternate,
+                execution_id=str(_exec.exec_id),
+                asset=cloned_asset,
+            )
+            if errors := metadata_manager.update_schema_instance_partial(
+                new_resource,
+                metadata_manager.build_schema_instance(resource),
+                _exec.user,
+                context={CONTEXT_COPY_SOURCE: resource},
+            ):
+                logger.warning(f"Metadata of resource {resource.pk} not fully cloned into {new_resource.pk}: {errors}")
+            # the title is the clone's own
+            if title := data_to_update.get("title"):
+                metadata_manager.update_schema_instance_partial(new_resource, {"title": title}, _exec.user)
 
         [create_link(new_resource, asset) for asset in assets_to_link]
+        LinkedResource.copy_links(resource, new_resource, user=_exec.user)
 
         new_resource.refresh_from_db()
         return new_resource
@@ -603,9 +623,12 @@ class BaseRasterFileHandler(BaseHandler):
     def _import_resource_rollback(self, exec_id, istance_name=None, *args, **kwargs):
         """
         In the raster, this step just generate the alternate, no real action
-        are done on the database
+        are done on the database. We only remove the uploaded temporary files.
         """
-        pass
+        try:
+            BaseHandler.remove_temporary_file(orchestrator.get_execution_object(exec_id=exec_id))
+        except Exception as e:
+            logger.warning(f"Failed to remove temporary files during rollback: {e}")
 
     def _publish_resource_rollback(self, exec_id, instance_name=None, *args, **kwargs):
         """
