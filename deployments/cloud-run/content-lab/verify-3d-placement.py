@@ -37,37 +37,57 @@ with zipfile.ZipFile(archive,"w",zipfile.ZIP_DEFLATED) as z:
  z.writestr("tileset.json",json.dumps(tileset));z.writestr("tile.glb",glb)
 client=Client();client.force_login(owner)
 execution_id=None
+stage=1
+failure=None
 try:
  response=client.post(reverse("importer_upload"),{"base_file":SimpleUploadedFile(name+".zip",archive.getvalue(),"application/zip"),
                       "action":"upload","skip_existing_layers":"true"})
  assert response.status_code==201,("upload",response.status_code)
  execution_id=response.json()["execution_id"]
  print("PROBE_EXECUTION",execution_id,flush=True)
+ stage=2
  for i in range(240):
   d=Dataset.objects.filter(owner=owner,subtype="3dtiles",title=name).first()
   e=ExecutionRequest.objects.filter(exec_id=execution_id).first()
-  if e and e.status==ExecutionRequest.STATUS_FAILED:raise AssertionError("3D import failed: "+str(e.log)[:1000])
+  if e and e.status==ExecutionRequest.STATUS_FAILED:
+   stage=21
+   raise AssertionError("3D import failed: "+str(e.log)[:1000])
   bbox=d.bbox_polygon.extent if d and d.bbox_polygon else None
   located=bbox and abs((bbox[0]+bbox[2])/2+99.15)<.01 and abs((bbox[1]+bbox[3])/2-19.4)<.01
   if located and (asset:=get_default_asset(d)) and len(asset.location)>=2:
    break
   time.sleep(3)
- else:raise AssertionError("3D dataset or linked content was not created")
+ else:
+  stage=22
+  raise AssertionError("3D dataset or linked content was not created")
+ stage=3
  assert d.bbox_polygon is not None,"Missing geographic extent"
  bbox=d.bbox_polygon.extent
  assert abs((bbox[0]+bbox[2])/2+99.15)<.01 and abs((bbox[1]+bbox[3])/2-19.4)<.01,("bbox",bbox)
+ stage=4
  refs=[from_location(v) for v in asset.location]
  assert all(storage_access.exists(v) for v in refs),"Missing stored content"
+ stage=5
  glb=next(v for v in refs if v.name.endswith(".glb"))
  with storage_access.open(glb,"rb") as f:assert f.read(4)==b"glTF","Invalid GLB"
  print("VERIFIED_3D upload",d.pk,d.subtype,tuple(round(x,5) for x in bbox),"stored_glb",True,"execution",e.status if e else None,flush=True)
+ stage=6
  for _ in range(30):
   e=ExecutionRequest.objects.filter(exec_id=execution_id).first()
   if e and e.status in (ExecutionRequest.STATUS_FINISHED,ExecutionRequest.STATUS_FAILED):break
   time.sleep(2)
  assert e and e.status==ExecutionRequest.STATUS_FINISHED,("execution not finished",e.status if e else None,dict(e.tasks or {}) if e else None)
+except Exception as exc:
+ failure=exc
+ print("PROBE_3D_FAILURE",stage,type(exc).__name__,flush=True)
+ raise SystemExit(stage) from exc
 finally:
- for d in Dataset.objects.filter(owner=owner,subtype="3dtiles",title=name):
-  resource_manager_registry.get_for_instance(d).delete(d.uuid,instance=d)
- ExecutionRequest.objects.filter(exec_id=execution_id,user=owner).delete()
- print("CLEANED_3D",name,flush=True)
+ try:
+  for d in Dataset.objects.filter(owner=owner,subtype="3dtiles",title=name):
+   resource_manager_registry.get_for_instance(d).delete(d.uuid,instance=d)
+  ExecutionRequest.objects.filter(exec_id=execution_id,user=owner).delete()
+  print("CLEANED_3D",name,flush=True)
+ except Exception as exc:
+  print("PROBE_3D_CLEANUP_FAILURE",type(exc).__name__,flush=True)
+  if failure is None:
+   raise SystemExit(7) from exc
