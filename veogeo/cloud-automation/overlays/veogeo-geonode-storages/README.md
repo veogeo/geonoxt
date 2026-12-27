@@ -84,6 +84,12 @@ flowchart TB
 
 ## Archivos principales
 
+- El adaptador en `packages/veogeo-geonode-storages/src/` es la fuente única
+  para el import `veogeo_geonode_storages` del checkout. El enlace en la raíz
+  conserva los imports existentes; el materializador copia archivos reales.
+- `source/veogeo_geonode_storage_overlay/` es la variante Cloud Run. La
+  variante local/Compose está en `veogeo/src/veogeo_geonode_storage_overlay/`.
+  No son copias intercambiables: la primera añade integración con Taskferry.
 - [Diseño, decisiones y diagramas](docs/design.md)
 - [Inventario de call-sites](docs/inventory.md)
 - [Estado de implementación y pasos para integración/verificación](docs/implementation-plan.md)
@@ -107,13 +113,20 @@ flowchart TB
 
 ## Aplicación
 
+Para `cn-vg`, el flujo mantenido es `veogeo/apply-overlay.sh` y, en Cloud Run,
+`deployments/cloud-run/overlays/geonode-cloud-runtime/prepare_context.py`.
+El siguiente aplicador directo se conserva para checkouts antiguos compatibles
+con sus parches. Sus parches de integración ya no aplican íntegramente sobre
+el `cn-vg` actual; no debe usarse como preparación del build actual.
+
 ```bash
 ./overlays/veogeo-geonode-storages/apply-overlay.sh /path/to/geonoxt
 ```
 
-El script aplica el patch, copia el paquete y el módulo integrador dentro del
-checkout, y materializa los management commands y requirements GCS. No se
-aplicó a `audit-sources/geonoxt`. El runtime local solo necesita el alias
+En un checkout compatible, el script aplica los parches, copia el paquete y el
+módulo integrador, y materializa los management commands y requirements GCS.
+Sustituye los enlaces de compatibilidad por directorios reales en el destino.
+No se aplicó a `audit-sources/geonoxt`. El runtime local solo necesita el alias
 `FileSystemStorage` y un directorio persistente si los datos deben sobrevivir
 reinicios. El perfil GCS también instala
 `-r veogeo-storage-requirements-gcs.txt`. Ambos deben cargar la configuración

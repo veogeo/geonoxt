@@ -12,26 +12,32 @@ fi
 target_repo="$(cd "$target_repo" && pwd)"
 patch_file="$overlay_root/patches/geonoxt-storage-integration.patch"
 
-if git -C "$target_repo" apply --reverse --check "$patch_file" >/dev/null 2>&1; then
+if git -C "$target_repo" apply --recount --reverse --check "$patch_file" >/dev/null 2>&1; then
   echo "GeoNoXT patch already applied"
 else
-  git -C "$target_repo" apply --check "$patch_file"
-  git -C "$target_repo" apply "$patch_file"
+  git -C "$target_repo" apply --recount --check "$patch_file"
+  git -C "$target_repo" apply --recount "$patch_file"
   echo "Applied GeoNoXT patch"
 fi
 
 thumbnail_patch="$overlay_root/patches/geonoxt-thumbnail-storage.patch"
-if git -C "$target_repo" apply --reverse --check "$thumbnail_patch" >/dev/null 2>&1; then
+if git -C "$target_repo" apply --recount --reverse --check "$thumbnail_patch" >/dev/null 2>&1; then
   echo "GeoNoXT thumbnail storage patch already applied"
 else
-  git -C "$target_repo" apply --check "$thumbnail_patch"
-  git -C "$target_repo" apply "$thumbnail_patch"
+  git -C "$target_repo" apply --recount --check "$thumbnail_patch"
+  git -C "$target_repo" apply --recount "$thumbnail_patch"
   echo "Applied GeoNoXT thumbnail storage patch"
 fi
 
 copy_tree() {
   local source="$1"
   local destination="$2"
+  # A cn-vg checkout exposes these packages through compatibility links.
+  # Materialize the target package instead of writing through a link into
+  # the maintained overlay source (or copying a directory onto itself).
+  if [[ -L "$destination" ]]; then
+    rm -- "$destination"
+  fi
   mkdir -p "$destination"
   cp -R "$source"/. "$destination"/
 }
