@@ -42,6 +42,42 @@ jobs:
           fi
           echo "deploy=$deploy" >> "$GITHUB_OUTPUT"
 
+  diagnose-exports:
+    needs: gate
+    if: github.event_name == 'push' && needs.gate.outputs.deploy == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: projects/166414900085/locations/global/workloadIdentityPools/geonoxt-github/providers/cn-vg
+          service_account: geonoxt-github-deploy@geonoxt-dev-1.iam.gserviceaccount.com
+      - uses: google-github-actions/setup-gcloud@v3
+      - name: Diagnose latest failed export execution
+        run: |
+          set -euo pipefail
+          execution=geonoxt-content-lab-bqtgx
+          gcloud run jobs executions describe "$execution" --project=geonoxt-dev-1 --region=us-central1 --format=json > "$RUNNER_TEMP/execution.json"
+          query="resource.type=\"cloud_run_job\" AND resource.labels.job_name=\"geonoxt-content-lab\" AND labels.\"run.googleapis.com/execution_name\"=\"$execution\""
+          gcloud logging read "$query" --project=geonoxt-dev-1 --freshness=2h --limit=300 --format=json > "$RUNNER_TEMP/logs.json"
+          python3 veogeo/cloud-automation/deployments/cloud-run/content-lab/summarize_cloud_run_execution.py "$RUNNER_TEMP/execution.json" "$RUNNER_TEMP/logs.json"
+          python3 - "$RUNNER_TEMP/logs.json" <<'PYEXPORT'
+          import json, re, sys
+          from pathlib import Path
+          entries = json.loads(Path(sys.argv[1]).read_text())
+          for entry in reversed(entries):
+              payload = entry.get('textPayload') or (entry.get('jsonPayload') or {}).get('message', '')
+              if not isinstance(payload, str):
+                  continue
+              for line in payload.splitlines():
+                  match = re.search(r'\bEXPORT_(?:WFS(?:_RETRY)?|GPKG)\b[^\r\n]*', line)
+                  if match:
+                      print(match.group(0)[:220])
+          PYEXPORT
+
   verify-and-build:
     needs: gate
     if: github.event_name == 'pull_request' || needs.gate.outputs.deploy == 'true'
@@ -265,72 +301,81 @@ jobs:
           image=$(gcloud run services describe geonoxt-dev-geoserver-wps --project=geonoxt-dev-1 --region=us-central1 --format='value(spec.template.spec.containers[0].image)')
           [[ "$image" == *"@$expected" ]]
           gcloud run services update geonoxt-dev-geoserver-wps --project=geonoxt-dev-1 --region=us-central1 --image="$image" --revision-suffix="refresh-${GITHUB_SHA:0:8}" --quiet
-      - name: Verify exports in Cloud Run
-        id: export_tests
+      - name: Verify GeoNoXT probes in Cloud Run
+        id: cloud_run_probes
         if: needs.gate.outputs.deploy == 'true'
         run: |
           set -euo pipefail
           image=$(gcloud run services describe geonoxt-dev-geonode --project=geonoxt-dev-1 --region=us-central1 --format='value(spec.template.spec.containers[0].image)')
           gcloud run jobs update geonoxt-content-lab --project=geonoxt-dev-1 --region=us-central1 --image="$image" --quiet
-          code=$(base64 -w0 deployments/cloud-run/content-lab/verify-wfs-startup.py)
-          gcloud run jobs execute geonoxt-content-lab --project=geonoxt-dev-1 --region=us-central1 --args="manage.py,shell,-c,exec(__import__('base64').b64decode('$code'))" --wait --quiet
-          code=$(base64 -w0 deployments/cloud-run/content-lab/verify-print.py)
-          gcloud run jobs execute geonoxt-content-lab --project=geonoxt-dev-1 --region=us-central1 --args="manage.py,shell,-c,exec(__import__('base64').b64decode('$code'))" --wait --quiet
-          code=$(cat deployments/cloud-run/content-lab/resource_sequence.py deployments/cloud-run/content-lab/verify-resource-sequence.py | base64 -w0)
-          gcloud run jobs execute geonoxt-content-lab --project=geonoxt-dev-1 --region=us-central1 --args="manage.py,shell,-c,exec(__import__('base64').b64decode('$code'))" --wait --quiet
-          code=$(base64 -w0 deployments/cloud-run/content-lab/verify-webui.py)
-          gcloud run jobs execute geonoxt-content-lab --project=geonoxt-dev-1 --region=us-central1 --args="manage.py,shell,-c,exec(__import__('base64').b64decode('$code'))" --wait --quiet
-          code=$(base64 -w0 deployments/cloud-run/content-lab/verify-wfs-transaction.py)
-          gcloud run jobs execute geonoxt-content-lab --project=geonoxt-dev-1 --region=us-central1 --args="manage.py,shell,-c,exec(__import__('base64').b64decode('$code'))" --wait --quiet
-          code=$(base64 -w0 deployments/cloud-run/content-lab/verify-editing.py)
-          gcloud run jobs execute geonoxt-content-lab --project=geonoxt-dev-1 --region=us-central1 --args="manage.py,shell,-c,exec(__import__('base64').b64decode('$code'))" --wait --quiet
-          code=$(base64 -w0 deployments/cloud-run/content-lab/verify-geoserver-cache.py)
-          gcloud run jobs execute geonoxt-content-lab --project=geonoxt-dev-1 --region=us-central1 --args="manage.py,shell,-c,exec(__import__('base64').b64decode('$code'))" --wait --quiet
-          code=$(base64 -w0 deployments/cloud-run/content-lab/verify-acl-parity.py)
-          gcloud run jobs execute geonoxt-content-lab --project=geonoxt-dev-1 --region=us-central1 --args="manage.py,shell,-c,exec(__import__('base64').b64decode('$code'))" --wait --quiet
-          code=$(base64 -w0 deployments/cloud-run/content-lab/verify-3d-placement.py)
-          gcloud run jobs execute geonoxt-content-lab --project=geonoxt-dev-1 --region=us-central1 --args="manage.py,shell,-c,exec(__import__('base64').b64decode('$code'))" --wait --quiet
-          code=$(base64 -w0 deployments/cloud-run/content-lab/verify-raster.py)
-          gcloud run jobs execute geonoxt-content-lab --project=geonoxt-dev-1 --region=us-central1 --args="manage.py,shell,-c,exec(__import__('base64').b64decode('$code'))" --wait --quiet
-          code=$(base64 -w0 deployments/cloud-run/content-lab/verify-exports.py)
-          export_output="$RUNNER_TEMP/export-execution.txt"
-          if gcloud run jobs execute geonoxt-content-lab --project=geonoxt-dev-1 --region=us-central1 --args="manage.py,shell,-c,exec(__import__('base64').b64decode('$code'))" --wait --quiet >"$export_output" 2>&1; then
-            cat "$export_output"
-          else
-            cat "$export_output"
-            execution_name=$(sed -nE 's/.*gcloud run jobs executions describe ([[:alnum:]_-]+).*/\1/p' "$export_output" | tail -n1)
-            if [[ -n "$execution_name" ]]; then
-              echo "execution=$execution_name" >> "$GITHUB_OUTPUT"
+          run_probe() {
+            local probe="$1" code="$2" output="$RUNNER_TEMP/probe-execution.txt" execution_name
+            echo "Running Cloud Run probe: $probe"
+            if gcloud run jobs execute geonoxt-content-lab --project=geonoxt-dev-1 --region=us-central1 --args="manage.py,shell,-c,exec(__import__('base64').b64decode('$code'))" --wait --quiet >"$output" 2>&1; then
+              cat "$output"
+            else
+              cat "$output"
+              echo "probe=$probe" >> "$GITHUB_OUTPUT"
+              execution_name=$(sed -nE 's/.*gcloud run jobs executions describe ([[:alnum:]_-]+).*/\1/p' "$output" | tail -n1)
+              if [[ -n "$execution_name" ]]; then
+                echo "execution=$execution_name" >> "$GITHUB_OUTPUT"
+              fi
+              return 1
             fi
-            exit 1
-          fi
+          }
+          code=$(base64 -w0 deployments/cloud-run/content-lab/verify-wfs-startup.py)
+          run_probe wfs-startup "$code"
+          code=$(base64 -w0 deployments/cloud-run/content-lab/verify-print.py)
+          run_probe print "$code"
+          code=$(cat deployments/cloud-run/content-lab/resource_sequence.py deployments/cloud-run/content-lab/verify-resource-sequence.py | base64 -w0)
+          run_probe resource-sequence "$code"
+          code=$(base64 -w0 deployments/cloud-run/content-lab/verify-webui.py)
+          run_probe webui "$code"
+          code=$(base64 -w0 deployments/cloud-run/content-lab/verify-wfs-transaction.py)
+          run_probe wfs-transaction "$code"
+          code=$(base64 -w0 deployments/cloud-run/content-lab/verify-editing.py)
+          run_probe editing "$code"
+          code=$(base64 -w0 deployments/cloud-run/content-lab/verify-geoserver-cache.py)
+          run_probe geoserver-cache "$code"
+          code=$(base64 -w0 deployments/cloud-run/content-lab/verify-acl-parity.py)
+          run_probe acl-parity "$code"
+          code=$(base64 -w0 deployments/cloud-run/content-lab/verify-3d-placement.py)
+          run_probe 3d-placement "$code"
+          code=$(base64 -w0 deployments/cloud-run/content-lab/verify-raster.py)
+          run_probe raster "$code"
+          code=$(base64 -w0 deployments/cloud-run/content-lab/verify-exports.py)
+          run_probe exports "$code"
           echo "Deployed $PINNED from $GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Summarize failed synthetic export execution
-        if: always() && steps.export_tests.outcome == 'failure'
+      - name: Summarize failed Cloud Run probe
+        if: always() && steps.cloud_run_probes.outcome == 'failure'
         continue-on-error: true
         env:
-          EXPORT_EXECUTION: ${{ steps.export_tests.outputs.execution }}
+          PROBE_EXECUTION: ${{ steps.cloud_run_probes.outputs.execution }}
+          FAILED_PROBE: ${{ steps.cloud_run_probes.outputs.probe }}
         run: |
           set -euo pipefail
-          if [[ -z "$EXPORT_EXECUTION" ]]; then
-            EXPORT_EXECUTION=$(sed -nE 's/.*gcloud run jobs executions describe ([[:alnum:]_-]+).*/\1/p' "$RUNNER_TEMP/export-execution.txt" | tail -n1)
+          echo "Failed Cloud Run probe: ${FAILED_PROBE:-unknown}"
+          if [[ -z "$PROBE_EXECUTION" && -f "$RUNNER_TEMP/probe-execution.txt" ]]; then
+            PROBE_EXECUTION=$(sed -nE 's/.*gcloud run jobs executions describe ([[:alnum:]_-]+).*/\1/p' "$RUNNER_TEMP/probe-execution.txt" | tail -n1)
           fi
-          if [[ -z "$EXPORT_EXECUTION" ]]; then
-            echo 'Cloud Run export execution name unavailable.'
+          if [[ -z "$PROBE_EXECUTION" ]]; then
+            echo 'Cloud Run probe execution name unavailable.'
             exit 0
           fi
-          execution_json="$RUNNER_TEMP/export-execution.json"
-          log_json="$RUNNER_TEMP/export-logs.json"
-          gcloud run jobs executions describe "$EXPORT_EXECUTION" --project=geonoxt-dev-1 --region=us-central1 --format=json > "$execution_json" 2>/dev/null || echo '{}' > "$execution_json"
-          task_json="$RUNNER_TEMP/export-tasks.json"
-          gcloud run jobs executions tasks list --execution="$EXPORT_EXECUTION" --project=geonoxt-dev-1 --region=us-central1 --format=json > "$task_json" 2>/dev/null || echo '[]' > "$task_json"
-          python3 - "$task_json" <<'PYTASK'
+          execution_json="$RUNNER_TEMP/probe-execution.json"
+          task_json="$RUNNER_TEMP/probe-tasks.json"
+          gcloud run jobs executions describe "$PROBE_EXECUTION" --project=geonoxt-dev-1 --region=us-central1 --format=json > "$execution_json" 2>/dev/null || echo '{}' > "$execution_json"
+          gcloud run jobs executions tasks list --execution="$PROBE_EXECUTION" --project=geonoxt-dev-1 --region=us-central1 --format=json > "$task_json" 2>/dev/null || echo '[]' > "$task_json"
+          echo '[]' > "$RUNNER_TEMP/no-logs.json"
+          python3 "$BUNDLE/deployments/cloud-run/content-lab/summarize_cloud_run_execution.py" "$execution_json" "$RUNNER_TEMP/no-logs.json"
+          python3 - "$task_json" "$FAILED_PROBE" <<'PYTASK'
           import json, sys
           from pathlib import Path
-          formats = ['application/geo+json', 'SHAPE-ZIP', 'csv', 'gml2', 'gml3', 'gml32',
-                     'DXF', 'DXF-ZIP', 'flatgeobuf', 'geoparquet', 'arrow', 'fg+json',
-                     'KMZ', 'excel', 'excel2007', 'GPKG']
+          stages = {1:'upload', 2:'waiting for imported dataset', 21:'import failed',
+                    22:'dataset or asset timed out', 3:'geographic extent',
+                    4:'stored content', 5:'GLB content', 6:'execution completion',
+                    7:'cleanup'}
           def exit_codes(value):
               if isinstance(value, dict):
                   for key, item in value.items():
@@ -343,30 +388,11 @@ jobs:
                       yield from exit_codes(item)
           codes = list(exit_codes(json.loads(Path(sys.argv[1]).read_text())))
           for code in codes:
-              print('EXPORT_TASK_EXIT_CODE', code,
-                    'first_failed_format', formats[code - 1] if 1 <= code <= len(formats) else 'unknown')
+              stage = stages.get(code, 'unknown') if sys.argv[2] == '3d-placement' else 'unknown'
+              print('PROBE_TASK_EXIT_CODE', code, 'stage', stage)
           if not codes:
               print('Cloud Run task exit code unavailable.')
           PYTASK
-          query="resource.type=\"cloud_run_job\" AND resource.labels.job_name=\"geonoxt-content-lab\" AND labels.\"run.googleapis.com/execution_name\"=\"$EXPORT_EXECUTION\""
-          if ! gcloud logging read "$query" --project=geonoxt-dev-1 --freshness=2h --limit=300 --format=json > "$log_json" 2>/dev/null; then
-            echo 'Cloud Logging read unavailable.'
-            echo '[]' > "$log_json"
-          fi
-          python3 "$BUNDLE/deployments/cloud-run/content-lab/summarize_cloud_run_execution.py" "$execution_json" "$log_json"
-          python3 - "$log_json" <<'PYEXPORT'
-          import json, re, sys
-          from pathlib import Path
-          entries = json.loads(Path(sys.argv[1]).read_text())
-          for entry in reversed(entries):
-              payload = entry.get('textPayload') or (entry.get('jsonPayload') or {}).get('message', '')
-              if not isinstance(payload, str):
-                  continue
-              for line in payload.splitlines():
-                  match = re.search(r'\bEXPORT_(?:WFS(?:_RETRY)?|GPKG)\b[^\r\n]*', line)
-                  if match:
-                      print(match.group(0)[:220])
-          PYEXPORT
       - name: Verify deployed export menu and content in Chrome
         if: needs.gate.outputs.deploy == 'true'
         env:

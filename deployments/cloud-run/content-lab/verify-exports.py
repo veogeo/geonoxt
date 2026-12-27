@@ -72,23 +72,19 @@ def check_gpkg():
           '<wps:DataInputs>'+items+'</wps:DataInputs><wps:ResponseForm>'
           '<wps:RawDataOutput mimeType="'+mime+'"><ows:Identifier>result</ows:Identifier>'
           '</wps:RawDataOutput></wps:ResponseForm></wps:Execute>')
-    try:
-        response=requests.post(url,data=body.encode(),headers={**headers,"Content-Type":"text/xml"},
-                               timeout=300,allow_redirects=False)
-        data=response.content
-        valid=response.status_code==200 and data.startswith(b"SQLite format 3\x00")
-        if valid:
-            with TemporaryDirectory() as tmp:
-                path=Path(tmp)/"test.gpkg"
-                path.write_bytes(data)
-                with sqlite3.connect(path) as db:
-                    tables=db.execute("SELECT table_name FROM gpkg_contents").fetchall()
-                    valid=bool(tables)
-        print("EXPORT_GPKG",response.status_code,response.headers.get("Content-Type",""),len(data),"OK" if valid else "FAIL",flush=True)
-        return valid
-    except (requests.RequestException, OSError, sqlite3.Error) as exc:
-        print("EXPORT_GPKG",type(exc).__name__,"FAIL",flush=True)
-        return False
+    response=requests.post(url,data=body.encode(),headers={**headers,"Content-Type":"text/xml"},
+                           timeout=300,allow_redirects=False)
+    data=response.content
+    valid=response.status_code==200 and data.startswith(b"SQLite format 3\x00")
+    if valid:
+        with TemporaryDirectory() as tmp:
+            path=Path(tmp)/"test.gpkg"
+            path.write_bytes(data)
+            with sqlite3.connect(path) as db:
+                tables=db.execute("SELECT table_name FROM gpkg_contents").fetchall()
+                valid=bool(tables)
+    print("EXPORT_GPKG",response.status_code,response.headers.get("Content-Type",""),len(data),"OK" if valid else "FAIL",flush=True)
+    return valid
 
 formats=["application/geo+json","SHAPE-ZIP","csv","text/xml; subtype=gml/2.1.2","gml3","gml32",
          "DXF","DXF-ZIP","application/flatgeobuf","geoparquet",
@@ -97,8 +93,5 @@ with ThreadPoolExecutor(max_workers=3) as pool:
     results=list(pool.map(check_wfs,formats))
 gpkg=check_gpkg()
 if not all(results) or not gpkg:
-    # Cloud Run task status exposes the process exit code even when the
-    # deployment identity cannot read Cloud Logging. Encode the first failure.
-    first_failure=next((index for index,ok in enumerate(results,1) if not ok),16)
-    raise SystemExit(first_failure)
+    raise RuntimeError("One or more synthetic exports failed; see EXPORT logs")
 print("EXPORT_COMPLETE",flush=True)
