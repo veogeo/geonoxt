@@ -42,7 +42,7 @@ jobs:
           fi
           echo "deploy=$deploy" >> "$GITHUB_OUTPUT"
 
-  diagnose-exports:
+  inspect-3d-task:
     needs: gate
     if: github.event_name == 'push' && needs.gate.outputs.deploy == 'true'
     runs-on: ubuntu-latest
@@ -56,27 +56,36 @@ jobs:
           workload_identity_provider: projects/166414900085/locations/global/workloadIdentityPools/geonoxt-github/providers/cn-vg
           service_account: geonoxt-github-deploy@geonoxt-dev-1.iam.gserviceaccount.com
       - uses: google-github-actions/setup-gcloud@v3
-      - name: Diagnose latest failed export execution
+      - name: Inspect failed 3D task status
         run: |
           set -euo pipefail
-          execution=geonoxt-content-lab-bqtgx
-          gcloud run jobs executions describe "$execution" --project=geonoxt-dev-1 --region=us-central1 --format=json > "$RUNNER_TEMP/execution.json"
-          query="resource.type=\"cloud_run_job\" AND resource.labels.job_name=\"geonoxt-content-lab\" AND labels.\"run.googleapis.com/execution_name\"=\"$execution\""
-          gcloud logging read "$query" --project=geonoxt-dev-1 --freshness=2h --limit=300 --format=json > "$RUNNER_TEMP/logs.json"
-          python3 veogeo/cloud-automation/deployments/cloud-run/content-lab/summarize_cloud_run_execution.py "$RUNNER_TEMP/execution.json" "$RUNNER_TEMP/logs.json"
-          python3 - "$RUNNER_TEMP/logs.json" <<'PYEXPORT'
-          import json, re, sys
+          execution=geonoxt-content-lab-nr5ww
+          execution_json="$RUNNER_TEMP/3d-execution.json"
+          task_json="$RUNNER_TEMP/3d-tasks.json"
+          gcloud run jobs executions describe "$execution" --project=geonoxt-dev-1 --region=us-central1 --format=json > "$execution_json"
+          if ! gcloud run jobs executions tasks list --execution="$execution" --project=geonoxt-dev-1 --region=us-central1 --format=json > "$task_json" 2> "$RUNNER_TEMP/3d-task-error.txt"; then
+            python3 - "$RUNNER_TEMP/3d-task-error.txt" <<'PYERROR'
           from pathlib import Path
-          entries = json.loads(Path(sys.argv[1]).read_text())
-          for entry in reversed(entries):
-              payload = entry.get('textPayload') or (entry.get('jsonPayload') or {}).get('message', '')
-              if not isinstance(payload, str):
-                  continue
-              for line in payload.splitlines():
-                  match = re.search(r'\bEXPORT_(?:WFS(?:_RETRY)?|GPKG)\b[^\r\n]*', line)
-                  if match:
-                      print(match.group(0)[:220])
-          PYEXPORT
+          import sys
+          print('Task list error:', Path(sys.argv[1]).read_text()[:300])
+          PYERROR
+            exit 0
+          fi
+          python3 - "$execution_json" "$task_json" <<'PYTASK'
+          import json, sys
+          from pathlib import Path
+          execution=json.loads(Path(sys.argv[1]).read_text())
+          tasks=json.loads(Path(sys.argv[2]).read_text())
+          print('Execution condition summary:', [(c.get('type'),c.get('reason'),str(c.get('message',''))[:180]) for c in (execution.get('status') or {}).get('conditions',[])])
+          print('Task count:', len(tasks) if isinstance(tasks,list) else 'unexpected')
+          for task in tasks if isinstance(tasks,list) else []:
+              print('Task keys:', sorted(task))
+              print('Task status keys:', sorted((task.get('status') or {})))
+              for branch in (task,task.get('status') or {}):
+                  result=branch.get('lastAttemptResult') or {}
+                  if result:
+                      print('Task attempt:', {k:result.get(k) for k in ('exitCode','termSignal') if k in result})
+          PYTASK
 
   verify-and-build:
     needs: gate
