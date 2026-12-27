@@ -9,6 +9,16 @@ replacing the current generated source.
 
 ## Contents
 
+- `patches/order.txt`: the complete application order for the GeoNode patches.
+  The materializer checks that each patch is listed exactly once.
+- `src/veogeo_geonode_storage_overlay/`: the local/Compose consumer module.
+  Its import path at repository root is a compatibility symlink. The isolated
+  source generator copies the real files into its build tree.
+- `cloud-automation/overlays/veogeo-geonode-storages/packages/veogeo-geonode-storages/src/veogeo_geonode_storages/`:
+  the maintained storage adapter. The repository-root import path is also a
+  compatibility symlink. Cloud Run installs this package as a separate wheel.
+- `cloud-automation/overlays/README.md`: overlay ownership and Cloud Run
+  composition order.
 - `src/geonoxt/`: installable Cloud authentication, token/session, ACL, and
   management-command implementation.
 - `src/geonoxt/gsxt_rest.py`, `urls_gsxt_overlay.py`, and

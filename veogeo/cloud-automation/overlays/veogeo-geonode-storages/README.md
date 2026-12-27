@@ -84,6 +84,12 @@ flowchart TB
 
 ## Archivos principales
 
+- El adaptador en `packages/veogeo-geonode-storages/src/` es la fuente única
+  para el import `veogeo_geonode_storages` del checkout. El enlace en la raíz
+  conserva los imports existentes; el materializador copia archivos reales.
+- `source/veogeo_geonode_storage_overlay/` es la variante Cloud Run. La
+  variante local/Compose está en `veogeo/src/veogeo_geonode_storage_overlay/`.
+  No son copias intercambiables: la primera añade integración con Taskferry.
 - [Diseño, decisiones y diagramas](docs/design.md)
 - [Inventario de call-sites](docs/inventory.md)
 - [Estado de implementación y pasos para integración/verificación](docs/implementation-plan.md)

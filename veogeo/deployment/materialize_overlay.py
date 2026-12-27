@@ -61,49 +61,19 @@ def main() -> None:
     if not output.is_relative_to(target_root) or output == target_root:
         raise SystemExit("Overlay output must be inside veogeo/target/")
 
-    patch_names = (
-        "geonode-cloud-overlay.patch",
-        "geonode-thumbnail-storage-delivery.patch",
-        "geonode-taskferry-dependencies.patch",
-        "geonode-taskferry-django6-dependencies.patch",
-        "geonode-numpy2-compat.patch",
-        "geonode-django6-permission-ordering.patch",
-        "geonode-taskferry-management-command.patch",
-        "geonode-taskferry-resource-service.patch",
-        "geonode-taskferry-runtime.patch",
-        "geonode-taskferry-set-permissions.patch",
-        "geonode-taskferry-strict-routing.patch",
-        "geonode-taskferry-task-options.patch",
-        "geonode-taskferry-settings-compat.patch",
-        "geonode-taskferry-simple-tasks.patch",
-        "geonode-taskferry-geoserver-tasks.patch",
-        "geonode-taskferry-upload-harvesting.patch",
-        "geonode-cog-publication.patch",
-        "geonode-taskferry-import-logging.patch",
-        "geonode-taskferry-django-task-tests.patch",
-        "geonode-taskferry-upload-test-compat.patch",
-        "geonode-taskferry-workflow-leases.patch",
-        "geonode-taskferry-policies.patch",
-        "geonode-taskferry-runtime-compat.patch",
-        "geonode-taskferry-cloudtasks-queue-id.patch",
-        "geonode-gcs-storage-dependency.patch",
-        "geonode-cloudrun-static-build.patch",
-        "geonode-thumbnail-storage-consumers.patch",
-        "geonode-taskferry-upload-storage-context.patch",
-        "geonode-vector-cog-publication-check.patch",
-        "geonode-taskferry-callback-service-errors.patch",
-        "geonode-remote-geonode-wms-capabilities.patch",
-        "geonode-3dtiles-dataset-creation.patch",
-        "geonode-3dtiles-storage-content.patch",
-        "geonode-3dtiles-globe-placement.patch",
-        "geonode-3dtiles-geodetic-convergence.patch",
-        "geonode-styled-thumbnail-refresh.patch",
-        "geonode-thumbnail-wms-response.patch",
-        "geonode-thumbnail-render-validation.patch",
-        "geonode-document-preview.patch",
-        "geonode-oidc-silent-authorization.patch",
-        "geonode-geoserver-userinfo-roles.patch",
-    )
+    patch_dir = root / "veogeo" / "patches"
+    patch_names = [
+        line.strip()
+        for line in (patch_dir / "order.txt").read_text(encoding="utf-8").splitlines()
+        if line.strip() and not line.lstrip().startswith("#")
+    ]
+    available = {path.name for path in patch_dir.glob("*.patch")}
+    if len(patch_names) != len(set(patch_names)):
+        raise SystemExit("Duplicate patch in veogeo/patches/order.txt")
+    if set(patch_names) != available:
+        missing = sorted(available - set(patch_names))
+        unknown = sorted(set(patch_names) - available)
+        raise SystemExit(f"Patch manifest mismatch: unlisted={missing}, unknown={unknown}")
     patches = []
     for patch_name in patch_names:
         patch_bytes = (root / "veogeo" / "patches" / patch_name).read_bytes()
@@ -142,6 +112,23 @@ def main() -> None:
             source = root / "veogeo" / "src" / source_name
             destination = staging / destination_name
             shutil.copytree(source, destination, dirs_exist_ok=True, symlinks=True)
+        # In the checkout these imports are links to their maintained sources
+        # under veogeo/. The generated tree excludes veogeo/, so install real
+        # directories before building or mounting it.
+        storage_overlay = root / "veogeo" / "cloud-automation" / "overlays" / "veogeo-geonode-storages"
+        for source, package_name in (
+            (
+                storage_overlay / "packages" / "veogeo-geonode-storages" / "src" / "veogeo_geonode_storages",
+                "veogeo_geonode_storages",
+            ),
+            (root / "veogeo" / "src" / "veogeo_geonode_storage_overlay", "veogeo_geonode_storage_overlay"),
+        ):
+            destination = staging / package_name
+            if destination.is_symlink() or destination.is_file():
+                destination.unlink()
+            elif destination.exists():
+                shutil.rmtree(destination)
+            shutil.copytree(source, destination, ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
         shutil.copy2(root / "veogeo" / "src" / "seed-cloud-demo.sh", staging / "seed-cloud-demo.sh")
         if args.exclude_local_env_files:
             for local_config in staging.rglob(".env*"):
