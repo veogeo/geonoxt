@@ -266,6 +266,7 @@ jobs:
           [[ "$image" == *"@$expected" ]]
           gcloud run services update geonoxt-dev-geoserver-wps --project=geonoxt-dev-1 --region=us-central1 --image="$image" --revision-suffix="refresh-${GITHUB_SHA:0:8}" --quiet
       - name: Verify exports in Cloud Run
+        id: export_tests
         if: needs.gate.outputs.deploy == 'true'
         run: |
           set -euo pipefail
@@ -292,9 +293,48 @@ jobs:
           code=$(base64 -w0 deployments/cloud-run/content-lab/verify-raster.py)
           gcloud run jobs execute geonoxt-content-lab --project=geonoxt-dev-1 --region=us-central1 --args="manage.py,shell,-c,exec(__import__('base64').b64decode('$code'))" --wait --quiet
           code=$(base64 -w0 deployments/cloud-run/content-lab/verify-exports.py)
-          gcloud run jobs execute geonoxt-content-lab --project=geonoxt-dev-1 --region=us-central1 --args="manage.py,shell,-c,exec(__import__('base64').b64decode('$code'))" --wait --quiet
+          export_output="$RUNNER_TEMP/export-execution.txt"
+          if gcloud run jobs execute geonoxt-content-lab --project=geonoxt-dev-1 --region=us-central1 --args="manage.py,shell,-c,exec(__import__('base64').b64decode('$code'))" --wait --quiet >"$export_output" 2>&1; then
+            cat "$export_output"
+          else
+            cat "$export_output"
+            execution_name=$(sed -nE 's/.*gcloud run jobs executions describe ([[:alnum:]_-]+).*/\1/p' "$export_output" | tail -n1)
+            if [[ -n "$execution_name" ]]; then
+              echo "execution=$execution_name" >> "$GITHUB_OUTPUT"
+            fi
+            exit 1
+          fi
           echo "Deployed $PINNED from $GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Summarize failed synthetic export execution
+        if: failure() && steps.export_tests.outputs.execution != ''
+        continue-on-error: true
+        env:
+          EXPORT_EXECUTION: ${{ steps.export_tests.outputs.execution }}
+        run: |
+          set -euo pipefail
+          execution_json="$RUNNER_TEMP/export-execution.json"
+          log_json="$RUNNER_TEMP/export-logs.json"
+          gcloud run jobs executions describe "$EXPORT_EXECUTION" --project=geonoxt-dev-1 --region=us-central1 --format=json > "$execution_json" 2>/dev/null || echo '{}' > "$execution_json"
+          query="resource.type=\"cloud_run_job\" AND resource.labels.job_name=\"geonoxt-content-lab\" AND labels.\"run.googleapis.com/execution_name\"=\"$EXPORT_EXECUTION\""
+          if ! gcloud logging read "$query" --project=geonoxt-dev-1 --freshness=2h --limit=300 --format=json > "$log_json" 2>/dev/null; then
+            echo 'Cloud Logging read unavailable.'
+            echo '[]' > "$log_json"
+          fi
+          python3 "$BUNDLE/deployments/cloud-run/content-lab/summarize_cloud_run_execution.py" "$execution_json" "$log_json"
+          python3 - "$log_json" <<'PYEXPORT'
+          import json, re, sys
+          from pathlib import Path
+          entries = json.loads(Path(sys.argv[1]).read_text())
+          for entry in reversed(entries):
+              payload = entry.get('textPayload') or (entry.get('jsonPayload') or {}).get('message', '')
+              if not isinstance(payload, str):
+                  continue
+              for line in payload.splitlines():
+                  match = re.search(r'\bEXPORT_(?:WFS(?:_RETRY)?|GPKG)\b[^\r\n]*', line)
+                  if match:
+                      print(match.group(0)[:220])
+          PYEXPORT
       - name: Verify deployed export menu and content in Chrome
         if: needs.gate.outputs.deploy == 'true'
         env:
