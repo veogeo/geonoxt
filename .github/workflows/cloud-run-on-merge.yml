@@ -42,42 +42,6 @@ jobs:
           fi
           echo "deploy=$deploy" >> "$GITHUB_OUTPUT"
 
-  diagnose-exports:
-    needs: gate
-    if: github.event_name == 'push' && needs.gate.outputs.deploy == 'true'
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      id-token: write
-    steps:
-      - uses: actions/checkout@v4
-      - uses: google-github-actions/auth@v3
-        with:
-          workload_identity_provider: projects/166414900085/locations/global/workloadIdentityPools/geonoxt-github/providers/cn-vg
-          service_account: geonoxt-github-deploy@geonoxt-dev-1.iam.gserviceaccount.com
-      - uses: google-github-actions/setup-gcloud@v3
-      - name: Diagnose latest failed export execution
-        run: |
-          set -euo pipefail
-          execution=geonoxt-content-lab-bqtgx
-          gcloud run jobs executions describe "$execution" --project=geonoxt-dev-1 --region=us-central1 --format=json > "$RUNNER_TEMP/execution.json"
-          query="resource.type=\"cloud_run_job\" AND resource.labels.job_name=\"geonoxt-content-lab\" AND labels.\"run.googleapis.com/execution_name\"=\"$execution\""
-          gcloud logging read "$query" --project=geonoxt-dev-1 --freshness=2h --limit=300 --format=json > "$RUNNER_TEMP/logs.json"
-          python3 veogeo/cloud-automation/deployments/cloud-run/content-lab/summarize_cloud_run_execution.py "$RUNNER_TEMP/execution.json" "$RUNNER_TEMP/logs.json"
-          python3 - "$RUNNER_TEMP/logs.json" <<'PYEXPORT'
-          import json, re, sys
-          from pathlib import Path
-          entries = json.loads(Path(sys.argv[1]).read_text())
-          for entry in reversed(entries):
-              payload = entry.get('textPayload') or (entry.get('jsonPayload') or {}).get('message', '')
-              if not isinstance(payload, str):
-                  continue
-              for line in payload.splitlines():
-                  match = re.search(r'\bEXPORT_(?:WFS(?:_RETRY)?|GPKG)\b[^\r\n]*', line)
-                  if match:
-                      print(match.group(0)[:220])
-          PYEXPORT
-
   verify-and-build:
     needs: gate
     if: github.event_name == 'pull_request' || needs.gate.outputs.deploy == 'true'
@@ -359,6 +323,31 @@ jobs:
           execution_json="$RUNNER_TEMP/export-execution.json"
           log_json="$RUNNER_TEMP/export-logs.json"
           gcloud run jobs executions describe "$EXPORT_EXECUTION" --project=geonoxt-dev-1 --region=us-central1 --format=json > "$execution_json" 2>/dev/null || echo '{}' > "$execution_json"
+          task_json="$RUNNER_TEMP/export-tasks.json"
+          gcloud run jobs executions tasks list --execution="$EXPORT_EXECUTION" --project=geonoxt-dev-1 --region=us-central1 --format=json > "$task_json" 2>/dev/null || echo '[]' > "$task_json"
+          python3 - "$task_json" <<'PYTASK'
+          import json, sys
+          from pathlib import Path
+          formats = ['application/geo+json', 'SHAPE-ZIP', 'csv', 'gml2', 'gml3', 'gml32',
+                     'DXF', 'DXF-ZIP', 'flatgeobuf', 'geoparquet', 'arrow', 'fg+json',
+                     'KMZ', 'excel', 'excel2007', 'GPKG']
+          def exit_codes(value):
+              if isinstance(value, dict):
+                  for key, item in value.items():
+                      if key == 'exitCode' and isinstance(item, int):
+                          yield item
+                      else:
+                          yield from exit_codes(item)
+              elif isinstance(value, list):
+                  for item in value:
+                      yield from exit_codes(item)
+          codes = list(exit_codes(json.loads(Path(sys.argv[1]).read_text())))
+          for code in codes:
+              print('EXPORT_TASK_EXIT_CODE', code,
+                    'first_failed_format', formats[code - 1] if 1 <= code <= len(formats) else 'unknown')
+          if not codes:
+              print('Cloud Run task exit code unavailable.')
+          PYTASK
           query="resource.type=\"cloud_run_job\" AND resource.labels.job_name=\"geonoxt-content-lab\" AND labels.\"run.googleapis.com/execution_name\"=\"$EXPORT_EXECUTION\""
           if ! gcloud logging read "$query" --project=geonoxt-dev-1 --freshness=2h --limit=300 --format=json > "$log_json" 2>/dev/null; then
             echo 'Cloud Logging read unavailable.'
