@@ -26,6 +26,25 @@ class PrebuiltReleaseTests(unittest.TestCase):
         self.assertEqual(output.getvalue(), "prebuilt=false\n")
         git.assert_not_called()
 
+    def test_stale_prebuilt_source_builds_current_tree(self):
+        source = "c" * 40
+        digest = "sha256:" + "d" * 64
+        profile = {"geonode_image_tag": "git-" + source, "geonode_image_digest": digest}
+        lock = {"build": {"source_commit": source, "prebuilt_image": release.REGISTRY + "@" + digest},
+                "geoserver_cloud": {"commit": "e" * 40},
+                "profiles": {"local": profile, "cloud_run": profile}}
+        output = io.StringIO()
+        with (mock.patch.object(release, "read_lock", side_effect=[lock, lock]),
+              mock.patch.object(release, "git", side_effect=[
+                  ".github/workflows/cloud-run-on-merge.yml", "geonode/settings.py"]),
+              mock.patch.object(release.subprocess, "run") as fetch,
+              mock.patch("sys.argv", ["select-prebuilt-release.py", "--before", "a" * 40,
+                                      "--head", "b" * 40]),
+              redirect_stdout(output)):
+            release.main()
+        self.assertEqual(output.getvalue(), "prebuilt=false\n")
+        fetch.assert_called_once()
+
     def test_matching_profiles(self):
         source = "a" * 40
         digest = "sha256:" + "b" * 64
