@@ -43,7 +43,8 @@ jobs:
           echo "deploy=$deploy" >> "$GITHUB_OUTPUT"
 
   diagnose-exports:
-    if: github.event_name == 'pull_request'
+    needs: gate
+    if: github.event_name == 'push' && needs.gate.outputs.deploy == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: read
