@@ -113,13 +113,20 @@ flowchart TB
 
 ## Aplicación
 
+Para `cn-vg`, el flujo mantenido es `veogeo/apply-overlay.sh` y, en Cloud Run,
+`deployments/cloud-run/overlays/geonode-cloud-runtime/prepare_context.py`.
+El siguiente aplicador directo se conserva para checkouts antiguos compatibles
+con sus parches. Sus parches de integración ya no aplican íntegramente sobre
+el `cn-vg` actual; no debe usarse como preparación del build actual.
+
 ```bash
 ./overlays/veogeo-geonode-storages/apply-overlay.sh /path/to/geonoxt
 ```
 
-El script aplica el patch, copia el paquete y el módulo integrador dentro del
-checkout, y materializa los management commands y requirements GCS. No se
-aplicó a `audit-sources/geonoxt`. El runtime local solo necesita el alias
+En un checkout compatible, el script aplica los parches, copia el paquete y el
+módulo integrador, y materializa los management commands y requirements GCS.
+Sustituye los enlaces de compatibilidad por directorios reales en el destino.
+No se aplicó a `audit-sources/geonoxt`. El runtime local solo necesita el alias
 `FileSystemStorage` y un directorio persistente si los datos deben sobrevivir
 reinicios. El perfil GCS también instala
 `-r veogeo-storage-requirements-gcs.txt`. Ambos deben cargar la configuración
