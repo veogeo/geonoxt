@@ -1,68 +1,69 @@
---- a/geonode/tasks/tasks.py
-+++ b/geonode/tasks/tasks.py
-@@ -32,6 +32,7 @@
- from taskferry import Backoff, RetryPolicy
- 
- from geonode.celery_app import app
-+from geonode.taskferry_support import taskferry_task
- from importlib import import_module
- 
- try:
-@@ -136,40 +137,16 @@
-                 pass
- 
- 
--@app.task(
--    bind=True,
--    name="geonode.tasks.email.send_mail",
--    queue="email",
--    expires=30,
--    time_limit=600,
--    acks_late=False,
--    autoretry_for=(Exception,),
--    retry_kwargs={"max_retries": 5},
--    retry_backoff=3,
--    retry_backoff_max=30,
--    retry_jitter=False,
--)
--def send_email(self, *args, **kwargs):
-+@taskferry_task(queue_name="email", max_attempts=6)
-+def send_email(context, *args, **kwargs):
-     """
-     Sends an email using django's send_mail functionality.
-     """
-     send_mail(*args, **kwargs)
- 
- 
--@app.task(
--    bind=True,
--    name="geonode.tasks.notifications.send_queued_notifications",
--    queue="email",
--    expires=30,
--    time_limit=600,
--    acks_late=False,
--    autoretry_for=(Exception,),
--    retry_kwargs={"max_retries": 5},
--    retry_backoff=3,
--    retry_backoff_max=30,
--    retry_jitter=False,
--)
--def send_queued_notifications(self, *args):
-+@taskferry_task(queue_name="email", max_attempts=6)
-+def send_queued_notifications(context, *args):
-     """Sends queued notifications.
- 
-     settings.PINAX_NOTIFICATIONS_QUEUE_ALL needs to be true in order to take
+diff --git a/geonode/br/management/commands/restore.py b/geonode/br/management/commands/restore.py
+index b3081b977..4922acda3 100755
+--- a/geonode/br/management/commands/restore.py
++++ b/geonode/br/management/commands/restore.py
+@@ -38,6 +38,7 @@ from urllib.parse import urlparse, urljoin
+<VEOGEO_BLANK_CONTEXT>
+ from geonode.br.models import RestoredBackup
+ from geonode.br.tasks import restore_notification
++from geonode.taskferry_support import enqueue_taskferry
+ from geonode.utils import DisableDjangoSignals, copy_tree, extract_archive, chmod_tree
+ from geonode.base.models import Configuration
+ from veogeo_geonode_storage_overlay.archive import restore_asset_objects
+@@ -277,9 +278,7 @@ class Command(BaseCommand):
+                     chmod_tree(assets_root)
+                 except Exception as e:
+                     if notify:
+-                        restore_notification.apply_async(
+-                            args=(admin_emails, backup_file, backup_md5, str(e)), expiration=30
+-                        )
++                        enqueue_taskferry(restore_notification, admin_emails, backup_file, backup_md5, str(e), expires=30)
+<VEOGEO_BLANK_CONTEXT>
+                     logger.error(
+                         "Sanity Checks on Folder failed. "
+@@ -326,9 +325,7 @@ class Command(BaseCommand):
+                                 self.restore_geoserver_vector_data(config, settings, recovery_folder, soft_reset)
+                                 self.restore_geoserver_externals(config, settings, recovery_folder)
+                         if notify:
+-                            restore_notification.apply_async(
+-                                args=(admin_emails, backup_file, backup_md5, str(e)), expiration=30
+-                            )
++                            enqueue_taskferry(restore_notification, admin_emails, backup_file, backup_md5, str(e), expires=30)
+                         raise Exception(f"GeoServer restore failed: {e}")
+                 else:
+                     logger.info("*** Skipping geoserver backup restore")
+@@ -415,9 +412,7 @@ class Command(BaseCommand):
+                 except Exception as e:
+                     # exception during geonode db restore (gs has already been restored)
+                     if notify:
+-                        restore_notification.apply_async(
+-                            args=(admin_emails, backup_file, backup_md5, str(e)), expiration=30
+-                        )
++                        enqueue_taskferry(restore_notification, admin_emails, backup_file, backup_md5, str(e), expires=30)
+                     raise Exception(f"GeoNode restore failed: {e}")
+<VEOGEO_BLANK_CONTEXT>
+                 # call_command('makemigrations', interactive=False)
+@@ -431,7 +426,7 @@ class Command(BaseCommand):
+                 call_command("reindex")
+<VEOGEO_BLANK_CONTEXT>
+                 if notify:
+-                    restore_notification.apply_async(args=(admin_emails, backup_file, backup_md5), expiration=30)
++                    enqueue_taskferry(restore_notification, admin_emails, backup_file, backup_md5, expires=30)
+<VEOGEO_BLANK_CONTEXT>
+                 logger.info(
+                     "HINT: If you migrated from another site, do not forget to run the command 'migrate_baseurl' to fix Links"
+diff --git a/geonode/br/tasks.py b/geonode/br/tasks.py
+index 52bbfc6ce..3e9287564 100644
 --- a/geonode/br/tasks.py
 +++ b/geonode/br/tasks.py
-@@ -22,23 +22,11 @@
+@@ -22,23 +22,11 @@ from typing import List
  from django.conf import settings
  from django.core.mail import EmailMessage
- 
+<VEOGEO_BLANK_CONTEXT>
 -from geonode.celery_app import app
 +from geonode.taskferry_support import taskferry_task
- 
- 
+<VEOGEO_BLANK_CONTEXT>
+<VEOGEO_BLANK_CONTEXT>
 -@app.task(
 -    bind=True,
 -    name="geonode.br.tasks.restore_notification",
@@ -82,21 +83,44 @@
      """
      Function sending a CC email report of the restore procedure to a provided emails.
      """
+diff --git a/geonode/documents/management/commands/sync_geonode_documents.py b/geonode/documents/management/commands/sync_geonode_documents.py
+index 1d8a1becd..0d50eda94 100644
+--- a/geonode/documents/management/commands/sync_geonode_documents.py
++++ b/geonode/documents/management/commands/sync_geonode_documents.py
+@@ -21,7 +21,7 @@ import logging
+<VEOGEO_BLANK_CONTEXT>
+ from django.core.management.base import BaseCommand
+ from geonode.documents.models import Document
+-from geonode.documents.tasks import create_document_thumbnail
++from geonode.documents.tasks import create_document_thumbnail_impl
+<VEOGEO_BLANK_CONTEXT>
+ logger = logging.getLogger(__name__)
+<VEOGEO_BLANK_CONTEXT>
+@@ -51,6 +51,6 @@ class Command(BaseCommand):
+             if updatethumbnails:
+                 if (doc.thumbnail_url is None or doc.thumbnail_url == '') or force:
+                     try:
+-                        create_document_thumbnail(doc.id)
++                        create_document_thumbnail_impl(doc.id)
+                     except Exception:
+                         logger.error(f"[ERROR] Thumbnail for [{doc.name}] couldn't be created")
+diff --git a/geonode/documents/tasks.py b/geonode/documents/tasks.py
+index f1873a41f..e1af3fddf 100644
 --- a/geonode/documents/tasks.py
 +++ b/geonode/documents/tasks.py
-@@ -24,7 +24,7 @@
- 
+@@ -24,7 +24,7 @@ import fitz
+<VEOGEO_BLANK_CONTEXT>
  from celery.utils.log import get_task_logger
- 
+<VEOGEO_BLANK_CONTEXT>
 -from geonode.celery_app import app
 +from geonode.taskferry_support import taskferry_task
  from geonode.storage.manager import StorageManager
  from geonode.assets.handlers import asset_handler_registry
  from geonode.assets.utils import get_default_asset
-@@ -73,20 +73,7 @@
+@@ -75,20 +75,7 @@ class DocumentRenderer:
  doc_renderer = DocumentRenderer()
- 
- 
+<VEOGEO_BLANK_CONTEXT>
+<VEOGEO_BLANK_CONTEXT>
 -@app.task(
 -    bind=True,
 -    name="geonode.documents.tasks.create_document_thumbnail",
@@ -115,10 +139,10 @@
      """
      Create thumbnail for a document.
      """
-@@ -168,39 +155,21 @@
+@@ -197,39 +184,21 @@ def create_document_thumbnail(self, object_id):
          logger.debug(f"Thumbnail for document #{object_id} created.")
- 
- 
+<VEOGEO_BLANK_CONTEXT>
+<VEOGEO_BLANK_CONTEXT>
 -@app.task(
 -    bind=True,
 -    name="geonode.documents.tasks.delete_orphaned_document_files",
@@ -142,10 +166,10 @@
 +@taskferry_task(queue_name="cleanup", max_attempts=6)
 +def delete_orphaned_document_files(context):
      from geonode.documents.utils import delete_orphaned_document_files
- 
+<VEOGEO_BLANK_CONTEXT>
      delete_orphaned_document_files()
- 
- 
+<VEOGEO_BLANK_CONTEXT>
+<VEOGEO_BLANK_CONTEXT>
 -@app.task(
 -    bind=True,
 -    name="geonode.documents.tasks.delete_orphaned_thumbnails",
@@ -163,26 +187,28 @@
 +@taskferry_task(queue_name="cleanup", max_attempts=6)
 +def delete_orphaned_thumbnails(context):
      from geonode.base.utils import delete_orphaned_thumbs
- 
+<VEOGEO_BLANK_CONTEXT>
      delete_orphaned_thumbs()
+diff --git a/geonode/layers/tasks.py b/geonode/layers/tasks.py
+index 6358d2c15..cec2264ab 100644
 --- a/geonode/layers/tasks.py
 +++ b/geonode/layers/tasks.py
 @@ -19,29 +19,17 @@
- 
+<VEOGEO_BLANK_CONTEXT>
  """celery tasks for geonode.layers."""
- 
+<VEOGEO_BLANK_CONTEXT>
 -from geonode.celery_app import app
 -from celery.utils.log import get_task_logger
 +from geonode.taskferry_support import taskferry_task
 +import logging
- 
+<VEOGEO_BLANK_CONTEXT>
  from geonode.layers.models import Dataset
  from geonode.resource.registry import resource_manager_registry
- 
+<VEOGEO_BLANK_CONTEXT>
 -logger = get_task_logger(__name__)
 +logger = logging.getLogger(__name__)
- 
- 
+<VEOGEO_BLANK_CONTEXT>
+<VEOGEO_BLANK_CONTEXT>
 -@app.task(
 -    bind=True,
 -    name="geonode.layers.tasks.delete_dataset",
@@ -202,86 +228,41 @@
      """
      Deletes a layer.
      """
+diff --git a/geonode/notifications_helper.py b/geonode/notifications_helper.py
+index 2c9d684d4..642d7ebff 100644
 --- a/geonode/notifications_helper.py
 +++ b/geonode/notifications_helper.py
-@@ -24,6 +24,7 @@
+@@ -24,6 +24,7 @@ from django.db.models import signals
  from django.contrib.auth import get_user_model
- 
+<VEOGEO_BLANK_CONTEXT>
  from geonode.tasks.tasks import send_queued_notifications
 +from geonode.taskferry_support import enqueue_taskferry
- 
+<VEOGEO_BLANK_CONTEXT>
  logger = logging.getLogger(__name__)
- 
-@@ -69,7 +70,7 @@
+<VEOGEO_BLANK_CONTEXT>
+@@ -69,7 +70,7 @@ def call_celery(func):
      def wrap(*args, **kwargs):
          ret = func(*args, **kwargs)
          if has_notifications and settings.PINAX_NOTIFICATIONS_QUEUE_ALL:
 -            send_queued_notifications.apply_async(args=(), expiration=30)
 +            enqueue_taskferry(send_queued_notifications, expires=30)
          return ret
- 
+<VEOGEO_BLANK_CONTEXT>
      return wrap
---- a/geonode/br/management/commands/restore.py
-+++ b/geonode/br/management/commands/restore.py
-@@ -39,3 +39,4 @@
- from geonode.br.models import RestoredBackup
- from geonode.br.tasks import restore_notification
-+from geonode.taskferry_support import enqueue_taskferry
- from geonode.utils import DisableDjangoSignals, copy_tree, extract_archive, chmod_tree
-@@ -276,9 +277,7 @@
-                     chmod_tree(assets_root)
-                 except Exception as e:
-                     if notify:
--                        restore_notification.apply_async(
--                            args=(admin_emails, backup_file, backup_md5, str(e)), expiration=30
--                        )
-+                        enqueue_taskferry(restore_notification, admin_emails, backup_file, backup_md5, str(e), expires=30)
- 
-                     logger.error(
-                         "Sanity Checks on Folder failed. "
-@@ -325,9 +324,7 @@
-                                 self.restore_geoserver_vector_data(config, settings, recovery_folder, soft_reset)
-                                 self.restore_geoserver_externals(config, settings, recovery_folder)
-                         if notify:
--                            restore_notification.apply_async(
--                                args=(admin_emails, backup_file, backup_md5, str(e)), expiration=30
--                            )
-+                            enqueue_taskferry(restore_notification, admin_emails, backup_file, backup_md5, str(e), expires=30)
-                         raise Exception(f"GeoServer restore failed: {e}")
-                 else:
-                     logger.info("*** Skipping geoserver backup restore")
-@@ -412,9 +409,7 @@
-                 except Exception as e:
-                     # exception during geonode db restore (gs has already been restored)
-                     if notify:
--                        restore_notification.apply_async(
--                            args=(admin_emails, backup_file, backup_md5, str(e)), expiration=30
--                        )
-+                        enqueue_taskferry(restore_notification, admin_emails, backup_file, backup_md5, str(e), expires=30)
-                     raise Exception(f"GeoNode restore failed: {e}")
- 
-                 # call_command('makemigrations', interactive=False)
-@@ -428,7 +423,7 @@
-                 call_command("reindex")
- 
-                 if notify:
--                    restore_notification.apply_async(args=(admin_emails, backup_file, backup_md5), expiration=30)
-+                    enqueue_taskferry(restore_notification, admin_emails, backup_file, backup_md5, expires=30)
- 
-                 logger.info(
-                     "HINT: If you migrated from another site, do not forget to run the command 'migrate_baseurl' to fix Links"
+diff --git a/geonode/people/views.py b/geonode/people/views.py
+index 6500c009f..e8c6791b1 100644
 --- a/geonode/people/views.py
 +++ b/geonode/people/views.py
-@@ -31,7 +31,7 @@
+@@ -31,7 +31,7 @@ from django.views import View
  from django.views.decorators.http import require_POST
  from django.views.i18n import set_language as django_set_language
- 
+<VEOGEO_BLANK_CONTEXT>
 -from geonode.tasks.tasks import send_email
 +from django.core.mail import send_mail
  from geonode.people.forms import ProfileForm
  from geonode.people.utils import get_available_users, get_profile_language_choices, runtime_to_profile_lang
  from geonode.base.auth import get_or_create_token
-@@ -141,7 +141,7 @@
+@@ -141,7 +141,7 @@ def forgot_username(request):
              if users:
                  username = users[0].username
                  email_message = f"{email_subject} : {username}"
@@ -290,18 +271,20 @@
                      email_subject,
                      email_message,
                      settings.DEFAULT_FROM_EMAIL,
+diff --git a/geonode/resource/manager.py b/geonode/resource/manager.py
+index 611a0d118..37dafa509 100644
 --- a/geonode/resource/manager.py
 +++ b/geonode/resource/manager.py
-@@ -42,7 +42,7 @@
- 
+@@ -42,7 +42,7 @@ from django.core.exceptions import ValidationError, FieldDoesNotExist
+<VEOGEO_BLANK_CONTEXT>
  from geonode.assets.utils import create_asset_and_link_dict, rollback_asset_and_link, copy_assets_and_links, create_link
- from geonode.base.models import ResourceBase, LinkedResource, ContactRole, UserGeoLimit, GroupGeoLimit
+ from geonode.base.models import ResourceBase, LinkedResource, UserGeoLimit, GroupGeoLimit
 -from geonode.documents.tasks import create_document_thumbnail
 +from geonode.documents.tasks import create_document_thumbnail_impl
+ from geonode.metadata.handlers.abstract import CONTEXT_COPY_SOURCE
  from geonode.metadata.manager import metadata_manager
  from geonode.metadata.tracking.operation import metadata_tracker
- from geonode.thumbs.thumbnails import _generate_thumbnail_name
-@@ -1021,7 +1021,7 @@
+@@ -1023,7 +1023,7 @@ class BaseResourceManager(ResourceManagerInterface):
                                      logger.info(f"Skipping thumbnail generation for remote document: {doc.doc_url}")
                                      return False
                                  if overwrite or not instance.thumbnail_url:
@@ -310,45 +293,22 @@
                          self._concrete_resource_manager.set_thumbnail(
                              uuid,
                              instance=_resource,
+diff --git a/geonode/resource/tests.py b/geonode/resource/tests.py
+index a937de3ea..1dbd9ed56 100644
 --- a/geonode/resource/tests.py
 +++ b/geonode/resource/tests.py
-@@ -564,7 +564,7 @@
+@@ -677,7 +677,7 @@ class TestResourceManager(GeoNodeBaseTestSupport):
          self.assertTrue(self.rm.set_thumbnail(dt.uuid, instance=dt))
          self.assertTrue(self.rm.set_thumbnail(doc.uuid, instance=doc))
- 
+<VEOGEO_BLANK_CONTEXT>
 -    @patch("geonode.documents.tasks.create_document_thumbnail.apply")
 +    @patch("geonode.documents.tasks.create_document_thumbnail_impl")
      def test_set_thumbnail_skips_remote_document(self, create_thumb):
          doc = create_single_doc("test_remote_thumb_doc")
          doc.doc_url = "http://example.com/test.pdf"
---- a/geonode/tasks/tests.py
-+++ b/geonode/tasks/tests.py
-@@ -25,5 +25,5 @@
- class TasksTest(GeoNodeBaseTestSupport):
-     @patch("geonode.notifications_helper.has_notifications", False)
-     def test_send_queued_notifications_is_not_called_if_notification_is_off(self):
--        actual = send_queued_notifications()
-+        actual = send_queued_notifications.func(None)
-         self.assertIsNone(actual)
---- a/geonode/documents/management/commands/sync_geonode_documents.py
-+++ b/geonode/documents/management/commands/sync_geonode_documents.py
-@@ -21,7 +21,7 @@
- 
- from django.core.management.base import BaseCommand
- from geonode.documents.models import Document
--from geonode.documents.tasks import create_document_thumbnail
-+from geonode.documents.tasks import create_document_thumbnail_impl
- 
- logger = logging.getLogger(__name__)
- 
-@@ -51,6 +51,6 @@
-             if updatethumbnails:
-                 if (doc.thumbnail_url is None or doc.thumbnail_url == '') or force:
-                     try:
--                        create_document_thumbnail(doc.id)
-+                        create_document_thumbnail_impl(doc.id)
-                     except Exception:
-                         logger.error(f"[ERROR] Thumbnail for [{doc.name}] couldn't be created")
+diff --git a/geonode/taskferry_support.py b/geonode/taskferry_support.py
+new file mode 100644
+index 000000000..4675cc548
 --- /dev/null
 +++ b/geonode/taskferry_support.py
 @@ -0,0 +1,95 @@
@@ -447,3 +407,71 @@
 +    if countdown is not None:
 +        selected_task = task_object.using(run_after=timedelta(seconds=countdown))
 +    return selected_task.enqueue(*args, **kwargs)
+diff --git a/geonode/tasks/tasks.py b/geonode/tasks/tasks.py
+index 12423bdda..a9a3e6ca3 100644
+--- a/geonode/tasks/tasks.py
++++ b/geonode/tasks/tasks.py
+@@ -32,6 +32,7 @@ from django.utils import timezone
+ from taskferry import Backoff, RetryPolicy
+<VEOGEO_BLANK_CONTEXT>
+ from geonode.celery_app import app
++from geonode.taskferry_support import taskferry_task
+ from importlib import import_module
+<VEOGEO_BLANK_CONTEXT>
+ try:
+@@ -136,40 +137,16 @@ class FaultTolerantTask(celery.Task):
+                 pass
+<VEOGEO_BLANK_CONTEXT>
+<VEOGEO_BLANK_CONTEXT>
+-@app.task(
+-    bind=True,
+-    name="geonode.tasks.email.send_mail",
+-    queue="email",
+-    expires=30,
+-    time_limit=600,
+-    acks_late=False,
+-    autoretry_for=(Exception,),
+-    retry_kwargs={"max_retries": 5},
+-    retry_backoff=3,
+-    retry_backoff_max=30,
+-    retry_jitter=False,
+-)
+-def send_email(self, *args, **kwargs):
++@taskferry_task(queue_name="email", max_attempts=6)
++def send_email(context, *args, **kwargs):
+     """
+     Sends an email using django's send_mail functionality.
+     """
+     send_mail(*args, **kwargs)
+<VEOGEO_BLANK_CONTEXT>
+<VEOGEO_BLANK_CONTEXT>
+-@app.task(
+-    bind=True,
+-    name="geonode.tasks.notifications.send_queued_notifications",
+-    queue="email",
+-    expires=30,
+-    time_limit=600,
+-    acks_late=False,
+-    autoretry_for=(Exception,),
+-    retry_kwargs={"max_retries": 5},
+-    retry_backoff=3,
+-    retry_backoff_max=30,
+-    retry_jitter=False,
+-)
+-def send_queued_notifications(self, *args):
++@taskferry_task(queue_name="email", max_attempts=6)
++def send_queued_notifications(context, *args):
+     """Sends queued notifications.
+<VEOGEO_BLANK_CONTEXT>
+     settings.PINAX_NOTIFICATIONS_QUEUE_ALL needs to be true in order to take
+diff --git a/geonode/tasks/tests.py b/geonode/tasks/tests.py
+index 13ef5151c..a4f4e1d83 100644
+--- a/geonode/tasks/tests.py
++++ b/geonode/tasks/tests.py
+@@ -25,5 +25,5 @@ from geonode.tasks.tasks import send_queued_notifications
+ class TasksTest(GeoNodeBaseTestSupport):
+     @patch("geonode.notifications_helper.has_notifications", False)
+     def test_send_queued_notifications_is_not_called_if_notification_is_off(self):
+-        actual = send_queued_notifications()
++        actual = send_queued_notifications.func(None)
+         self.assertIsNone(actual)

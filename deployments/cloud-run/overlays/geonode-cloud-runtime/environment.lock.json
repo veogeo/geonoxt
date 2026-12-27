@@ -41,7 +41,7 @@
     "base_image": "geonode/geonode-base:latest-ubuntu-26.04@sha256:9e4016861b222a064c504be0bccb09e5e478383a0ee0430aa8a7d05495f5f5e3",
     "source_commit": "4478e7c828992db6c84ee25f74c344b54db25096",
     "python_constraints": "deployments/cloud-run/overlays/geonode-cloud-runtime/python-constraints.txt",
-    "python_constraints_sha256": "6d371284a1472a72f91be784b3b758e415545928d59a529400e20f7aeec8df37",
+    "python_constraints_sha256": "3b59ffeaed9c0b7acd96d5cc67da028df5d237aef11954ecd7d06efc97e16bfd",
     "prebuilt_image": "us-central1-docker.pkg.dev/geonoxt-dev-1/geonoxt-dev-images/geonoxt@sha256:af1dd23357575c308798454e344ddbc41ce19f500f1e6a01801ac748e0237bfd"
   },
   "mapstore": {

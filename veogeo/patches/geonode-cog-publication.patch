@@ -1,7 +1,8 @@
 diff --git a/geonode/upload/handlers/common/raster.py b/geonode/upload/handlers/common/raster.py
+index 9e80d2262..ac3d44a71 100644
 --- a/geonode/upload/handlers/common/raster.py
 +++ b/geonode/upload/handlers/common/raster.py
-@@ -35,7 +35,13 @@
+@@ -37,7 +37,13 @@ from geonode.upload.api.exceptions import ImportException
  from geonode.upload.celery_tasks import UpdateTaskClass
  from geonode.upload.taskferry import taskferry_upload_task, enqueue_upload_task
  from geonode.upload.handlers.base import BaseHandler
@@ -16,17 +17,18 @@ diff --git a/geonode/upload/handlers/common/raster.py b/geonode/upload/handlers/
  from geonode.upload.handlers.geotiff.exceptions import InvalidGeoTiffException
  from geonode.upload.handlers.utils import create_alternate, should_be_imported
  from geonode.upload.models import ResourceHandlerInfo
-@@ -48,9 +54,7 @@
+@@ -50,9 +56,8 @@ from geonode.storage.manager import storage_manager
  from geonode.assets.handlers import asset_handler_registry
  from geonode.assets.models import Asset
  from geonode.assets.utils import create_link
--from veogeo_geonode_storage_overlay.location import from_location
+-from veogeo_geonode_storage_overlay.location import from_location, location_basename
++from veogeo_geonode_storage_overlay.location import location_basename
  from veogeo_geonode_storages import storage_access
 -from xml.sax.saxutils import escape
-
+<VEOGEO_BLANK_CONTEXT>
  logger = logging.getLogger("importer")
-
-@@ -146,6 +150,17 @@
+<VEOGEO_BLANK_CONTEXT>
+@@ -148,6 +153,17 @@ class BaseRasterFileHandler(BaseHandler):
          """
          for _resource in resources:
              try:
@@ -44,15 +46,19 @@ diff --git a/geonode/upload/handlers/common/raster.py b/geonode/upload/handlers/
                  catalog.create_coveragestore(
                      _resource.get("name"),
                      path=_resource.get("raster_path"),
-@@ -179,37 +194,12 @@
+@@ -181,41 +197,16 @@ class BaseRasterFileHandler(BaseHandler):
          from geonode.upload.publisher import DataPublisher
-
+<VEOGEO_BLANK_CONTEXT>
          publisher = DataPublisher(str(self))
 -        update_url = (
 -            f"{publisher.cat.service_url}/workspaces/{resource.workspace}/"
 -            f"coveragestores/{resource.alternate.split(':')[-1]}.xml"
 -        )
--        source_ref = from_location(asset.location[0])
+         # Assets can contain sidecars before the raster. Resolve the selected
+         # object through Django storage before giving GeoServer its source URI.
+         base_name = Path(files["base_file"]).name
+         location = next((item for item in asset.location if location_basename(item) == base_name), asset.location[0])
+-        source_ref = from_location(location)
 -        source_uri = escape(storage_access.geoserver_uri(source_ref))
 -        payload = f"<coverageStore><url>{source_uri}</url></coverageStore>"
 -
@@ -67,7 +73,12 @@ diff --git a/geonode/upload/handlers/common/raster.py b/geonode/upload/handlers/
 -        cog_store_url = (
 -            f"{publisher.cat.service_url}/workspaces/{resource.workspace}/"
 -            f"coveragestores/{resource.alternate.split(':')[-1]}_cog"
--        )
++        repoint_geoserver_raster_asset(
++            publisher.cat,
++            resource.workspace,
++            resource.alternate.split(":")[-1],
++            location,
+         )
 -        cog_store = publisher.cat.http_request(url=f"{cog_store_url}.json", method="GET")
 -        if cog_store.status_code == 200:
 -            response = publisher.cat.http_request(
@@ -79,16 +90,10 @@ diff --git a/geonode/upload/handlers/common/raster.py b/geonode/upload/handlers/
 -            response.raise_for_status()
 -        elif cog_store.status_code != 404:
 -            cog_store.raise_for_status()
-+        repoint_geoserver_raster_asset(
-+            publisher.cat,
-+            resource.workspace,
-+            resource.alternate.split(":")[-1],
-+            asset.location[0],
-+        )
          # update geoserver catalog
          response = publisher.cat.http_request(url=f"{publisher.cat.service_url}/reload", method="POST")
          response.raise_for_status()
-@@ -239,13 +229,15 @@
+@@ -245,13 +236,15 @@ class BaseRasterFileHandler(BaseHandler):
              resource.get("name"),
              resource.get("name").split(":")[-1],
              f"{workspace.name}:{resource.get('name')}",
@@ -103,18 +108,18 @@ diff --git a/geonode/upload/handlers/common/raster.py b/geonode/upload/handlers/
 -            catalog.delete(store, purge="all", recurse=True)
 +            catalog.delete(store, purge=geoserver_purge_mode(store), recurse=True)
          return store
-
+<VEOGEO_BLANK_CONTEXT>
      def _delete_resource(self, resource, catalog, workspace):
-@@ -260,7 +252,7 @@
+@@ -266,7 +259,7 @@ class BaseRasterFileHandler(BaseHandler):
              if res:
                  break
          if res:
 -            catalog.delete(res, purge="all", recurse=True)
 +            catalog.delete(res, purge=geoserver_purge_mode(getattr(res, "store", None)), recurse=True)
-
+<VEOGEO_BLANK_CONTEXT>
      @staticmethod
      def delete_resource(instance):
-@@ -281,11 +273,16 @@
+@@ -288,11 +281,16 @@ class BaseRasterFileHandler(BaseHandler):
              if nl:
                  files_list = nl.get("files") or []
                  raster_path = files_list[0] if files_list else None
@@ -130,8 +135,8 @@ diff --git a/geonode/upload/handlers/common/raster.py b/geonode/upload/handlers/
 +                    "store_type": store_type,
                  }
              ]
-
-@@ -306,11 +303,16 @@
+<VEOGEO_BLANK_CONTEXT>
+@@ -313,11 +311,16 @@ class BaseRasterFileHandler(BaseHandler):
              if not layers:
                  return []
              crs = self.identify_authority(layers) if layers.GetSpatialRef() else None
@@ -147,17 +152,18 @@ diff --git a/geonode/upload/handlers/common/raster.py b/geonode/upload/handlers/
 +                "store_type": store_type,
              }
          ]
-
+<VEOGEO_BLANK_CONTEXT>
 diff --git a/geonode/upload/handlers/common/tests_raster.py b/geonode/upload/handlers/common/tests_raster.py
+index 54a5d6f56..94bbf7e42 100644
 --- a/geonode/upload/handlers/common/tests_raster.py
 +++ b/geonode/upload/handlers/common/tests_raster.py
-@@ -17,9 +17,14 @@
- #
- #########################################################################
+@@ -20,9 +20,14 @@ import os
+ import shutil
+ import tempfile
  from unittest.mock import MagicMock
 +from pathlib import Path
 +from tempfile import TemporaryDirectory
- from django.test import TestCase
+ from django.test import TestCase, override_settings
  from mock import patch
  from geonode.upload.handlers.common.raster import BaseRasterFileHandler
 +from veogeo_geonode_storage_overlay.task_files import _translate_to_verified_cog
@@ -166,10 +172,10 @@ diff --git a/geonode/upload/handlers/common/tests_raster.py b/geonode/upload/han
  from django.contrib.auth import get_user_model
  from geonode.upload import project_dir
  from geonode.upload.orchestrator import orchestrator
-@@ -52,6 +57,75 @@
+@@ -55,6 +60,75 @@ class TestBaseRasterFileHandler(TestCase):
          expected = "Task: foo_task_name raised an error during actions for layer: alternate: my exception"
          self.assertEqual(expected, actual)
-
+<VEOGEO_BLANK_CONTEXT>
 +    @patch("geonode.upload.handlers.common.raster.publish_geoserver_cog")
 +    def test_publish_resources_uses_verified_cog_store_for_cloud_assets(self, publish_cog):
 +        resource = {
@@ -242,3 +248,27 @@ diff --git a/geonode/upload/handlers/common/tests_raster.py b/geonode/upload/han
      @patch("geonode.upload.handlers.common.vector.BaseVectorFileHandler.get_ogr2ogr_driver")
      @patch("geonode.upload.handlers.common.raster.enqueue_upload_task")
      def test_import_resource_should_not_be_imported(self, enqueue_upload_task, ogr2ogr_driver):
+@@ -235,20 +309,16 @@ class TestBaseRasterFileHandler(TestCase):
+<VEOGEO_BLANK_CONTEXT>
+     @patch("geonode.upload.publisher.DataPublisher")
+     @patch("geonode.upload.handlers.common.raster.BaseHandler.create_asset_and_link")
+-    @patch("geonode.upload.handlers.common.raster.storage_access.geoserver_uri")
+-    def test_create_asset_and_link_points_store_to_raster(self, geoserver_uri, create_asset, publisher):
++    @patch("geonode.upload.handlers.common.raster.repoint_geoserver_raster_asset")
++    def test_create_asset_and_link_points_store_to_raster(self, repoint, create_asset, publisher):
+         """
+         The coverage store must point to the raster even if a sidecar file comes first in the asset
+         """
+         create_asset.return_value = MagicMock(
+             location=["storage://datasets/assets/x/sample.sld", "storage://datasets/assets/x/sample.tif"]
+         )
+-        geoserver_uri.return_value = "/vsigs/datasets/assets/x/sample.tif"
+-        http_request = publisher.return_value.cat.http_request
+         files = {"base_file": "/tmp/upload/sample.tif", "sld_file": "/tmp/upload/sample.sld"}
+<VEOGEO_BLANK_CONTEXT>
+         self.handler.create_asset_and_link(self.layer, files)
+<VEOGEO_BLANK_CONTEXT>
+-        payload = http_request.call_args_list[0].kwargs["data"]
+-        self.assertEqual("assets/x/sample.tif", geoserver_uri.call_args.args[0].name)
+-        self.assertEqual("<coverageStore><url>/vsigs/datasets/assets/x/sample.tif</url></coverageStore>", payload)
++        self.assertEqual("storage://datasets/assets/x/sample.tif", repoint.call_args.args[3])

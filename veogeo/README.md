@@ -1,5 +1,9 @@
 # GeoNoXT GeoNode overlay
 
+La conciliación de `cn-vg` con GeoNode `master` de diciembre de 2026, sus
+referencias y verificaciones están documentadas en
+[`deployment/upstream-sync-2026-12-27.md`](deployment/upstream-sync-2026-12-27.md).
+
 This directory keeps GeoNoXT-specific code and integration changes outside
 the GeoNode source tree. The patch is applied to a generated copy of `HEAD`
 under the ignored `veogeo/target/reimplementation/source` directory. Django and
