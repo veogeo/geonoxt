@@ -5,6 +5,7 @@ import copy
 import json
 import re
 import subprocess
+import sys
 
 LOCK = "deployments/cloud-run/overlays/geonode-cloud-runtime/environment.lock.json"
 BUNDLE_LOCK = "veogeo/cloud-automation/" + LOCK
@@ -154,8 +155,15 @@ def main():
     source, image, digest = validate_release(current)
     subprocess.run(["git", "fetch", "--no-tags", "--depth=1", "origin", source], check=True)
     paths = git("diff", "--name-only", "--no-renames", source, args.head, "--").splitlines()
-    validate_paths(paths)
-    validate_profile_changes(source, args.head, paths)
+    try:
+        validate_paths(paths)
+        validate_profile_changes(source, args.head, paths)
+    except ValueError:
+        # A metadata-only merge can follow an application release newer than
+        # the pinned prebuilt source. Build the current tree in that case.
+        print("Prebuilt image source is stale; building current source", file=sys.stderr)
+        print("prebuilt=false")
+        return
     print("prebuilt=true")
     print("source=" + source)
     print("digest=" + digest)
