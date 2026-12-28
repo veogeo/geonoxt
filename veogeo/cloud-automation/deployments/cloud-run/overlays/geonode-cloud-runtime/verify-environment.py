@@ -55,7 +55,7 @@ for package, version in LOCK["build"]["apt_packages"]["packages"].items():
 
 cloud = LOCK["geoserver_cloud"]
 rolling_repository = "ghcr.io/veogeo"
-rolling_tag = "latest"
+rolling_tag = "apiv4-latest"
 for key, value in (
     ("NOXT_GEOSERVER_CLOUD_REPOSITORY", rolling_repository),
     ("NOXT_GEOSERVER_CLOUD_TAG", rolling_tag),

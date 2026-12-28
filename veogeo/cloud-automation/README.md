@@ -8,9 +8,9 @@ materialize the overlay without cloud credentials.
 
 ## Release order
 
-1. Merge MapStore changes into veogeo/geonoxt-mapstore-client:cn-vg. Wait
+1. Merge MapStore changes into veogeo/geonoxt-mapstore-client:apiv4. Wait
    for its wheel release and record the commit, tag and SHA-256.
-2. Merge GeoServer Cloud changes into veogeo/geoserver-cloud:cn-vg. Wait
+2. Merge GeoServer Cloud changes into veogeo/geoserver-cloud:apiv4. Wait
    for the multi-architecture GHCR manifests. Record the immutable source
    tag and independently managed ACL image.
 3. Open a GeoNoXT PR updating the lock, Dockerfile wheel checksum and
@@ -26,11 +26,19 @@ already deployed GeoServer pins. GeoServer service updates attempt to
 restore previously updated images on failure. Inspect Cloud Run revisions
 and logs if a rollback fails. Review Cloud Run readiness after deployment.
 
+## API v4 scope
+
+The initial inspection of `veogeo/geoserver-cloud:apiv4` found no production
+calls to GeoNoXT `/api/` or `/api/v2/` in its tracked application code,
+configuration or VeoGeo overlays. Its GeoNode OAuth provider is independent
+of those REST routes. API migration review therefore focuses on GeoNoXT and
+MapStore; GeoServer Cloud remains in the build and runtime verification scope.
+
 Local Compose examples and the legacy tag fields in `deployment-profile.tfvars`
-use the moving GHCR `latest` tag, so those files need no new SHA after each
+use the moving GHCR `apiv4-latest` tag, so those files need no new SHA after each
 GeoServer build. The current Cloud Run Terraform module does not consume those
 tag fields. Cloud Run services use the immutable digests in
-`environment.lock.json`; moving `latest` does not update a running Cloud Run
+`environment.lock.json`; moving `apiv4-latest` does not update a running Cloud Run
 revision. Promote a new GeoServer build through the verified release lock and
 GeoNoXT PR before deploying it to Cloud Run.
 

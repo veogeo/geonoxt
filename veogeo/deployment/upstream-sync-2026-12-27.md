@@ -43,5 +43,25 @@ termina y valida el contexto de imagen sin archivos `.env*`. Las pruebas del
 guard del contexto (5), de la caché estática (2), del adaptador de
 almacenamiento (42) y de contenido 3D Tiles (2) pasan. También se analizaron
 las sintaxis de los módulos de importación afectados en la fuente Cloud Run
-materializada. La construcción de la imagen y los contratos API deben
-ejecutarse contra este commit en CI antes de promoverlo a `cn-vg`.
+materializada. La construcción de la imagen y los contratos API se ejecutaron
+en CI antes de promover el merge a `cn-vg`.
+
+## Verificación del despliegue
+
+El merge inicial expuso un fallo del importador 3D en Cloud Run. La prueba
+de carga aceptaba el ZIP, pero el trabajo asíncrono terminaba en estado
+fallido. El `master` incorporó migraciones de esquema nuevas; el flujo de
+publicación solo migraba la base de datos temporal de los tests. El workflow
+ahora ejecuta las migraciones de las bases `default` y `datastore` con la
+imagen candidata antes de actualizar el servicio.
+
+Tras ese ajuste, el workflow de GitHub Actions
+[`52186173807`](https://github.com/veogeo/geonoxt/actions/runs/52186173807)
+terminó correctamente. Pasaron la suite de aceptación en Cloud Run, la
+sincronización de roles, las sondas de 3D, ráster y exportaciones, la
+comprobación de exportaciones en Chrome, WMS y el catálogo con interacción
+táctil. Las rutas públicas `/api/v2/datasets/54/`, `/api/v2/maps/65/`,
+`/api/v4/openapi.json` y `/catalogue/` devolvieron HTTP 200 después del
+despliegue. El resultado confirma el funcionamiento de la revisión
+integrada; no atribuye el fallo anterior a una migración concreta sin
+el registro del importador.
