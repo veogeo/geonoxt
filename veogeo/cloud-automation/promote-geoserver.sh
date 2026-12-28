@@ -17,7 +17,7 @@ if [[ "$tag" == "$old_tag" && "$acl" == "$old_acl" ]]; then
   echo "GeoServer pins unchanged"
   exit 0
 fi
-[[ "$tag" =~ ^cn-vg-[0-9a-f]{40}$ ]] || { echo "Invalid GeoServer tag"; exit 1; }
+[[ "$tag" =~ ^(cn-vg|apiv4)-[0-9a-f]{40}$ ]] || { echo "Invalid GeoServer tag"; exit 1; }
 project=geonoxt-dev-1
 region=us-central1
 registry=us-central1-docker.pkg.dev/geonoxt-dev-1/geonoxt-dev-images
