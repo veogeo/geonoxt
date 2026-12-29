@@ -3,6 +3,7 @@ from unittest.mock import MagicMock, patch
 from urllib.parse import urlsplit
 
 from django.contrib.auth.models import AnonymousUser
+from django.db.models import Q
 from django.http import QueryDict
 from django.test import SimpleTestCase, override_settings
 from django.urls import Resolver404, resolve
@@ -185,11 +186,20 @@ class V4EquivalencesTests(SimpleTestCase):
         for query, expected in (
             ("filter[category]=research", {"categories__slug": "research"}),
             ("filter[category-ids]=3,8", {"categories__pk__in": [3, 8]}),
+            ("filter[category-slugs]=research,climate", {"categories__slug__in": ["research", "climate"]}),
         ):
             with self.subTest(query=query), patch.object(groups, "_visible_groups") as visible:
                 request = SimpleNamespace(query_params=QueryDict(query))
                 groups._filtered_groups(request)
                 visible.return_value.filter.assert_called_once_with(**expected)
+
+    def test_group_search_matches_legacy_name_and_title_searches(self):
+        request = SimpleNamespace(query_params=QueryDict("filter[search]=water"))
+        with patch.object(groups, "_visible_groups") as visible:
+            groups._filtered_groups(request)
+        visible.return_value.filter.assert_called_once_with(
+            Q(title__icontains="water") | Q(slug__icontains="water")
+        )
 
     @override_settings(
         API_LOCKDOWN=False,
@@ -225,6 +235,44 @@ class V4EquivalencesTests(SimpleTestCase):
         counts = result[4]["resource-counts"]
         self.assertEqual(counts["all"], {"total": 3, "visible": 3, "approved": 3, "published": 3})
         self.assertEqual(counts["dataset"], counts["all"])
+
+    @override_settings(
+        API_LOCKDOWN=False,
+        ADMIN_MODERATE_UPLOADS=False,
+        RESOURCE_PUBLISHING=False,
+        GROUP_PRIVATE_RESOURCES=False,
+    )
+    def test_group_category_counts_roll_geoapp_subtypes_into_geoapp(self):
+        request = SimpleNamespace(
+            query_params=QueryDict("filter[resource-type]=geoapp"),
+            user=SimpleNamespace(is_authenticated=True, is_superuser=True),
+        )
+        group_queryset = MagicMock()
+        group_queryset.filter.return_value.values_list.return_value.annotate.return_value = [(4, 1)]
+        resource_queryset = MagicMock()
+        resource_queryset.filter.return_value = resource_queryset
+        resource_queryset.values.return_value.annotate.return_value = [{
+            "group__groupprofile__categories__pk": 4,
+            "polymorphic_ctype__model": "geostory",
+            "is_approved": True,
+            "is_published": True,
+            "count": 2,
+        }]
+        with (
+            patch.object(catalog.GroupCategoryView, "geoapp_subtype_names", return_value={"dashboard", "geostory"}),
+            patch.object(catalog.GroupProfile, "objects") as groups_manager,
+            patch.object(catalog.ResourceBase, "objects") as resources_manager,
+            patch.object(catalog, "get_visible_resources", return_value=resource_queryset),
+        ):
+            groups_manager.exclude.return_value = group_queryset
+            resources_manager.filter.return_value = resource_queryset
+            result = catalog.GroupCategoryView().resource_counts(request, [4])
+        resource_queryset.filter.assert_called_once_with(
+            polymorphic_ctype__model__in={"geoapp", "dashboard", "geostory"}
+        )
+        counts = result[4]["resource-counts"]
+        self.assertEqual(counts["geoapp"], {"total": 2, "visible": 2, "approved": 2, "published": 2})
+        self.assertEqual(counts["geostory"], {"total": 0, "visible": 0, "approved": 0, "published": 0})
 
     def test_contextual_schema_checks_visibility_before_loading_schema(self):
         resource = SimpleNamespace(pk=7, metadata_only=True, polymorphic_ctype=SimpleNamespace(model="dataset"))

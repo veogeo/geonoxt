@@ -23,7 +23,7 @@ from veogeo_geonode_api.query import IDS_FILTER, csv_values, filter_ids, positiv
 
 DEFAULT_PAGE_SIZE = 20
 MAX_PAGE_SIZE = 100
-ALLOWED_FILTERS = {"title", "slug", "access", "category", "category-ids"}
+ALLOWED_FILTERS = {"title", "slug", "access", "category", "category-ids", "category-slugs", "search"}
 AUTH_GROUP_IDS = "filter[auth-group-ids]"
 ALLOWED_SORTS = {"title", "created", "last_modified"}
 
@@ -63,6 +63,16 @@ def _filtered_groups(request):
             if not value or len(value) > 255 or "\x00" in value:
                 raise ValidationError({f"filter[{name}]": "Use one nonempty category slug of at most 255 characters."})
             queryset = queryset.filter(categories__slug=value)
+        elif name == "category-slugs":
+            category_slugs = csv_values(request.query_params, f"filter[{name}]")
+            if any(len(slug) > 255 for slug in category_slugs):
+                raise ValidationError({f"filter[{name}]": "Each category slug must be at most 255 characters."})
+            queryset = queryset.filter(categories__slug__in=category_slugs)
+        elif name == "search":
+            if len(value) > 255 or "\x00" in value:
+                raise ValidationError({f"filter[{name}]": "Use search text of at most 255 characters."})
+            if value:
+                queryset = queryset.filter(Q(title__icontains=value) | Q(slug__icontains=value))
         elif name == "category-ids":
             try:
                 category_ids = [positive_id(item) for item in csv_values(request.query_params, f"filter[{name}]", max_length=19)]

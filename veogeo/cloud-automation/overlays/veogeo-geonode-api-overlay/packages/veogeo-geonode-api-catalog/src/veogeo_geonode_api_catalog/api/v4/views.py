@@ -1,9 +1,11 @@
 from urllib.parse import urlencode
 
+from django.apps import apps
 from django.conf import settings
 from django.db.models import Count, Q, Subquery
 from django.http import Http404
 from django.utils.translation import get_language
+from geonode.geoapps.models import GeoApp
 from geonode.base.models import (
     HierarchicalKeyword,
     License,
@@ -309,6 +311,19 @@ class GroupCategoryView(CatalogReadView):
     ordering_fields = ("name", "slug")
     default_ordering = ("name",)
 
+    @staticmethod
+    def geoapp_subtype_names():
+        names = set()
+        for label, app in apps.app_configs.items():
+            if getattr(app, "type", None) != "GEONODE_APP":
+                continue
+            model_name = getattr(app, "default_model", None)
+            if model_name:
+                model = apps.get_model(label, model_name)
+                if issubclass(model, GeoApp):
+                    names.add(model.__name__.lower())
+        return names
+
     def resource_counts(self, request, object_ids):
         if not object_ids:
             return {}
@@ -328,6 +343,7 @@ class GroupCategoryView(CatalogReadView):
             "type_filter": request.query_params.get("filter[resource-type]"),
             "title_filter": request.query_params.get("filter[resource-title]"),
         }
+        geoapp_subtypes = self.geoapp_subtype_names()
         related = ResourceBase.objects.filter(group__groupprofile__categories__pk__in=object_ids)
         resources = get_visible_resources(
             related,
@@ -338,7 +354,10 @@ class GroupCategoryView(CatalogReadView):
             private_groups_not_visibile=settings.GROUP_PRIVATE_RESOURCES,
         )
         if options["type_filter"]:
-            resources = resources.filter(polymorphic_ctype__model=options["type_filter"])
+            if options["type_filter"] == "geoapp":
+                resources = resources.filter(polymorphic_ctype__model__in=geoapp_subtypes | {"geoapp"})
+            else:
+                resources = resources.filter(polymorphic_ctype__model=options["type_filter"])
         if options["title_filter"]:
             resources = resources.filter(title__icontains=options["title_filter"])
         rows = resources.values(
@@ -348,11 +367,13 @@ class GroupCategoryView(CatalogReadView):
         for pk in object_ids:
             counts[pk] = {
                 name: {"total": 0, "visible": 0, "approved": 0, "published": 0}
-                for name in ("all", "dataset", "document", "map", "geoapp")
+                for name in sorted({"all", "dataset", "document", "map", "geoapp"} | geoapp_subtypes)
             }
         for row in rows:
             pk = row["group__groupprofile__categories__pk"]
             kind = row["polymorphic_ctype__model"]
+            if kind in geoapp_subtypes:
+                kind = "geoapp"
             count = row["count"]
             approved, published = row["is_approved"], row["is_published"]
             target = counts[pk]
