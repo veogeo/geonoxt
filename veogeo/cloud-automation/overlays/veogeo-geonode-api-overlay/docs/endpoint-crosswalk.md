@@ -24,7 +24,7 @@ Aplicar cada fila al listado y al detalle. El detalle de v4 usa el ID en
 | `featured` | `resources/?filter[featured]=true` | Colección de recursos, no un recurso Featured separado. |
 | `groups` | `groups` | **El ID cambia:** el ID antiguo es Django Group. Resolver con `GET /groups/?filter[auth-group-ids]={legacy_id}`. La respuesta incluye el ID canónico de GroupProfile. |
 | `group_profile` | `groups` | Conserva el PK de GroupProfile. Usa `filter[category]=slug` o `filter[category-ids]=1,2`; los conteos de categorías siguen la visibilidad de grupos y recursos. |
-| `groupcategory` | `group-categories` | Sin conteos legacy de miembros/recursos. |
+| `groupcategory` | `group-categories` | Conserva IDs; `member_count` se presenta como `group-count` (cuenta grupos visibles, no personas) y `resource_counts` como `resource-counts`. La UI GeoNode migra mediante adaptador JSON:API del overlay Cloud Run. |
 | `owners` | `users/?filter[owners-only]=true` | Detalle por ID de usuario, no por nombre mostrado. |
 | `profiles` | `users` | Proyección de usuario disponible; scope y privacidad difieren. |
 | `categories`, `regions`, `keywords` | Familias homónimas | IDs de los modelos correspondientes. Ver filtros y conteos. |

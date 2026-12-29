@@ -105,6 +105,13 @@ response no longer contains a minted JWT. Set
 `NOXT_MAPSTORE_GEOSERVER_BEARER_ENABLED=false` to disable that rule in either
 profile.
 
+The ordered `api-v4-group-consumers.patch` switches the GeoNode group-category
+list and category-detail group listing to `/api/v4/group-categories/` and
+`/api/v4/groups/`. Its search adapter converts Tastypie query and pagination
+parameters and normalizes JSON:API responses for the existing templates. The
+groups API's `filter[search]` covers legacy title/name substring searches, and
+the adapter uses the canonical GroupProfile ID returned by v4.
+
 PR #429 moved the remaining API v4 settings wiring into the injected settings
 extension. Its image build and 64 API v4 contract tests passed. PR #431 corrected
 two stale expectations in the dependency gate: the canonical schema is public

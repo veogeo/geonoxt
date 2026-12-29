@@ -65,13 +65,13 @@ valores separados por coma y respetan el límite de longitud del filtro. Usa
 
 | Colección v4 | Consulta efectiva |
 | --- | --- |
-| `/groups/` | `filter[title]`, `filter[slug]`, `filter[access]` exactos; `filter[category]=slug` o `filter[category-ids]=1,2`. Un `sort`: `title` (default), `created`, `last_modified`. No existe filtro por nombre del Django Group. GroupProfile privado sólo visible a miembro o superusuario. |
+| `/groups/` | `filter[title]`, `filter[slug]`, `filter[access]` exactos; `filter[search]` busca subcadena en título o slug; `filter[category]=slug`, `filter[category-ids]=1,2` o `filter[category-slugs]=research,climate`. Un `sort`: `title` (default), `created`, `last_modified`. No existe filtro por nombre del Django Group. GroupProfile privado sólo visible a miembro o superusuario. |
 | `/users/` (profiles / owners legacy) | `filter[username]` exacto; `filter[search]` OR de subcadena en username, nombre, apellidos; `filter[group]` por slug visible; `filter[owners-only]` restringe a dueños. `filter[resource-type]` y `filter[resource-title]` acotan los recursos visibles usados para scope de owners y conteos. `sort=username/date_joined` elige un campo, con `-` opcional. |
 | `/categories/` | `identifier`, `is-choice` exactos; `search` sobre identifier, gn_description, description; `sort=identifier,gn_description` según campo y dirección. |
 | `/regions/` | `code` y `parent` (PK) exactos, `name` subcadena, `search` sobre nombre/código; sort `name/code`. |
 | `/keywords/` | `slug` exacto, `name` subcadena; `search` sobre nombre/slug; sort `path/name/slug`. |
 | `/thesaurus-keywords/` | `id` PK exacta, `alt-label` subcadena, `thesaurus` identifier exacto; `search` sobre etiqueta y datos del tesauro; sort `alt_label/id`. |
-| `/group-categories/` | `slug` exacto, `name` subcadena, `search` sobre slug/nombre/descripción; sort `name/slug`. `group-count` cuenta GroupProfiles visibles; `resource-counts` agrupa recursos visibles por tipo y estado. |
+| `/group-categories/` | `slug` exacto, `name` subcadena, `search` sobre slug/nombre/descripción; sort `name/slug`. `group-count` cuenta GroupProfiles visibles; `resource-counts` agrupa recursos visibles por tipo y estado, sumando subtipos GeoApp en `geoapp` como el conteo legacy. |
 | `/licenses/` | `identifier` exacto, `name` subcadena, `search` sobre identifier/nombre/abreviatura/descripción; sort `name/identifier/abbreviation`. |
 | `/restriction-code-types/`, `/spatial-representation-types/` | `identifier` e `is-choice` exactos; `search` sobre identifier y descripciones; sort `identifier/gn_description`. |
 | Catálogos con conteo (categorías, regiones, keywords, thesaurus keywords y group-categories) | `filter[with-resources]=true/false` usa la relación con recursos visibles. `filter[resource-type]` (`dataset/map/document/geoapp`) y `filter[resource-title]` acotan ese conjunto, no hacen búsqueda sobre el catálogo en sí. |

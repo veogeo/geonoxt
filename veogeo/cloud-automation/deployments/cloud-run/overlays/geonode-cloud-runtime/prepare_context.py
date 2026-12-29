@@ -75,6 +75,36 @@ def validate_api_v4_composition(tree: Path, api_v4_overlay: Path) -> None:
         raise RuntimeError("API v4 routes must be mounted by the injected URLConf.")
 
 
+def validate_v4_group_consumers(tree: Path) -> None:
+    expected = {
+        "geonode/templates/search/search_scripts.html": (
+            "GROUP_CATEGORIES_ENDPOINT = '/api/v4/group-categories/'",
+            "GROUPS_ENDPOINT = '/api/v4/groups/'",
+        ),
+        "geonode/groups/templates/groups/category_list.html": (
+            "SEARCH_URL = '/api/v4/group-categories/'",
+        ),
+        "geonode/groups/templates/groups/groupcategory_detail.html": (
+            "'/api/v4/groups/?filter[category]='",
+        ),
+        "geonode/static/geonode/js/search/search.js": (
+            "function v4GroupParams",
+            "result['filter[category-slugs]'] = categorySlugs.join(',');",
+            "function normalizeV4GroupResource",
+            "member_count: profile.member_count",
+            "$scope.total_counts = page.total || 0;",
+        ),
+    }
+    for relative, markers in expected.items():
+        path = tree / relative
+        if not path.is_file():
+            raise RuntimeError(f"Missing v4 group consumer file: {relative}")
+        content = path.read_text()
+        missing = [marker for marker in markers if marker not in content]
+        if missing:
+            raise RuntimeError(f"V4 group consumer overlay is incomplete in {relative}: {missing}")
+
+
 def validate_api_v4_settings_selection(repo_root: Path, overlay_dir: Path) -> None:
     setting_module = "geonoxt.settings_gsxt_api_v4_overlay"
     dockerfile = (overlay_dir / "Dockerfile").read_text()
@@ -203,8 +233,10 @@ def main() -> None:
         apply_patch(staging, overlay_dir / "tileset-content-staging.patch")
         apply_patch(staging, overlay_dir / "acl-test-compat.patch")
         apply_patch(staging, overlay_dir / "anonymous-permission-cache.patch")
+        apply_patch(staging, overlay_dir / "api-v4-group-consumers.patch")
 
         validate_api_v4_composition(staging, api_v4_overlay)
+        validate_v4_group_consumers(staging)
         validate_api_v4_settings_selection(root, overlay_dir)
 
         shutil.rmtree(staging / "docker" / "geoserver-cloud-config", ignore_errors=True)
