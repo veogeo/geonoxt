@@ -486,10 +486,11 @@ class ResourceView(JSONAPIErrorMixin, APIView):
                     ),
                 },
             }
-            identifier = getattr(obj, "exec_id", None) if kind == "executions" else None
-            if identifier is None:
-                identifier = obj.pk
+            identifier = obj.exec_id if kind == "executions" else obj.pk
             return {"type": kind, "id": str(identifier), "attributes": attrs[kind](obj)}
+
+        def resource_identifier(kind, obj):
+            return obj.exec_id if kind == "executions" else obj.pk
 
         values = []
         seen = set()
@@ -515,7 +516,7 @@ class ResourceView(JSONAPIErrorMixin, APIView):
             for name in names:
                 kind, objects = candidates[name]
                 for obj in objects:
-                    key = (kind, str(obj.pk))
+                    key = (kind, str(resource_identifier(kind, obj)))
                     if key not in seen:
                         values.append(related(kind, obj))
                         seen.add(key)
