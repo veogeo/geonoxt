@@ -62,7 +62,18 @@ resolved="$(mktemp "${TMPDIR:-/tmp}/$project.XXXXXXXX")"
 "${compose[@]}" --profile check config > "$resolved"
 printf 'Logs: docker compose -p %q -f %q logs init api worker postgis acl restconfig webui wfs wms wcs wps gwc gateway pubsub redis\n' "$project" "$resolved"
 printf 'Cleanup: docker compose -p %q -f %q down --volumes\n' "$project" "$resolved"
+set +e
 "${compose[@]}" up -d --build --wait --wait-timeout 420 api worker gateway
+compose_status=$?
+set -e
+if (( compose_status != 0 )); then
+  printf 'Compose startup failed with status %s; collecting init diagnostics before cleanup.\n' "$compose_status" >&2
+  "${compose[@]}" ps --all --no-trunc || true
+  "${compose[@]}" logs --no-color --timestamps --tail=200 init 2>&1 \
+    | sed -E 's#(://[^:/@]+:)[^@/]+@#\1[redacted]@#g; s/((PASSWORD|SECRET|TOKEN)[[:alnum:]_]*[=:][[:space:]]*)[^[:space:],]+/\1[redacted]/Ig' \
+    || true
+  exit "$compose_status"
+fi
 "${compose[@]}" --profile check run --rm --no-deps verify
 V4_IT_API_BASE="http://127.0.0.1:$V4_IT_API_PORT" \
   node "$here/group-browser-check.mjs"
