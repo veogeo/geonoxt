@@ -11,7 +11,7 @@ from rest_framework import serializers
 from rest_framework.permissions import AllowAny
 
 from .http import V4ExceptionMixin
-from .parameters import filter_parameters, sort_parameter
+from .parameters import filter_parameters, pagination_parameters, sort_parameter
 
 JSONAPI_MEDIA_TYPE = "application/vnd.api+json"
 
@@ -48,6 +48,18 @@ class JSONAPIRequestDocumentSerializer(serializers.Serializer):
 
 class JSONAPIAutoSchema(AutoSchema):
     """Keep DRF route inspection while describing the shared JSON:API envelope."""
+
+    def _process_override_parameters(self, direction="request"):
+        parameters = super()._process_override_parameters(direction)
+        for parameter in self.get_override_parameters():
+            if not isinstance(parameter, OpenApiParameter) or parameter.default is None:
+                continue
+            if parameter.name not in {"page[number]", "page[size]"}:
+                continue
+            result = parameters.get((parameter.name, parameter.location))
+            if result is not None:
+                result.setdefault("schema", {})["default"] = parameter.default
+        return parameters
 
     def _uses_jsonapi(self):
         return JSONAPI_MEDIA_TYPE in self.map_renderers("media_type")
@@ -92,20 +104,14 @@ class JSONAPIAutoSchema(AutoSchema):
             ))
         pagination = contract.get("pagination")
         if pagination:
-            if "page[number]" not in existing:
-                parameters.append(OpenApiParameter(
-                    "page[number]", int, default=1, description="One-based page number. Defaults to 1."
-                ))
-            if "page[size]" not in existing:
-                parameters.append(OpenApiParameter(
-                    "page[size]",
-                    int,
-                    default=pagination["default-size"],
-                    description=(
-                        f"Page size from 1 to {pagination['max-size']}; "
-                        f"defaults to {pagination['default-size']}."
-                    ),
-                ))
+            parameters.extend(
+                parameter
+                for parameter in pagination_parameters(
+                    default_size=pagination["default-size"],
+                    max_size=pagination["max-size"],
+                )
+                if parameter.name not in existing
+            )
         return parameters
 
     def get_request_serializer(self):
