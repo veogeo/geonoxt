@@ -187,7 +187,7 @@ diff --git a/geonode/static/geonode/js/search/search.js b/geonode/static/geonode
 +        var collection = v4GroupCollection(GROUP_CATEGORIES_ENDPOINT);
 +        if (collection) {
 +            var requestParams = v4GroupParams(params, collection);
-+            requestParams['page[size]'] = 200;
++            requestParams['page[size]'] = 100;
 +            requestParams['page[number]'] = 1;
 +            loadV4Page(requestParams, []);
 +        } else {

@@ -99,7 +99,7 @@ def validate_v4_group_consumers(tree: Path) -> None:
         "geonode/static/geonode/js/search/search.js": (
             "function v4GroupParams",
             "function loadV4Page",
-            "requestParams['page[size]'] = 200;",
+            "requestParams['page[size]'] = 100;",
             "if (pageNumber < pageCount)",
             "result['filter[category-slugs]'] = categorySlugs.join(',');",
             "function normalizeV4GroupResource",

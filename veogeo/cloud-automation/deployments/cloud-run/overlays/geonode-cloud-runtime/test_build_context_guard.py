@@ -35,7 +35,7 @@ class BuildContextGuardTests(unittest.TestCase):
                 "geonode/static/geonode/js/search/search.js": (
                     "function v4GroupParams() {}\n"
                     "function loadV4Page() {}\n"
-                    "requestParams['page[size]'] = 200;\n"
+                    "requestParams['page[size]'] = 100;\n"
                     "if (pageNumber < pageCount) {}\n"
                     "result['filter[category-slugs]'] = categorySlugs.join(',');\n"
                     "function normalizeV4GroupResource() {}\n"
