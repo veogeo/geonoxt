@@ -110,7 +110,9 @@ list and category-detail group listing to `/api/v4/group-categories/` and
 `/api/v4/groups/`. Its search adapter converts Tastypie query and pagination
 parameters and normalizes JSON:API responses for the existing templates. The
 groups API's `filter[search]` covers legacy title/name substring searches, and
-the adapter uses the canonical GroupProfile ID returned by v4.
+the adapter uses the canonical GroupProfile ID returned by v4. The category
+sidebar follows every v4 page, and the group detail keeps working if static
+storage cannot resolve the optional default logo.
 
 PR #429 moved the remaining API v4 settings wiring into the injected settings
 extension. Its image build and 64 API v4 contract tests passed. PR #431 corrected
