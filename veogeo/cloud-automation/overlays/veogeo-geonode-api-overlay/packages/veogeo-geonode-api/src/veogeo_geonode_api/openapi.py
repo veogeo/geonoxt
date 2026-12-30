@@ -49,17 +49,21 @@ class JSONAPIRequestDocumentSerializer(serializers.Serializer):
 class JSONAPIAutoSchema(AutoSchema):
     """Keep DRF route inspection while describing the shared JSON:API envelope."""
 
-    def _process_override_parameters(self, direction="request"):
-        parameters = super()._process_override_parameters(direction)
+    def get_operation(self, path, path_regex, path_prefix, method, registry):
+        operation = super().get_operation(path, path_regex, path_prefix, method, registry)
+        if operation is None:
+            return None
+        defaults = {}
         for parameter in self.get_override_parameters():
             if not isinstance(parameter, OpenApiParameter) or parameter.default is None:
                 continue
             if parameter.name not in {"page", "page[number]", "page[size]"}:
                 continue
-            result = parameters.get((parameter.name, parameter.location))
-            if result is not None:
-                result.setdefault("schema", {})["default"] = parameter.default
-        return parameters
+            defaults[parameter.name] = parameter.default
+        for parameter in operation.get("parameters", []):
+            if parameter.get("in") == "query" and parameter.get("name") in defaults:
+                parameter.setdefault("schema", {})["default"] = defaults[parameter["name"]]
+        return operation
 
     def _uses_jsonapi(self):
         return JSONAPI_MEDIA_TYPE in self.map_renderers("media_type")
