@@ -199,6 +199,20 @@ class V4EquivalencesTests(SimpleTestCase):
     @override_settings(
         SITEURL="https://catalog.example/",
         STATIC_URL="/static/",
+        GROUP_LOGO_URL="/geonode/img/group_logo.png",
+    )
+    def test_group_reads_normalize_root_relative_default_logo_before_static(self):
+        group = SimpleNamespace(logo=None)
+        with patch.object(groups, "static", side_effect=lambda path: f"/static/{path}") as static_url:
+            self.assertEqual(
+                groups._group_logo_url(group),
+                "https://catalog.example/static/geonode/img/group_logo.png",
+            )
+        static_url.assert_called_once_with("geonode/img/group_logo.png")
+
+    @override_settings(
+        SITEURL="https://catalog.example/",
+        STATIC_URL="/static/",
         GROUP_LOGO_URL="/static/custom/group_logo.png",
     )
     def test_group_reads_keep_already_prefixed_logo_when_manifest_cannot_resolve_it(self):
@@ -209,14 +223,32 @@ class V4EquivalencesTests(SimpleTestCase):
                 "https://catalog.example/static/custom/group_logo.png",
             )
 
-    @override_settings(SITEURL="https://catalog.example/", GROUP_LOGO_URL="/geonode/img/group_logo.png")
+    @override_settings(
+        SITEURL="https://catalog.example/",
+        STATIC_URL="/static/",
+        GROUP_LOGO_URL="/geonode/img/group_logo.png",
+    )
     def test_legacy_group_logo_property_survives_static_storage_failure(self):
         group = SimpleNamespace(logo=None)
         with patch.object(group_models, "static", side_effect=ValueError("static storage unavailable")):
             self.assertEqual(
                 group_models.GroupProfile.logo_url.fget(group),
-                "https://catalog.example/geonode/img/group_logo.png",
+                "https://catalog.example/static/geonode/img/group_logo.png",
             )
+
+    @override_settings(
+        SITEURL="https://catalog.example/",
+        STATIC_URL="/static/",
+        GROUP_LOGO_URL="/geonode/img/group_logo.png",
+    )
+    def test_legacy_group_logo_property_normalizes_root_relative_default_logo(self):
+        group = SimpleNamespace(logo=None)
+        with patch.object(group_models, "static", side_effect=lambda path: f"/static/{path}") as static_url:
+            self.assertEqual(
+                group_models.GroupProfile.logo_url.fget(group),
+                "https://catalog.example/static/geonode/img/group_logo.png",
+            )
+        static_url.assert_called_once_with("geonode/img/group_logo.png")
 
     def test_group_category_filters_use_canonical_category_identifiers(self):
         for query, expected in (
