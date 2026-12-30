@@ -183,13 +183,30 @@ class V4EquivalencesTests(SimpleTestCase):
         visible.return_value.filter.assert_called_once_with(pk__in=[4])
         visible.return_value.filter.return_value.filter.assert_called_once_with(group_id__in=[9])
 
-    @override_settings(SITEURL="https://catalog.example/", GROUP_LOGO_URL="/geonode/img/group_logo.png")
-    def test_group_reads_fall_back_when_static_storage_cannot_resolve_default_logo(self):
+    @override_settings(
+        SITEURL="https://catalog.example/",
+        STATIC_URL="/static/",
+        GROUP_LOGO_URL="/geonode/img/group_logo.png",
+    )
+    def test_group_reads_fall_back_to_static_url_when_manifest_cannot_resolve_default_logo(self):
         group = SimpleNamespace(logo=None)
         with patch.object(groups, "static", side_effect=ValueError("static storage unavailable")):
             self.assertEqual(
                 groups._group_logo_url(group),
-                "https://catalog.example/geonode/img/group_logo.png",
+                "https://catalog.example/static/geonode/img/group_logo.png",
+            )
+
+    @override_settings(
+        SITEURL="https://catalog.example/",
+        STATIC_URL="/static/",
+        GROUP_LOGO_URL="/static/custom/group_logo.png",
+    )
+    def test_group_reads_keep_already_prefixed_logo_when_manifest_cannot_resolve_it(self):
+        group = SimpleNamespace(logo=None)
+        with patch.object(groups, "static", side_effect=ValueError("static storage unavailable")):
+            self.assertEqual(
+                groups._group_logo_url(group),
+                "https://catalog.example/static/custom/group_logo.png",
             )
 
     @override_settings(SITEURL="https://catalog.example/", GROUP_LOGO_URL="/geonode/img/group_logo.png")

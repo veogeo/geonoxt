@@ -1,4 +1,4 @@
-from urllib.parse import urlencode
+from urllib.parse import urlencode, urljoin, urlsplit
 
 from django.conf import settings
 from django.contrib.auth import get_user_model
@@ -99,10 +99,24 @@ def _group_logo_url(group):
         except Exception:
             # The group itself is still readable if its optional logo is unavailable.
             pass
+    configured_logo_url = settings.GROUP_LOGO_URL
     try:
-        return build_absolute_uri(static(settings.GROUP_LOGO_URL))
+        return build_absolute_uri(static(configured_logo_url))
     except Exception:
-        return build_absolute_uri(settings.GROUP_LOGO_URL)
+        # ``static()`` may fail when the manifest storage has no entry for the
+        # configured logo. Keep a usable public URL by joining its path to the
+        # static URL instead of returning the unprefixed setting (which is a
+        # 404 on deployments that serve static assets under ``/static/``).
+        if urlsplit(configured_logo_url).scheme or configured_logo_url.startswith("//"):
+            return build_absolute_uri(configured_logo_url)
+
+        static_url = settings.STATIC_URL
+        static_root = static_url.rstrip("/")
+        if configured_logo_url == static_root or configured_logo_url.startswith(f"{static_root}/"):
+            fallback_logo_url = configured_logo_url
+        else:
+            fallback_logo_url = urljoin(f"{static_root}/", configured_logo_url.lstrip("/"))
+        return build_absolute_uri(fallback_logo_url)
 
 
 def _group_resource(group):
