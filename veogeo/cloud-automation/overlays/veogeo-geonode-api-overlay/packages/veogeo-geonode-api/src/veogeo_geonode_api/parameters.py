@@ -7,10 +7,10 @@ from rest_framework.exceptions import ValidationError
 DEFAULT_PAGE_SIZE = 25
 MAX_PAGE_SIZE = 100
 BOOLEAN_FILTERS = {
-    "advertised", "approved", "favorite", "featured", "is-superuser", "metadata-only",
+    "advertised", "approved", "favorite", "featured", "is-choice", "is-superuser", "metadata-only",
     "owners-only", "published", "with-resources",
 }
-INTEGER_FILTERS = {"id", "resource", "harvester"}
+INTEGER_FILTERS = {"dataset", "harvester", "id", "layer", "parent", "resource"}
 
 
 def parse_page(query_params, *, default_size=DEFAULT_PAGE_SIZE, max_size=MAX_PAGE_SIZE):
@@ -33,8 +33,8 @@ def parse_page(query_params, *, default_size=DEFAULT_PAGE_SIZE, max_size=MAX_PAG
     return number, size
 
 
-def validate_query_parameters(query_params, *, allowed=(), filter_names=()):
-    """Reject undocumented collection parameters and filter names consistently."""
+def validate_query_parameters(query_params, *, allowed=(), filter_names=(), repeatable=()):
+    """Reject undocumented and unexpectedly repeated query parameters."""
     supported = set(allowed)
     supported.update(
         name if name.startswith("filter[") else f"filter[{name}]"
@@ -43,6 +43,13 @@ def validate_query_parameters(query_params, *, allowed=(), filter_names=()):
     unknown = sorted(set(query_params) - supported)
     if unknown:
         raise ValidationError({name: "Unsupported query parameter." for name in unknown})
+    if hasattr(query_params, "getlist"):
+        repeated = sorted(
+            name for name in supported - set(repeatable)
+            if len(query_params.getlist(name)) > 1
+        )
+        if repeated:
+            raise ValidationError({name: "Send this query parameter once." for name in repeated})
 
 
 def parse_boolean(value, *, key):
@@ -63,7 +70,12 @@ def filter_parameters(names, descriptions=None):
         description = descriptions.get(
             name,
             "Use true, false, or any; omission keeps the collection's default visibility behavior."
-            if filter_name == "metadata-only" else "Collection-specific JSON:API filter.",
+            if filter_name == "metadata-only"
+            else "Use true or false. Other values are rejected."
+            if filter_name in BOOLEAN_FILTERS
+            else "Use a positive integer ID."
+            if filter_name in INTEGER_FILTERS
+            else "Collection-specific JSON:API filter.",
         )
         parameter_type = (
             OpenApiTypes.STR if filter_name == "metadata-only"

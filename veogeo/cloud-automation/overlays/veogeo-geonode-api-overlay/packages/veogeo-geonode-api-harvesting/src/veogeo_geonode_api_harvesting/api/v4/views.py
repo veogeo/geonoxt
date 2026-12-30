@@ -14,7 +14,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 from veogeo_geonode_api.http import JSONAPIErrorMixin, JSONAPIRenderer
 from veogeo_geonode_api.parameters import DEFAULT_PAGE_SIZE, filter_parameters, pagination_parameters, parse_page, sort_parameter, validate_query_parameters
-from veogeo_geonode_api.query import parse_sort_fields
+from veogeo_geonode_api.query import parse_sort_fields, positive_id
 
 PAGE_SIZE = DEFAULT_PAGE_SIZE
 HARVESTER_FIELDS = {
@@ -322,6 +322,7 @@ class HarvestableResourceView(HarvestingBaseView):
     @extend_schema(parameters=pagination_parameters())
     def get(self, request, pk):
         self._admin(request)
+        validate_query_parameters(request.query_params, allowed={"page[number]", "page[size]"})
         harvester = self._harvester(pk)
         queryset = models.HarvestableResource.objects.filter(harvester=harvester).order_by("unique_identifier", "pk")
         rows, links, page = self._page(request, queryset)
@@ -425,11 +426,9 @@ class HarvestingSessionView(HarvestingBaseView):
         queryset = models.AsynchronousHarvestingSession.objects.select_related("harvester")
         if "filter[harvester]" in request.query_params:
             try:
-                harvester_id = int(request.query_params["filter[harvester]"])
+                harvester_id = positive_id(request.query_params["filter[harvester]"])
             except ValueError as error:
                 raise ValidationError({"filter[harvester]": "Use a positive integer harvester ID."}) from error
-            if harvester_id < 1:
-                raise ValidationError({"filter[harvester]": "Use a positive integer harvester ID."})
             queryset = queryset.filter(harvester_id=harvester_id)
         if pk is not None:
             try:

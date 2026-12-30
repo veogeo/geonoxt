@@ -65,6 +65,7 @@ def _queue(job):
 
 class CommandView(OperationsView):
     def get(self, request, command=None):
+        validate_query_parameters(request.query_params)
         specs = command_specs()
         if command is None:
             return Response(self.document([_command(key, specs[key]) for key in sorted(specs)]))

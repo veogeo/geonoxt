@@ -13,7 +13,7 @@ from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from veogeo_geonode_api.http import JSONAPIErrorMixin, JSONAPIRenderer
-from veogeo_geonode_api.parameters import DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE, filter_parameters, pagination_parameters, parse_boolean, parse_page
+from veogeo_geonode_api.parameters import DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE, filter_parameters, pagination_parameters, parse_boolean, parse_page, validate_query_parameters
 from veogeo_geonode_api_resources.api.v4.views import FILTERS, ResourceView
 
 MAX_FACET_PAGE_SIZE = MAX_PAGE_SIZE
@@ -108,10 +108,13 @@ class FacetViewBase(JSONAPIErrorMixin, APIView):
         return params
 
     @staticmethod
-    def _validate_parameters(request, allowed):
-        unknown = [key for key in request.query_params if key not in allowed and not key.startswith("filter[")]
-        if unknown:
-            raise ValidationError({key: "Unsupported facet parameter." for key in unknown})
+    def _validate_parameters(request, allowed, *, repeatable=()):
+        validate_query_parameters(
+            request.query_params,
+            allowed=allowed,
+            filter_names=FILTERS,
+            repeatable=repeatable,
+        )
 
 
 class FacetCollectionView(FacetViewBase):
@@ -162,7 +165,7 @@ class FacetDetailView(FacetViewBase):
     def get(self, request, facet):
         self._validate_parameters(request, {
             "page[number]", "page[size]", "lang", "key", "topic-contains", "include-config",
-        })
+        }, repeatable={"key"})
         provider = facet_registry.get_provider(facet)
         if provider is None:
             raise Http404

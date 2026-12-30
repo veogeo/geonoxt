@@ -42,6 +42,16 @@ módulo de compatibilidad. Las fixtures de cliente verifican URLs, parámetros,
 JSON:API, relaciones, configuración separada y respuestas 204. La validación
 de runtime contra una instalación desplegada sigue pendiente.
 
+La migración de primera parte se fusionó en GeoNoXT MapStore `cn-vg` como
+PR #45, merge `c1dcd1316cc17731827ff3aca2b0f64c9252039d`. El workflow de
+publicación de la wheel está alineado con `cn-vg` y terminó correctamente en
+Actions run `52735041143`. La wheel
+`mapstore-client-5.1.0.dev0-c1dcd1316cc1` (SHA-256
+`1e2f7f037569cff4051343d7fe91eeaaf965222a4c7c6f4302915a10eff4388c`) ya está
+fijada en `environment.lock.json` y en el Dockerfile de Cloud Run. Falta que
+el PR de GeoNoXT pase su build con ese artefacto, se despliegue y se valide en
+runtime; la revisión activa todavía no acredita el nuevo cliente.
+
 ### Razones
 
 - La API mantiene el contrato de configuración aunque MapStore no esté

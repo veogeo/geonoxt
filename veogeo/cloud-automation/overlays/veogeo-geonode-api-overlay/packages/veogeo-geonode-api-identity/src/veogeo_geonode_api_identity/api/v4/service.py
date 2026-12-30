@@ -15,7 +15,7 @@ from rest_framework.renderers import BrowsableAPIRenderer, JSONRenderer
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from veogeo_geonode_api.http import V4ExceptionMixin
-from veogeo_geonode_api.parameters import pagination_parameters
+from veogeo_geonode_api.parameters import pagination_parameters, parse_page, validate_query_parameters
 
 
 class IsIdentityService(BasePermission):
@@ -75,13 +75,16 @@ class ServiceUsersView(IdentityServiceView):
         else:
             if "page" in request.query_params and "page[number]" in request.query_params:
                 raise ValidationError({"page": "Use page[number] instead of sending both page and page[number]."})
-            try:
-                page = int(request.query_params.get("page[number]", request.query_params.get("page", "1")))
-                page_size = int(request.query_params.get("page[size]", "100"))
-            except ValueError as error:
-                raise ValidationError({"page": "Use positive integer page[number] and page[size] values."}) from error
-            if not 1 <= page <= 1_000_000 or not 1 <= page_size <= 100:
-                raise ValidationError({"page": "Use page[number] from 1 to 1000000 and page[size] from 1 to 100."})
+            query = request.query_params.copy()
+            if "page" in query:
+                if len(query.getlist("page")) > 1:
+                    raise ValidationError({"page": "Send this pagination parameter once."})
+                query["page[number]"] = query["page"]
+                query.pop("page")
+            validate_query_parameters(query, allowed={"page[number]", "page[size]"})
+            page, page_size = parse_page(query, default_size=100)
+            if page > 1_000_000:
+                raise ValidationError({"page[number]": "Use a page number from 1 to 1000000."})
             users = users[(page - 1) * page_size:page * page_size]
         return Response({"users": [{"username": user.get_username(), "groups": _role_names(user)} for user in users]})
 

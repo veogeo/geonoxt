@@ -19,19 +19,20 @@ los mismos tipos. Las excepciones de protocolo están registradas en
 `api-v4-contract-conventions.md`.
 
 Evidencia del pase actual: el API PR [#457](https://github.com/veogeo/geonoxt/pull/457),
-commit `1c2e0f2`, pasó el workflow de construcción/verificación de la imagen y
-la suite de contratos API v4; el chequeo del esquema público/completo fue de
-**109 rutas y 177 operaciones**. El cliente PR
-[#45](https://github.com/veogeo/geonoxt-mapstore-client/pull/45),
-commit `da5052b`, pasó lint, **408 pruebas**, compilación de producción y
-construcción del wheel con el overlay aplicado al pin MapStore
-`36e173bb52b05b7c7a5d2ae3717d95b3a7a90390`. La compilación produjo 982 assets
-con dos advertencias de tamaño de bundles; también pasaron el audit de
-dependencias y el check del overlay de catálogo. Estos son resultados
-pre-merge: la verificación del runtime desplegado sigue pendiente. La suite
-del API corre dentro de la imagen GeoNode; el entorno local no tiene Django.
-No se declara todavía retiro de rutas legacy ni paridad funcional general de
-las 306 operaciones legacy.
+head `65bdaba`, pasó el gate y el build de la imagen en Actions run
+`52733514301`; GeoNode Test Suites run `52733514290` también terminó en verde.
+La suite contractual reportó **109 pruebas**, y el chequeo de OpenAPI encontró
+**109 rutas y 177 operaciones** con el documento público y el completo
+iguales. La migración de cliente está fusionada en
+[#45](https://github.com/veogeo/geonoxt-mapstore-client/pull/45) como
+`c1dcd1316cc17731827ff3aca2b0f64c9252039d`; Actions run `52735041143` publicó
+la wheel y pasó lint, **408 pruebas**, compilación de producción, auditoría de
+dependencias y check del overlay de catálogo. La compilación produjo 982
+assets con dos advertencias de tamaño de bundles. El API PR está fijando esa
+wheel en el lock y Dockerfile. El build/post-merge deploy del API y la
+validación de runtime siguen pendientes. El API test suite corre dentro de la
+imagen GeoNode; el entorno local no tiene Django. No se declara todavía retiro
+de rutas legacy ni paridad funcional general de las 306 operaciones legacy.
 
 - [Endpoint crosswalk and gaps](endpoint-crosswalk.md): legacy action to v4 destination.
 - [Filter and query mapping](v4-query-mapping.md): names, values and semantics by collection.
@@ -101,7 +102,7 @@ Each API area follows this sequence:
 
 | Date | Step | Finding or change | Evidence / status |
 | --- | --- | --- | --- |
-| 2026-12-30 | Query contract normalization and MapStore v4 migration | Centralized JSON:API pagination parsing (default 25, max 100), strict booleans, parameter/filter validation and OpenAPI parameter types. Applied these rules across paginated v4 collections while retaining documented protocol exceptions. Migrated first-party MapStore calls to a JSON:API v4 adapter, including resource, group, metadata, facet, execution, asset, upload and identity flows. Fixed facet forwarding, included-resource serializers, public thumbnail reads, execution filter/sort support, OIDC account propagation, audience permission round-trips, and nested download URL normalization. | API PR #457: overlay materialization/image build and API contract suite passed; OpenAPI public/full parity is 109 paths / 177 operations. Client PR #45: lint, 408 tests, production compile, wheel build, dependency audit and catalogue-overlay checks passed against the pinned MapStore overlay. Local production compile emitted 982 assets with two bundle-size warnings. These are pre-merge checks; runtime verification follows deployment. API/client routes remain additive; no legacy route has been removed. |
+| 2026-12-30 | Query contract normalization and MapStore v4 migration | Centralized JSON:API pagination parsing (default 25, max 100), strict booleans, query/filter validation and OpenAPI parameter types. Applied these rules across paginated v4 collections while retaining documented protocol exceptions and endpoint-specific filter catalogues. Migrated first-party MapStore calls to a JSON:API v4 adapter, including resource, group, metadata, facet, execution, asset, upload and identity flows. Fixed facet forwarding, included-resource serializers, public thumbnail reads, execution filter/sort support, OIDC account propagation, audience permission round-trips, and nested download URL normalization. | API PR #457: overlay materialization/image build passed; run 52733514301 and GeoNode Test Suites run 52733514290 are green. Contract suite: 109 tests; public/full OpenAPI parity: 109 paths / 177 operations. Client PR #45 merged as `c1dcd1316cc17731827ff3aca2b0f64c9252039d`; Actions run 52735041143 passed lint, 408 tests, production compile, wheel build, dependency audit and catalogue-overlay checks. Wheel release and SHA are recorded in the Cloud Run lock/Dockerfile in PR #457. Cloud Run post-merge deploy and runtime probes are pending. API/client routes remain additive; no legacy route has been removed. |
 | 2026-12-24 | DRF JSON response audit and OIDC discovery | The installed first-party API v4 packages already use DRF `Response`; the Cloud Run OIDC discovery adapter was the remaining first-party view using Django `JsonResponse`. It now uses `APIView`, `JSONRenderer`, and a documented OpenAPI response while preserving the standard OIDC JSON document. Its v4 route has one slash-terminated form. The discovery document is not JSON:API and has no collection filters; resource collections retain their existing JSON:API filters. | Tests cover the DRF response, OIDC fields, CORS header, OpenAPI media type, slash redirect, and the absence of `JsonResponse` in installed v4 package modules. Related tracking: #189 and discovery issue #416. |
 | 2026-12-24 | Overlay-owned URL and settings composition | The Cloud Run build injects an API v4 settings extension and a project-owned URLConf. Cloud Run selects the settings extension through `DJANGO_SETTINGS_MODULE`; it imports the shared GeoNoXT settings and adds only v4 apps, DRF configuration, and the injected URLConf. The v4 host mounts ahead of existing GeoNoXT routes; NetCDF and OIDC routes also live in the injected module. API v4 no longer patches existing settings, views, or URL modules. | PR `#428` passed build and all 64 API v4 contract tests. Its post-merge Cloud Run acceptance execution `geonoxt-content-lab-n5d77` failed before the service update; the service did not receive the candidate image. |
 | 2026-12-24 | Injected API v4 settings validation | Removed the remaining patch against shared GeoNoXT settings. The build and deployment workflow select the injected settings module for contract checks, candidate acceptance and the planned service update; the preflight verifies its 14 plugin AppConfig paths. API v4 wiring now consists of installable plugin packages plus injected settings and URLConf files, without patching existing settings, views, or URLs. | PR `#429` merged as `dc82a8a2552d7cb8358a76fd6c44f7ced8008e16`. Actions run `51515925821` passed image build, Django URL check, and all 64 API v4 contract tests. Post-merge candidate image `sha256:38c951ee7f99bebb7046d3f835c1f9251e455dd309a5a51df171fc3c753df8dc` failed Cloud Run acceptance in execution `geonoxt-content-lab-xr9nf` (`failedCount=1`, `NonZeroExitCode`). The workflow identity could not read Cloud Logging, so the failing test and traceback are unknown. Service update did not run; deployed route behavior and functional parity remain unverified. |

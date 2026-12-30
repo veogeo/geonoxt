@@ -25,6 +25,7 @@ from rest_framework.renderers import BaseRenderer
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from veogeo_geonode_api.http import JSONAPIErrorMixin, JSONAPIRenderer
+from veogeo_geonode_api.parameters import validate_query_parameters
 
 from .views import ResourceView
 
@@ -55,6 +56,7 @@ class ResourceISOView(JSONAPIErrorMixin, APIView):
         return response
 
     def get(self, request, pk):
+        validate_query_parameters(request.query_params, allowed={"format"})
         resource = ResourceView()._writable_resource(request, pk, "view_resourcebase", check_site=False)
         if not resource.metadata_xml:
             raise Http404("ISO metadata is not available for this resource.")
@@ -82,6 +84,7 @@ class ResourceTypesView(JSONAPIErrorMixin, APIView):
         return {"perms": permissions, "compact": compact}
 
     def get(self, request):
+        validate_query_parameters(request.query_params)
         qs = ResourceView().get_queryset(request).order_by()
         models = {"dataset": Dataset, "document": Document, "map": Map}
         types = {name: [name, 0, model] for name, model in models.items()}
@@ -171,6 +174,7 @@ class DatasetTimeView(JSONAPIErrorMixin, APIView):
         }})
 
     def get(self, request, pk):
+        validate_query_parameters(request.query_params)
         instance = self._instance(request, pk, "view_resourcebase", check_site=False)
         if not instance.has_time:
             return self._response(instance, {"has_time": False})
@@ -221,6 +225,7 @@ class DatasetAttributesView(JSONAPIErrorMixin, APIView):
         description="Include dataset-wide attribute statistics; owner or administrator only.",
     )])
     def get(self, request, pk):
+        validate_query_parameters(request.query_params, allowed={"include"})
         resource = ResourceView(resource_kind="dataset")._writable_resource(
             request, pk, "view_resourcebase", check_site=False
         ).get_real_instance()

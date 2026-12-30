@@ -45,6 +45,7 @@ from veogeo_geonode_api.parameters import (
     parse_boolean,
     parse_page,
     sort_parameter,
+    validate_query_parameters,
 )
 from veogeo_geonode_api.query import csv_values, filter_ids, parse_sort_fields, positive_id
 
@@ -141,12 +142,11 @@ class ResourceView(JSONAPIErrorMixin, APIView):
     def filter_queryset(self, request, *, ignore_filters=(), detail=False):
         params = request.query_params
         supported = {"include", "fields[resources]", "preset", "sort", "page[number]", "page[size]"}
-        unknown = {
-            key for key in params
-            if not (key.startswith("filter[") and key.endswith("]")) and key not in supported
-        }
-        if unknown:
-            raise ValidationError({key: "Unsupported resource query parameter." for key in sorted(unknown)})
+        validate_query_parameters(
+            params,
+            allowed=supported,
+            filter_names=FILTERS | set(ignore_filters),
+        )
         metadata_filter = params.get("filter[metadata-only]")
         if metadata_filter is None:
             queryset = self.get_queryset(request, detail=detail)
@@ -962,6 +962,7 @@ class ResourceThumbnailView(JSONAPIErrorMixin, APIView):
         return content
 
     def get(self, request, pk):
+        validate_query_parameters(request.query_params)
         resource = ResourceView()._writable_resource(request, pk, "view_resourcebase", check_site=False)
         if not resource.thumbnail_url and not resource.thumbnail_path:
             raise Http404("This resource has no thumbnail.")
@@ -1251,6 +1252,7 @@ class ResourceAssetsView(JSONAPIErrorMixin, APIView):
         }
 
     def get(self, request, pk):
+        validate_query_parameters(request.query_params)
         resource = self._resource(request, pk, "view_resourcebase")
         links = Link.objects.filter(resource=resource, asset__isnull=False).select_related(
             "asset", "asset__polymorphic_ctype"
@@ -1451,6 +1453,7 @@ class ResourceRelationshipView(JSONAPIErrorMixin, APIView):
         )
 
     def get(self, request, pk, relation):
+        validate_query_parameters(request.query_params)
         if relation not in self.allowed_relations:
             raise Http404
         try:

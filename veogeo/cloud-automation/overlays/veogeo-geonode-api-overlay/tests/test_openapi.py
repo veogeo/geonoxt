@@ -32,6 +32,11 @@ class OpenAPIDocumentationTests(SimpleTestCase):
         )
         with self.assertRaises(ValidationError):
             validate_query_parameters(QueryDict("filter%5Bsearchh%5D=rain"), filter_names={"search"})
+        with self.assertRaises(ValidationError):
+            validate_query_parameters(QueryDict("sort=title&sort=-title"), allowed={"sort"})
+        validate_query_parameters(
+            QueryDict("key=synthetic-a&key=synthetic-b"), allowed={"key"}, repeatable={"key"},
+        )
 
     def test_shared_boolean_filter_parser_is_case_insensitive_and_strict(self):
         self.assertTrue(parse_boolean("TRUE", key="filter[enabled]"))
@@ -152,6 +157,11 @@ class OpenAPIDocumentationTests(SimpleTestCase):
         group_query = query("/groups/")
         self.assertEqual(group_query["filter[title]"]["schema"]["type"], "string")
         self.assertNotIn("filter[with-resources]", group_query)
+        for path in ("/categories/", "/restriction-code-types/", "/spatial-representation-types/"):
+            self.assertEqual(query(path)["filter[is-choice]"]["schema"]["type"], "boolean")
+        self.assertEqual(query("/regions/")["filter[parent]"]["schema"]["type"], "integer")
+        for name in ("filter[id]", "filter[layer]", "filter[dataset]"):
+            self.assertEqual(query("/styles/")[name]["schema"]["type"], "integer")
         execution_query = query("/executions/")
         self.assertEqual(execution_query["filter[resource]"]["schema"]["type"], "integer")
         self.assertIn("comma-separated", execution_query["filter[action]"]["description"])

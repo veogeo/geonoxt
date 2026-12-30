@@ -36,7 +36,8 @@ from rest_framework.renderers import JSONRenderer
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from veogeo_geonode_api.http import JSONAPIErrorMixin, JSONAPIRenderer, V4ExceptionMixin
-from veogeo_geonode_api.parameters import DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE, pagination_parameters, parse_page
+from veogeo_geonode_api.parameters import DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE, pagination_parameters, parse_page, validate_query_parameters
+from veogeo_geonode_api.query import positive_id
 
 logger = logging.getLogger(__name__)
 
@@ -307,9 +308,9 @@ class MetadataOptionsView(JSONAPIErrorMixin, APIView):
                 resources = resources.filter(title__icontains=query)
             if exclude := request.query_params.get("exclude"):
                 try:
-                    resources = resources.exclude(pk=int(exclude))
+                    resources = resources.exclude(pk=positive_id(exclude))
                 except ValueError as error:
-                    raise ValidationError({"exclude": "Must be a numeric resource ID."}) from error
+                    raise ValidationError({"exclude": "Must be a positive numeric resource ID."}) from error
             resources = get_visible_resources(
                 resources, request.user,
                 admin_approval_required=settings.ADMIN_MODERATE_UPLOADS,
@@ -392,7 +393,7 @@ class MetadataOptionsView(JSONAPIErrorMixin, APIView):
         *pagination_parameters(),
         OpenApiParameter("thesaurus", OpenApiTypes.STR, description="Required for thesaurus-keywords options."),
         OpenApiParameter("sysid", OpenApiTypes.STR, description="Legacy alias for thesaurus."),
-        OpenApiParameter("exclude", OpenApiTypes.INT, description="Resource ID to exclude for resources options."),
+        OpenApiParameter("exclude", OpenApiTypes.INT, description="Positive resource ID to exclude for resources options."),
     ])
     def get(self, request, kind):
         if kind not in self.supported:
@@ -402,9 +403,7 @@ class MetadataOptionsView(JSONAPIErrorMixin, APIView):
             allowed_params.add("exclude")
         if kind == "thesaurus-keywords":
             allowed_params.update({"thesaurus", "sysid"})
-        unknown = set(request.query_params) - allowed_params
-        if unknown:
-            raise ValidationError({key: "Unsupported metadata option parameter." for key in sorted(unknown)})
+        validate_query_parameters(request.query_params, allowed=allowed_params)
         if "q" in request.query_params and "filter[search]" in request.query_params:
             if request.query_params["q"] != request.query_params["filter[search]"]:
                 raise ValidationError({"filter[search]": "Do not send different values for q and filter[search]."})

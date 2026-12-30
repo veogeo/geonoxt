@@ -170,6 +170,43 @@ class V4EquivalencesTests(SimpleTestCase):
             catalog.CategoryView().filtered_queryset(request)
         queryset.none.assert_not_called()
 
+    def test_catalog_boolean_filter_uses_the_shared_strict_parser(self):
+        queryset = MagicMock()
+        request = SimpleNamespace(query_params=QueryDict("filter%5Bis-choice%5D=TRUE"))
+        with patch.object(catalog.CategoryView, "get_queryset", return_value=queryset):
+            catalog.CategoryView().filtered_queryset(request)
+        queryset.filter.assert_called_once_with(is_choice=True)
+
+        for value in ("yes", "1", ""):
+            request = SimpleNamespace(query_params=QueryDict(f"filter%5Bis-choice%5D={value}"))
+            with self.subTest(value=value), patch.object(catalog.CategoryView, "get_queryset", return_value=queryset):
+                with self.assertRaises(ValidationError):
+                    catalog.CategoryView().filtered_queryset(request)
+
+    def test_catalog_numeric_ids_reject_zero_and_non_ascii_values(self):
+        cases = (
+            (catalog.ThesaurusKeywordView, "filter%5Bid%5D=0"),
+            (catalog.ThesaurusKeywordView, "filter%5Bid%5D=%EF%BC%91"),
+            (catalog.RegionView, "filter%5Bparent%5D=-1"),
+        )
+        for view, query in cases:
+            request = SimpleNamespace(query_params=QueryDict(query))
+            with self.subTest(query=query), patch.object(
+                view, "get_queryset", return_value=MagicMock()
+            ):
+                with self.assertRaises(ValidationError):
+                    view().filtered_queryset(request)
+
+    def test_style_numeric_filter_rejects_zero(self):
+        url = reverse("veogeo_styles_v4:style-list")
+        request = self.factory.get(url, {"filter[id]": "0"})
+        with patch.object(styles, "get_resources_with_perms") as visible, patch.object(
+            styles.StyleView, "get_queryset", return_value=MagicMock()
+        ):
+            visible.return_value.filter.return_value.values_list.return_value = []
+            response = styles.StyleView.as_view()(request)
+        self.assertEqual(response.status_code, 400)
+
     def test_public_keywords_follow_visible_resource_tree(self):
         view = catalog.HierarchicalKeywordView()
         view.request = SimpleNamespace(user=AnonymousUser())

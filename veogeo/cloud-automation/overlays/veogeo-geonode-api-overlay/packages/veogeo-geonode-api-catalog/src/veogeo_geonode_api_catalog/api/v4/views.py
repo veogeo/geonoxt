@@ -24,7 +24,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 from veogeo_geonode_api.http import JSONAPIErrorMixin, JSONAPIRenderer
 from veogeo_geonode_api.parameters import DEFAULT_PAGE_SIZE, parse_boolean, parse_page, validate_query_parameters
-from veogeo_geonode_api.query import IDS_FILTER, filter_ids, parse_sort_fields
+from veogeo_geonode_api.query import IDS_FILTER, filter_ids, parse_sort_fields, positive_id
 
 
 class CatalogReadView(JSONAPIErrorMixin, APIView):
@@ -105,6 +105,15 @@ class CatalogReadView(JSONAPIErrorMixin, APIView):
                     raise ValidationError({key: "Search is not supported for this resource."})
             elif name == "with-resources":
                 continue
+            elif name == "is-choice":
+                filters["is_choice"] = parse_boolean(value, key=key)
+            elif name in {"id", "parent"}:
+                field, lookup = self.filter_fields[name]
+                try:
+                    parsed = positive_id(value)
+                except ValueError as error:
+                    raise ValidationError({key: str(error)}) from error
+                filters[f"{field}__{lookup}" if lookup else field] = parsed
             elif name in self.filter_fields:
                 field, lookup = self.filter_fields[name]
                 filters[f"{field}__{lookup}" if lookup else field] = value

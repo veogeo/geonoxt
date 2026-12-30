@@ -10,7 +10,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 from veogeo_geonode_api.http import JSONAPIErrorMixin, JSONAPIRenderer
 from veogeo_geonode_api.parameters import DEFAULT_PAGE_SIZE as PAGE_SIZE, filter_parameters, pagination_parameters, parse_page, sort_parameter, validate_query_parameters
-from veogeo_geonode_api.query import csv_values, parse_sort_fields
+from veogeo_geonode_api.query import csv_values, parse_sort_fields, positive_id
 
 SORT_FIELDS = {
     "action": "action",
@@ -58,9 +58,11 @@ class ExecutionListView(JSONAPIErrorMixin, APIView):
         queryset = ExecutionRequest.objects.filter(user=request.user)
         resource_id = request.query_params.get("filter[resource]")
         if resource_id is not None:
-            if not resource_id.isascii() or not resource_id.isdecimal() or not 1 <= len(resource_id) <= 18:
-                raise ValidationError({"filter[resource]": "Use a numeric resource ID."})
-            queryset = queryset.filter(geonode_resource_id=int(resource_id))
+            try:
+                resource_id = positive_id(resource_id)
+            except ValueError as error:
+                raise ValidationError({"filter[resource]": "Use a positive numeric resource ID."}) from error
+            queryset = queryset.filter(geonode_resource_id=resource_id)
         action = request.query_params.get("filter[action]")
         if action is not None:
             actions = csv_values(request.query_params, "filter[action]", max_length=128)

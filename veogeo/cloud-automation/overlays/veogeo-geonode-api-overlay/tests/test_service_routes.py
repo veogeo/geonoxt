@@ -83,6 +83,16 @@ class ExecutionServiceTests(SimpleTestCase):
         queryset.filter.assert_any_call(action__in=["replace", "upsert"])
         queryset.order_by.assert_called_once_with("-created", "exec_id")
 
+    def test_execution_resource_filter_requires_a_positive_ascii_id(self):
+        url = reverse("veogeo_executions_v4:execution-list")
+        user = SimpleNamespace(is_authenticated=True, pk=7)
+        for value in ("0", "-1", "１２"):
+            request = APIRequestFactory().get(url, {"filter[resource]": value})
+            force_authenticate(request, user=user)
+            with self.subTest(value=value):
+                response = executions.ExecutionListView.as_view()(request)
+                self.assertEqual(response.status_code, 400)
+
 
 class OperationsTests(SimpleTestCase):
     def setUp(self):
