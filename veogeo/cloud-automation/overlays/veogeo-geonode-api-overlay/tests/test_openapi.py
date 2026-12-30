@@ -127,6 +127,14 @@ class OpenAPIDocumentationTests(SimpleTestCase):
                 self.assertIn("One-based", parameters["page[number]"]["description"])
                 self.assertIn("defaults to 25", parameters["page[size]"]["description"])
                 self.assertIn("1 to 100", parameters["page[size]"]["description"])
+                self.assertEqual(
+                    parameters["page[number]"]["schema"],
+                    {"type": "integer", "minimum": 1, "default": 1},
+                )
+                self.assertEqual(
+                    parameters["page[size]"]["schema"],
+                    {"type": "integer", "minimum": 1, "maximum": 100, "default": 25},
+                )
 
         expected = {
             "/assets/": {"filter[ids]", "filter[title]", "filter[type]"},
@@ -148,6 +156,22 @@ class OpenAPIDocumentationTests(SimpleTestCase):
         for path, names in expected.items():
             with self.subTest(path=path):
                 self.assertTrue(names.issubset(query(path)))
+
+        identity_page_size = query("/identity/users/")["page[size]"]["schema"]
+        self.assertEqual(
+            identity_page_size,
+            {"type": "integer", "minimum": 1, "maximum": 100, "default": 100},
+        )
+        identity_page_number = query("/identity/users/")["page[number]"]["schema"]
+        self.assertEqual(
+            identity_page_number,
+            {"type": "integer", "minimum": 1, "maximum": 1000000, "default": 1},
+        )
+        identity_page_alias = query("/identity/users/")["page"]["schema"]
+        self.assertEqual(
+            identity_page_alias,
+            {"type": "integer", "minimum": 1, "maximum": 1000000, "default": 1},
+        )
 
         resource_query = query("/resources/")
         self.assertEqual(resource_query["filter[approved]"]["schema"]["type"], "boolean")
@@ -272,6 +296,10 @@ class OpenAPIDocumentationTests(SimpleTestCase):
             "servers": [{"url": "https://internal.example"}],
             "paths": {"/items/": {"post": {
                 "example": {"secret": "FIXTURE-SENSITIVE"},
+                "parameters": [
+                    {"in": "query", "name": "page[size]", "schema": {"type": "integer", "default": 25}},
+                    {"in": "query", "name": "filter[secret]", "schema": {"type": "string", "default": "FIXTURE-SENSITIVE"}},
+                ],
                 "responses": {"default": {"description": "Fallback response"}},
             }}},
             "components": {"schemas": {"Item": {
@@ -284,6 +312,9 @@ class OpenAPIDocumentationTests(SimpleTestCase):
         public = _public_contract(schema)
         self.assertEqual(public["servers"], [{"url": "/api/v4"}])
         self.assertNotIn("FIXTURE-SENSITIVE", str(public))
+        parameters = public["paths"]["/items/"]["post"]["parameters"]
+        self.assertEqual(parameters[0]["schema"]["default"], 25)
+        self.assertNotIn("default", parameters[1]["schema"])
         self.assertIn("default", public["paths"]["/items/"]["post"]["responses"])
         self.assertEqual(set(public["components"]["schemas"]["Item"]["properties"]), {"default", "examples"})
 

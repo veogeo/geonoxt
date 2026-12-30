@@ -60,10 +60,10 @@ class AdminRoleView(IdentityServiceView):
 class ServiceUsersView(IdentityServiceView):
     @extend_schema(
         parameters=[OpenApiParameter(
-            "page", OpenApiTypes.INT, default=1,
+            "page", {"type": "integer", "minimum": 1, "maximum": 1000000, "default": 1}, default=1,
             description="Deprecated alias for page[number], retained for identity-service callers.",
             deprecated=True,
-        ), *pagination_parameters(default_size=100)],
+        ), *pagination_parameters(default_size=100, max_number=1000000)],
         responses={200: OpenApiTypes.OBJECT},
     )
     def get(self, request, identifier=None):
