@@ -13,20 +13,24 @@ from django.core.exceptions import ValidationError as DjangoValidationError
 from django.core.validators import URLValidator
 from django.db import transaction
 from django.db.models import Q
-from django.http import Http404
+from django.http import FileResponse, Http404, HttpResponseRedirect
 from django.urls import NoReverseMatch, reverse
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
+from avatar.templatetags.avatar_tags import avatar_url
+from drf_spectacular.utils import OpenApiParameter, extend_schema
 from geonode.assets.handlers import asset_handler_registry
 from geonode.assets.models import Asset
-from geonode.assets.utils import create_asset_and_link, is_asset_deletable, unlink_asset
+from geonode.assets.utils import create_asset_and_link, get_default_asset, is_asset_deletable, unlink_asset
 from geonode.base.models import Configuration, Link, LinkedResource, ResourceBase
 from geonode.metadata.tracking.operation import metadata_tracker
+from geonode.resource.models import ExecutionRequest
 from geonode.resource.registry import resource_manager_registry
 from geonode.security.registry import permissions_registry
 from geonode.security.utils import get_visible_resources
 from geonode.upload.models import UploadSizeLimit
 from geonode.utils import UnsafeXMLError, assert_safe_xml, get_supported_datasets_file_types
+from geonode.layers.utils import get_default_dataset_download_handler, get_download_handlers
 from PIL import Image, UnidentifiedImageError
 from rest_framework.exceptions import APIException, PermissionDenied, ValidationError
 from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
@@ -34,14 +38,22 @@ from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from veogeo_geonode_api.http import JSONAPIErrorMixin, JSONAPIParser, JSONAPIRenderer
-from veogeo_geonode_api.query import csv_values, filter_ids, positive_id
+from veogeo_geonode_api.parameters import (
+    DEFAULT_PAGE_SIZE as PAGE_SIZE,
+    filter_parameters,
+    pagination_parameters,
+    parse_boolean,
+    parse_page,
+    sort_parameter,
+    validate_query_parameters,
+)
+from veogeo_geonode_api.query import csv_values, filter_ids, parse_sort_fields, positive_id
 
 logger = logging.getLogger(__name__)
-PAGE_SIZE = 25
-MAX_PAGE_SIZE = 100
 MODEL_KIND = {"dataset": "dataset", "layer": "dataset", "map": "map", "document": "document", "geoapp": "geoapp", "service": "service"}
 FILTERS = {
-    "id", "ids", "uuid", "alternate", "alternates", "title", "owner", "category", "group", "type",
+    "id", "ids", "exclude-ids", "owner-ids", "categories", "keywords", "regions",
+    "uuid", "alternate", "alternates", "title", "owner", "category", "group", "type",
     "resource-type", "resource-types", "subtype", "subtypes",
     "keyword", "keyword-all", "thesaurus-keyword", "region", "published", "approved", "featured", "advertised",
     "favorite", "search", "bbox", "metadata-only",
@@ -84,8 +96,16 @@ class ResourceView(JSONAPIErrorMixin, APIView):
         "maintenance-frequency": "maintenance_frequency", "constraints-other": "constraints_other",
         "language": "language", "supplemental-information": "supplemental_information",
         "data-quality-statement": "data_quality_statement", "metadata-only": "metadata_only",
+        "metadata-uploaded-preserve": "metadata_uploaded_preserve", "is-published": "is_published",
+        "is-approved": "is_approved", "featured": "featured", "advertised": "advertised",
+    }
+    boolean_fields = {
+        "metadata-only", "metadata-uploaded-preserve", "is-published", "is-approved", "featured", "advertised",
     }
     ordering_fields = {"created", "last-updated", "title", "popular-count", "share-count", "date"}
+    openapi_filter_fields = FILTERS
+    openapi_sort_fields = ordering_fields
+    openapi_sort_default = "-created"
 
     def get_queryset(self, request, *, metadata_only=None, detail=False):
         if metadata_only is None and not detail:
@@ -121,6 +141,12 @@ class ResourceView(JSONAPIErrorMixin, APIView):
 
     def filter_queryset(self, request, *, ignore_filters=(), detail=False):
         params = request.query_params
+        supported = {"include", "fields[resources]", "preset", "sort", "page[number]", "page[size]"}
+        validate_query_parameters(
+            params,
+            allowed=supported,
+            filter_names=FILTERS | set(ignore_filters),
+        )
         metadata_filter = params.get("filter[metadata-only]")
         if metadata_filter is None:
             queryset = self.get_queryset(request, detail=detail)
@@ -145,6 +171,15 @@ class ResourceView(JSONAPIErrorMixin, APIView):
                     raise ValidationError({key: str(error)}) from error
             elif name == "ids":
                 queryset = filter_ids(queryset, params)
+            elif name in {"exclude-ids", "owner-ids"}:
+                try:
+                    identifiers = [positive_id(item) for item in csv_values(params, key, max_length=19)]
+                except ValueError as error:
+                    raise ValidationError({key: str(error)}) from error
+                if name == "exclude-ids":
+                    queryset = queryset.exclude(pk__in=identifiers)
+                else:
+                    queryset = queryset.filter(owner_id__in=identifiers)
             elif name == "uuid":
                 queryset = queryset.filter(uuid=value)
             elif name in {"alternate", "alternates"}:
@@ -161,6 +196,8 @@ class ResourceView(JSONAPIErrorMixin, APIView):
                 queryset = queryset.filter(owner__username=value)
             elif name == "category":
                 queryset = queryset.filter(category__identifier=value)
+            elif name == "categories":
+                queryset = queryset.filter(category__identifier__in=csv_values(params, key))
             elif name == "group":
                 queryset = queryset.filter(group__groupprofile__slug=value)
             elif name == "type":
@@ -183,6 +220,11 @@ class ResourceView(JSONAPIErrorMixin, APIView):
                 queryset = queryset.filter(condition)
             elif name == "keyword":
                 queryset = queryset.filter(Q(keywords__slug=value) | Q(keywords__name__iexact=value))
+            elif name == "keywords":
+                clause = Q()
+                for keyword in csv_values(params, key):
+                    clause |= Q(keywords__slug=keyword) | Q(keywords__name__iexact=keyword)
+                queryset = queryset.filter(clause)
             elif name == "keyword-all":
                 terms = {part.strip() for part in value.split(",")}
                 if not terms or "" in terms or len(terms) > 20:
@@ -195,6 +237,8 @@ class ResourceView(JSONAPIErrorMixin, APIView):
                 queryset = queryset.filter(self._bbox_query(value))
             elif name == "region":
                 queryset = queryset.filter(regions__code=value)
+            elif name == "regions":
+                queryset = queryset.filter(regions__code__in=csv_values(params, key))
             elif name in {"published", "approved", "featured", "advertised"}:
                 parsed = self._boolean(key, value)
                 field = {"published": "is_published", "approved": "is_approved"}.get(name, name)
@@ -219,8 +263,7 @@ class ResourceView(JSONAPIErrorMixin, APIView):
             elif name == "search":
                 queryset = queryset.filter(Q(title__icontains=value) | Q(abstract__icontains=value))
 
-        ordering = params.get("sort", "-created")
-        sort_fields = ordering.split(",")
+        sort_fields = parse_sort_fields(params.get("sort"), default="-created")
         validated = []
         field_map = {"last-updated": "last_updated", "popular-count": "popular_count", "share-count": "share_count"}
         for requested in sort_fields:
@@ -262,17 +305,34 @@ class ResourceView(JSONAPIErrorMixin, APIView):
         def identifier(resource_type, value):
             return {"type": resource_type, "id": str(value.pk)} if value is not None else None
 
+        thumbnail_url = None
+        if instance.thumbnail_url or instance.thumbnail_path:
+            thumbnail_url = request.build_absolute_uri(
+                reverse("veogeo_resources_v4:resource-thumbnail", kwargs={"pk": instance.pk})
+            )
+
         attrs = {
             "uuid": str(instance.uuid), "resource-type": self._kind(instance), "subtype": getattr(real, "subtype", None),
             "application-type": instance.resource_type, "title": instance.title, "abstract": instance.abstract,
             "date": instance.date, "date-type": instance.date_type, "created": instance.created,
             "last-updated": instance.last_updated, "is-published": instance.is_published,
             "is-approved": instance.is_approved, "featured": instance.featured, "advertised": instance.advertised,
-            "metadata-only": instance.metadata_only, "thumbnail-url": instance.thumbnail_url,
-            "detail-url": instance.detail_url, "bbox": geometry,
+            "metadata-only": instance.metadata_only, "thumbnail-url": thumbnail_url,
+            "detail-url": instance.detail_url, "embed-url": getattr(real, "embed_url", None), "bbox": geometry,
             "language": instance.language,
             "srid": instance.srid, "temporal-extent-start": instance.temporal_extent_start,
             "temporal-extent-end": instance.temporal_extent_end,
+            "attribution": instance.attribution, "alternate": getattr(real, "alternate", None),
+            "raw-abstract": instance.raw_abstract,
+            "doi": instance.doi, "edition": instance.edition, "purpose": instance.purpose,
+            "maintenance-frequency": instance.maintenance_frequency,
+            "constraints-other": instance.constraints_other,
+            "supplemental-information": instance.supplemental_information,
+            "data-quality-statement": instance.data_quality_statement,
+            "popular-count": instance.popular_count, "share-count": instance.share_count,
+            "rating": instance.rating, "processed": instance.processed, "state": instance.state,
+            "source-type": instance.sourcetype, "metadata-uploaded-preserve": instance.metadata_uploaded_preserve,
+            "extent": geometry,
         }
         subtype_fields = {
             "dataset": {"name": "name", "alternate": "alternate", "has-time": "has_time"},
@@ -282,6 +342,21 @@ class ResourceView(JSONAPIErrorMixin, APIView):
         }
         for external, field in subtype_fields.get(attrs["resource-type"], {}).items():
             attrs[external] = getattr(real, field, None)
+        # GeoNode's old resource projection exposed these metadata contact roles
+        # directly. Keep them available in the canonical projection because the
+        # MapStore detail and metadata editor render them without a second call.
+        for role in (
+            "poc", "metadata_author", "processor", "publisher", "custodian", "distributor",
+            "resource_user", "resource_provider", "originator", "principal_investigator",
+        ):
+            attrs[role.replace("_", "-")] = [
+                {
+                    "pk": person.pk, "username": person.username, "first_name": person.first_name,
+                    "last_name": person.last_name, "email": person.email,
+                    "avatar": request.build_absolute_uri(avatar_url(person, 240)),
+                }
+                for person in (getattr(instance, role, None) or [])
+            ]
         relationships = {
             "owner": {"data": identifier("users", instance.owner)},
             "category": {"data": identifier("categories", instance.category)},
@@ -295,10 +370,28 @@ class ResourceView(JSONAPIErrorMixin, APIView):
                 "data": identifier("spatial-representation-types", instance.spatial_representation_type)
             },
         }
+        if "executions" in {name.strip() for name in request.query_params.get("include", "").split(",")}:
+            executions = self._resource_executions(request, instance)
+            relationships["executions"] = {
+                "data": [{"type": "executions", "id": str(execution.exec_id)} for execution in executions]
+            }
         if request.user.is_authenticated:
             from geonode.security.registry import permissions_registry
             attrs["permissions"] = permissions_registry.get_perms(instance=instance, user=request.user, use_cache=True)
+            attrs["perms"] = attrs["permissions"]
             attrs["favorite"] = self._is_favorite(request, instance)
+        # Keep the old download semantics while moving every GeoNode-owned
+        # download link to the v4 asset route. Direct external source links stay
+        # external and are still protected by the existing handler permission.
+        attrs["download-url"] = getattr(real, "download_url", None)
+        attrs["download-urls"] = self._download_urls(request, instance, real)
+        attrs["is-copyable"] = resource_manager_registry.get_for_instance(instance).user_can_copy(
+            instance, user=request.user
+        )
+        attrs["links"] = self._links(request, instance)
+        attrs["link"] = request.build_absolute_uri(
+            reverse("veogeo_resources_v4:resource-detail", kwargs={"pk": instance.pk})
+        )
         selected = request.query_params.get("fields[resources]")
         preset = request.query_params.get("preset")
         if preset is not None:
@@ -312,7 +405,7 @@ class ResourceView(JSONAPIErrorMixin, APIView):
             wanted = set(selected.split(",")) - {""}
             unknown = wanted - attrs.keys() - relationships.keys()
             # Subtype fields and authenticated-only attributes are valid on mixed collections.
-            optional = {"permissions", "favorite", *(field for fields in subtype_fields.values() for field in fields)}
+            optional = {"permissions", "perms", "favorite", *(field for fields in subtype_fields.values() for field in fields)}
             if unknown - optional:
                 raise ValidationError({"fields[resources]": "Unknown resource field."})
             attrs = {key: value for key, value in attrs.items() if key in wanted}
@@ -325,6 +418,176 @@ class ResourceView(JSONAPIErrorMixin, APIView):
         }
 
     @staticmethod
+    def included(request, instances):
+        requested = request.query_params.get("include", "")
+        if not requested:
+            return []
+        names = [name.strip() for name in requested.split(",")]
+        allowed = {
+            "owner", "category", "group", "keywords", "thesaurus-keywords", "regions", "license",
+            "restriction-code-type", "spatial-representation-type", "executions",
+        }
+        if any(not name or name not in allowed for name in names):
+            raise ValidationError({"include": "Use a comma-separated list of direct resource relationships."})
+
+        def group_logo_url(group):
+            if not group.logo:
+                return None
+            try:
+                return request.build_absolute_uri(group.logo.url)
+            except Exception:
+                # A broken optional logo must not make the resource unreadable.
+                return None
+
+        def related(kind, obj):
+            if obj is None:
+                return None
+            attrs = {
+                "users": lambda value: {
+                    "username": value.username, "first-name": value.first_name, "last-name": value.last_name,
+                    "full-name": value.get_full_name() or value.username,
+                    "avatar-url": request.build_absolute_uri(avatar_url(value, 240)),
+                    "profile-url": value.get_absolute_url(),
+                },
+                "categories": lambda value: {
+                    "identifier": value.identifier, "name": value.gn_description or value.identifier,
+                    "description": value.description,
+                    "gn-description": value.gn_description, "is-choice": value.is_choice,
+                },
+                "groups": lambda value: {
+                    "title": value.title, "slug": value.slug, "description": value.description,
+                    "email": value.email, "access": value.access,
+                    "logo-url": group_logo_url(value),
+                },
+                "keywords": lambda value: {
+                    "name": value.name, "slug": value.slug, "description": getattr(value, "description", ""),
+                },
+                "thesaurus-keywords": lambda value: {
+                    "name": value.alt_label, "slug": value.about, "uri": value.about,
+                },
+                "regions": lambda value: {"code": value.code, "name": value.name},
+                "licenses": lambda value: {"identifier": value.identifier, "name": value.name, "url": value.url},
+                "restriction-code-types": lambda value: {"identifier": value.identifier, "label": str(value)},
+                "spatial-representation-types": lambda value: {"identifier": value.identifier, "label": str(value)},
+                "executions": lambda value: {
+                    "user": value.user.username if value.user_id else None,
+                    "status": value.status,
+                    "function-name": value.func_name,
+                    "created": value.created,
+                    "finished": value.finished,
+                    "last-updated": value.last_updated,
+                    "input-parameters": value.input_params,
+                    "output-parameters": value.output_params,
+                    "resource-id": value.geonode_resource_id,
+                    "step": value.step,
+                    "log": value.log,
+                    "name": value.name,
+                    "action": value.action,
+                    "tasks": value.tasks,
+                    "status-url": request.build_absolute_uri(
+                        reverse("veogeo_executions_v4:execution-status", kwargs={"pk": value.exec_id})
+                    ),
+                },
+            }
+            identifier = obj.exec_id if kind == "executions" else obj.pk
+            return {"type": kind, "id": str(identifier), "attributes": attrs[kind](obj)}
+
+        def resource_identifier(kind, obj):
+            return obj.exec_id if kind == "executions" else obj.pk
+
+        values = []
+        seen = set()
+        for instance in instances:
+            group = getattr(getattr(instance, "group", None), "groupprofile", None)
+            candidates = {
+                "owner": ("users", [instance.owner] if instance.owner_id else []),
+                "category": ("categories", [instance.category] if instance.category_id else []),
+                "group": ("groups", [group] if group else []),
+                "keywords": ("keywords", list(instance.keywords.all())),
+                "thesaurus-keywords": ("thesaurus-keywords", list(instance.tkeywords.all())),
+                "regions": ("regions", list(instance.regions.all())),
+                "license": ("licenses", [instance.license] if instance.license_id else []),
+                "restriction-code-type": ("restriction-code-types", [instance.restriction_code_type] if instance.restriction_code_type_id else []),
+                "spatial-representation-type": (
+                    "spatial-representation-types", [instance.spatial_representation_type]
+                    if instance.spatial_representation_type_id else []
+                ),
+                "executions": (
+                    "executions", ResourceView._resource_executions(request, instance) if "executions" in names else []
+                ),
+            }
+            for name in names:
+                kind, objects = candidates[name]
+                for obj in objects:
+                    key = (kind, str(resource_identifier(kind, obj)))
+                    if key not in seen:
+                        values.append(related(kind, obj))
+                        seen.add(key)
+        return values
+
+    @staticmethod
+    def _resource_executions(request, instance):
+        if not getattr(request.user, "is_authenticated", False):
+            return []
+        return list(
+            ExecutionRequest.objects.filter(user=request.user)
+            .exclude(status=ExecutionRequest.STATUS_FINISHED)
+            .filter(
+                Q(geonode_resource=instance)
+                | Q(input_params__uuid=str(instance.uuid))
+                | Q(output_params__output__uuid=str(instance.uuid))
+            )
+            .select_related("user")
+            .order_by("-created")
+        )
+
+    @staticmethod
+    def _links(request, instance):
+        result = []
+        for link in Link.objects.filter(resource=instance).select_related("asset", "asset__polymorphic_ctype").order_by("pk"):
+            url = link.url
+            if link.asset_id:
+                try:
+                    url = request.build_absolute_uri(
+                        reverse("veogeo_assets_v4:asset-link", kwargs={"pk": link.asset_id})
+                    )
+                except NoReverseMatch:
+                    pass
+            result.append({
+                "name": link.name, "link_type": link.link_type, "extension": link.extension,
+                "mime": link.mime, "url": url,
+            })
+        return result
+
+    @staticmethod
+    def _download_urls(request, instance, real):
+        result = []
+        try:
+            default_handler = get_default_dataset_download_handler()
+            if default_handler and getattr(real, "resource_type", None) == "dataset":
+                handler = default_handler(request, real.alternate)
+                if handler.download_url:
+                    result.append({"url": handler.download_url, "ajax_safe": handler.is_ajax_safe, "default": True})
+            for handler_class in get_download_handlers():
+                if getattr(real, "resource_type", None) != "dataset":
+                    break
+                handler = handler_class(request, real.alternate)
+                if handler.download_url:
+                    result.append({"url": handler.download_url, "ajax_safe": handler.is_ajax_safe, "default": False})
+        except Exception:
+            logger.exception("Could not build dataset download links for resource %s", instance.pk)
+        asset = get_default_asset(real)
+        if asset is not None:
+            handler = asset_handler_registry.get_handler(asset)
+            if handler:
+                try:
+                    url = request.build_absolute_uri(reverse("veogeo_assets_v4:asset-download", kwargs={"pk": asset.pk}))
+                except NoReverseMatch:
+                    url = handler.create_download_url(asset)
+                result.append({"url": url, "ajax_safe": False, "default": not result})
+        return result
+
+    @staticmethod
     def _is_favorite(request, instance):
         from geonode.favorite.models import Favorite
         return Favorite.objects.filter(
@@ -334,11 +597,28 @@ class ResourceView(JSONAPIErrorMixin, APIView):
 
     @staticmethod
     def _boolean(key, value):
-        normalized = value.lower()
-        if normalized not in {"true", "false"}:
-            raise ValidationError({key: "Use true or false."})
-        return normalized == "true"
+        return parse_boolean(value, key=key)
 
+    @extend_schema(parameters=[
+        OpenApiParameter(
+            "fields[resources]",
+            str,
+            description="Comma-separated resource attributes and relationships to include.",
+        ),
+        OpenApiParameter(
+            "preset",
+            str,
+            description="Named resource field preset; the deployment may configure additional presets.",
+        ),
+        OpenApiParameter(
+            "include",
+            str,
+            description=(
+                "Comma-separated direct resource relationships to return in the JSON:API included array. "
+                "The executions relationship contains only the authenticated caller's unfinished requests."
+            ),
+        ),
+    ])
     def get(self, request, pk=None):
         queryset = self.filter_queryset(request, detail=pk is not None)
         if pk is not None:
@@ -346,14 +626,12 @@ class ResourceView(JSONAPIErrorMixin, APIView):
                 instance = queryset.get(_resource_identifier_query(pk))
             except (ResourceBase.DoesNotExist, ValueError) as error:
                 raise Http404 from error
-            return Response({"jsonapi": {"version": "1.1"}, "data": self.serialize(request, instance)})
-        try:
-            page = int(request.query_params.get("page[number]", "1"))
-            size = int(request.query_params.get("page[size]", str(PAGE_SIZE)))
-        except ValueError as error:
-            raise ValidationError({"page": "page[number] and page[size] must be integers."}) from error
-        if page < 1 or size < 1 or size > MAX_PAGE_SIZE:
-            raise ValidationError({"page": f"page[number] must be positive and page[size] must be 1-{MAX_PAGE_SIZE}."})
+            data = {"jsonapi": {"version": "1.1"}, "data": self.serialize(request, instance)}
+            included = self.included(request, [instance])
+            if included:
+                data["included"] = included
+            return Response(data)
+        page, size = parse_page(request.query_params, default_size=PAGE_SIZE)
         total = queryset.count()
         items = list(queryset[(page - 1) * size:page * size])
         pages = max(1, (total + size - 1) // size)
@@ -363,9 +641,13 @@ class ResourceView(JSONAPIErrorMixin, APIView):
             return request.build_absolute_uri(request.path + "?" + query)
         links = {"self": request.build_absolute_uri(), "first": link(1), "last": link(pages),
                  "prev": link(page - 1) if page > 1 else None, "next": link(page + 1) if page < pages else None}
-        return Response({"jsonapi": {"version": "1.1"}, "links": links,
-                         "data": [self.serialize(request, item) for item in items],
-                         "meta": {"page": {"number": page, "size": size, "total": total, "pages": pages}}})
+        body = {"jsonapi": {"version": "1.1"}, "links": links,
+                "data": [self.serialize(request, item) for item in items],
+                "meta": {"page": {"number": page, "size": size, "total": total, "pages": pages}}}
+        included = self.included(request, items)
+        if included:
+            body["included"] = included
+        return Response(body)
 
     def _writable_resource(self, request, pk, permission, *, check_site=True):
         try:
@@ -388,35 +670,70 @@ class ResourceView(JSONAPIErrorMixin, APIView):
             raise PermissionDenied("GeoNode is in read-only or maintenance mode.")
 
     @staticmethod
-    def _metadata_payload(body, resource, *, partial):
+    def _metadata_payload(body, resource, *, partial, user):
         data = body.get("data") if isinstance(body, dict) else None
         if not isinstance(data, dict) or data.get("type") != "resources" or str(data.get("id")) != str(resource.pk):
             raise ValidationError({"data": "Send the matching JSON:API resource object."})
         attrs = data.get("attributes", {})
         if not isinstance(attrs, dict):
             raise ValidationError({"data.attributes": "Must be an object."})
-        if data.get("relationships"):
-            raise ValidationError({"data.relationships": "Relationship writes require dedicated v4 actions."})
+        relationships = data.get("relationships", {})
+        if not isinstance(relationships, dict) or set(relationships) - {"group"}:
+            raise ValidationError({"data.relationships": "Only the group relationship is writable here."})
         writable = ResourceView.metadata_fields
-        unknown = set(attrs) - set(writable)
+        unknown = set(attrs) - set(writable) - {"extent"}
         if unknown:
             raise ValidationError(
                 {f"attributes.{field}": "This field is read-only or requires a dedicated action." for field in sorted(unknown)}
             )
         if not partial and not {"title", "abstract"}.issubset(attrs):
             raise ValidationError({"attributes": "PUT requires title and abstract."})
-        if "metadata-only" in attrs and not isinstance(attrs["metadata-only"], bool):
-            raise ValidationError({"attributes.metadata-only": "Must be a boolean."})
         converted = {}
         datetime_fields = {"date", "temporal-extent-start", "temporal-extent-end"}
         for external, value in attrs.items():
+            if external == "extent":
+                if value is not None and (
+                    not isinstance(value, dict) or set(value) != {"srid", "coords"}
+                    or not isinstance(value["srid"], str) or not value["srid"]
+                    or not isinstance(value["coords"], (list, tuple)) or len(value["coords"]) != 4
+                    or any(type(coordinate) not in {int, float} or not math.isfinite(coordinate) for coordinate in value["coords"])
+                    or value["coords"][0] >= value["coords"][2] or value["coords"][1] >= value["coords"][3]
+                ):
+                    raise ValidationError({"attributes.extent": "Use null or {srid, coords:[xmin,ymin,xmax,ymax]} with finite coordinates and positive area."})
+                converted["__extent__"] = value
+                continue
+            if external in ResourceView.boolean_fields and type(value) is not bool:
+                raise ValidationError({f"attributes.{external}": "Must be a boolean."})
             if external in datetime_fields and value is not None:
                 if not isinstance(value, str) or parse_datetime(value) is None:
                     raise ValidationError({f"attributes.{external}": "Use an ISO 8601 date-time or null."})
                 value = parse_datetime(value)
-            elif external != "metadata-only" and value is not None and not isinstance(value, str):
+            elif external not in ResourceView.boolean_fields and value is not None and not isinstance(value, str):
                 raise ValidationError({f"attributes.{external}": "Must be a string or null."})
             converted[writable[external]] = value
+        if "group" in relationships:
+            relation = relationships["group"]
+            if not isinstance(relation, dict) or set(relation) != {"data"}:
+                raise ValidationError({"data.relationships.group": "Use one JSON:API data relationship."})
+            group_data = relation.get("data") if isinstance(relation, dict) else None
+            if group_data is None:
+                converted["group_id"] = None
+            elif (
+                not isinstance(group_data, dict) or group_data.get("type") != "groups"
+                or not str(group_data.get("id", "")).isascii() or not str(group_data.get("id", "")).isdecimal()
+                or len(str(group_data.get("id", ""))) > 18
+            ):
+                raise ValidationError({"data.relationships.group": "Use null or a group resource identifier."})
+            else:
+                from geonode.groups.models import GroupProfile
+
+                try:
+                    profiles = GroupProfile.objects.all()
+                    if not user.is_superuser:
+                        profiles = profiles.filter(Q(groupmember__user=user) | ~Q(access="private")).distinct()
+                    converted["group_id"] = profiles.get(pk=int(group_data["id"])).group_id
+                except GroupProfile.DoesNotExist as error:
+                    raise ValidationError({"data.relationships.group": "Unknown or inaccessible group identifier."}) from error
         if not converted:
             raise ValidationError({"attributes": "Provide at least one writable attribute."})
         return converted
@@ -428,10 +745,30 @@ class ResourceView(JSONAPIErrorMixin, APIView):
         return self._update(request, pk, partial=False)
 
     def _update(self, request, pk, *, partial):
-        resource = self._writable_resource(request, pk, "change_resourcebase_metadata")
-        changes = self._metadata_payload(request.data, resource, partial=partial)
+        resource = self._writable_resource(request, pk, "view_resourcebase")
+        changes = self._metadata_payload(request.data, resource, partial=partial, user=request.user)
+        self._check_metadata_permissions(request, resource, changes)
+        self._check_write_site()
         updated = self._apply_metadata(request, resource, changes)
         return Response({"jsonapi": {"version": "1.1"}, "data": self.serialize(request, updated)})
+
+    @staticmethod
+    def _check_metadata_permissions(request, resource, changes):
+        field_permissions = {
+            "is_published": "publish_resourcebase", "is_approved": "approve_resourcebase",
+            "featured": "feature_resourcebase", "advertised": "change_resourcebase",
+            "metadata_uploaded_preserve": "change_resourcebase", "group_id": "change_resourcebase",
+            "__extent__": "change_resourcebase",
+        }
+        metadata_fields = set(changes) - set(field_permissions)
+        required_permissions = {field_permissions[field] for field in changes if field in field_permissions}
+        if metadata_fields:
+            required_permissions.add("change_resourcebase_metadata")
+        for permission in required_permissions:
+            if not permissions_registry.user_has_perm(
+                request.user, resource.get_self_resource(), permission, include_virtual=True
+            ):
+                raise PermissionDenied(f"Missing permission: {permission}.")
 
     @staticmethod
     def _validate_metadata(resource, changes):
@@ -449,8 +786,18 @@ class ResourceView(JSONAPIErrorMixin, APIView):
 
     def _apply_metadata(self, request, resource, changes):
         with transaction.atomic(), metadata_tracker(request.user, resource=resource):
-            self._validate_metadata(resource, changes)
-            resource.save()
+            changes = dict(changes)
+            extent = changes.pop("__extent__", ...)
+            self._validate_metadata(resource, changes) if changes else None
+            if extent is not ...:
+                if extent is None:
+                    resource.bbox_polygon = None
+                    resource.ll_bbox_polygon = None
+                    resource.save(update_fields=["bbox_polygon", "ll_bbox_polygon"])
+                else:
+                    resource.set_bbox_polygon(extent["coords"], extent["srid"])
+            if changes:
+                resource.save()
             return resource_manager_registry.get_for_instance(resource).update(
                 resource.uuid, instance=resource, notify=True, user=request.user
             )
@@ -593,10 +940,12 @@ class ResourceCopyView(JSONAPIErrorMixin, APIView):
 class ResourceThumbnailView(JSONAPIErrorMixin, APIView):
     """Replace a resource thumbnail from an uploaded image, data URI, or URL."""
 
-    permission_classes = [IsAuthenticated]
+    # GET is guarded by the same public resource visibility check used by the
+    # catalogue projection. PUT/DELETE enforce their own write permissions.
+    permission_classes = [AllowAny]
     parser_classes = [JSONAPIParser, JSONParser, MultiPartParser, FormParser]
     renderer_classes = [JSONAPIRenderer]
-    http_method_names = ["put", "delete", "options"]
+    http_method_names = ["get", "head", "put", "delete", "options"]
     max_thumbnail_bytes = 1_000_000
 
     @classmethod
@@ -611,6 +960,45 @@ class ResourceThumbnailView(JSONAPIErrorMixin, APIView):
         except (UnidentifiedImageError, Image.DecompressionBombError, OSError, ValueError) as error:
             raise ValidationError({"file": "The uploaded thumbnail is not a valid PNG or JPEG image."}) from error
         return content
+
+    def get(self, request, pk):
+        validate_query_parameters(request.query_params)
+        resource = ResourceView()._writable_resource(request, pk, "view_resourcebase", check_site=False)
+        if not resource.thumbnail_url and not resource.thumbnail_path:
+            raise Http404("This resource has no thumbnail.")
+        if not resource.thumbnail_path:
+            thumbnail_url = resource.thumbnail_url
+            parsed = urlparse(thumbnail_url)
+            if not parsed.scheme and not parsed.netloc and thumbnail_url.startswith("/") and not thumbnail_url.startswith("//"):
+                thumbnail_url = request.build_absolute_uri(thumbnail_url)
+                parsed = urlparse(thumbnail_url)
+            try:
+                URLValidator(schemes=["http", "https"])(thumbnail_url)
+            except DjangoValidationError as error:
+                raise Http404("The resource thumbnail URL is invalid.") from error
+            if parsed.username is not None or parsed.password is not None:
+                raise Http404("The resource thumbnail URL is invalid.")
+            response = HttpResponseRedirect(thumbnail_url)
+            response["X-Content-Type-Options"] = "nosniff"
+            response["Cache-Control"] = "public, max-age=300"
+            return response
+        from geonode.storage.manager import storage_manager
+
+        try:
+            image = storage_manager.open(resource.thumbnail_path)
+            with Image.open(image) as opened:
+                if opened.format not in {"PNG", "JPEG"}:
+                    raise Http404("The resource thumbnail format is unsupported.")
+                content_type = "image/jpeg" if opened.format == "JPEG" else "image/png"
+            image.seek(0)
+        except Exception as error:
+            if isinstance(error, Http404):
+                raise
+            raise Http404("The resource thumbnail is unavailable.") from error
+        response = FileResponse(image, content_type=content_type)
+        response["X-Content-Type-Options"] = "nosniff"
+        response["Cache-Control"] = "public, max-age=300"
+        return response
 
     def put(self, request, pk):
         resource = ResourceView()._writable_resource(request, pk, "change_resourcebase")
@@ -698,6 +1086,15 @@ class LinkedResourcesView(JSONAPIErrorMixin, APIView):
                 raise PermissionDenied("GeoNode is in read-only or maintenance mode.")
         return source
 
+    @extend_schema(parameters=[
+        *filter_parameters(FILTERS | {"direction"}, {
+            "direction": "Relationship direction: outgoing (default) or incoming.",
+            "ids": "Comma-separated positive resource IDs.",
+        }),
+        sort_parameter(ResourceView.ordering_fields, default="-created"),
+        OpenApiParameter("fields[resources]", str, description="Comma-separated resource attributes and relationships to include."),
+        OpenApiParameter("preset", str, description="Named resource field preset."),
+    ])
     def get(self, request, pk):
         source = self._source(request, pk, "view_resourcebase")
         direction = request.query_params.get("filter[direction]", "outgoing")
@@ -855,6 +1252,7 @@ class ResourceAssetsView(JSONAPIErrorMixin, APIView):
         }
 
     def get(self, request, pk):
+        validate_query_parameters(request.query_params)
         resource = self._resource(request, pk, "view_resourcebase")
         links = Link.objects.filter(resource=resource, asset__isnull=False).select_related(
             "asset", "asset__polymorphic_ctype"
@@ -987,6 +1385,16 @@ class FavoriteListView(JSONAPIErrorMixin, APIView):
     permission_classes = [IsAuthenticated]
     renderer_classes = [JSONAPIRenderer]
 
+    @extend_schema(parameters=[
+        *filter_parameters(FILTERS | {"favorite"}, {
+            "favorite": "Only true is accepted by this current user's favorites collection.",
+            "ids": "Comma-separated positive resource IDs.",
+        }),
+        sort_parameter(ResourceView.ordering_fields, default="-created"),
+        *pagination_parameters(),
+        OpenApiParameter("fields[resources]", str, description="Comma-separated resource attributes and relationships to include."),
+        OpenApiParameter("preset", str, description="Named resource field preset."),
+    ])
     def get(self, request):
         from geonode.favorite.models import Favorite
 
@@ -1007,13 +1415,7 @@ class FavoriteListView(JSONAPIErrorMixin, APIView):
         ).values("object_id")
         queryset = queryset.filter(pk__in=favorite_ids)
 
-        try:
-            number = int(request.query_params.get("page[number]", "1"))
-            size = int(request.query_params.get("page[size]", str(PAGE_SIZE)))
-        except ValueError as error:
-            raise ValidationError({"page": "page[number] and page[size] must be integers."}) from error
-        if number < 1 or size < 1 or size > MAX_PAGE_SIZE:
-            raise ValidationError({"page": f"page[number] must be positive and page[size] must be 1-{MAX_PAGE_SIZE}."})
+        number, size = parse_page(request.query_params, default_size=PAGE_SIZE)
         total = queryset.count()
         items = list(queryset[(number - 1) * size:number * size])
         pages = max(1, (total + size - 1) // size)
@@ -1051,6 +1453,7 @@ class ResourceRelationshipView(JSONAPIErrorMixin, APIView):
         )
 
     def get(self, request, pk, relation):
+        validate_query_parameters(request.query_params)
         if relation not in self.allowed_relations:
             raise Http404
         try:

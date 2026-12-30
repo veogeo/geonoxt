@@ -11,8 +11,8 @@ All collections use JSON:API 1.1 and the same v4 rules:
 
 - Resource IDs are stringified primary keys of their actual model.
 - Collection and detail responses use the same resource type and attributes.
-- `page[number]` and `page[size]` paginate deterministically; maximum page
-  size is 200.
+- `page[number]` is one-based and `page[size]` defaults to 25, with a maximum
+  of 100, matching the other JSON:API collections.
 - `sort` accepts only declared fields; prefix a field with `-` to reverse it.
 - `filter[field]` is the new public filter syntax. Unsupported filters fail
   with a JSON:API error.
@@ -39,12 +39,12 @@ It does not accept Dynamic REST's `filter{field...}` syntax or Tastypie's
 
 | Old route(s) | V4 route | Old contract → v4 fields | Known behavior difference / status |
 | --- | --- | --- | --- |
-| Tastypie `/api/categories/`; Dynamic REST `/api/v2/categories/` | `/api/v4/categories/` | `id`, `identifier`, `description`, `gn_description`, `is_choice`, `fa_class`, `count` → same ID and `identifier`, `description`, `gn-description`, `is-choice`, `fa-class`, `count` | Initial GET list/detail implemented. V4 count is always present; legacy Tastypie region-count setting only gated region count. Dynamic REST `with_resources` is supported but now permission-filtered. |
-| Tastypie `/api/regions/`; Dynamic REST `/api/v2/regions/` | `/api/v4/regions/` | `id`, `code`, `name`, parent and bbox fields, `srid`, `count` → same ID and `code`, `name`, `parent-id`, `bbox-x0`, `bbox-x1`, `bbox-y0`, `bbox-y1`, `srid`, `count` | Initial GET list/detail implemented. Parent is exposed as an ID attribute rather than a nested relationship. |
-| Tastypie `/api/keywords/`; Dynamic REST `/api/v2/keywords/` | `/api/v4/keywords/` | `id`, `name`, `slug`, tree data and `count` → same ID and `name`, `slug`, `path`, `depth`, `numchild`, `count` | Initial GET list/detail implemented. Dynamic REST previously omitted keywords without visible resource associations; v4 defaults to all taxonomy terms and supplies `count=0` when none are visible. Use `filter[with-resources]=true` for the old visible-term behavior. |
-| Tastypie `/api/thesaurus/keywords/`; Dynamic REST `/api/v2/tkeywords/` | `/api/v4/thesaurus-keywords/` | `id`, `about`, `alt_label`, thesaurus identifier, localized label and i18n → same ID and `about`, `alt-label`, `label`, `label-id`, `image`, `thesaurus-identifier`, `thesaurus-title`, `thesaurus-uri`, `i18n`, `count` | Initial GET list/detail implemented. New path and JSON:API shape require client changes. Localized labels follow active Django language, falling back to `alt_label`. |
-| Tastypie `/api/groupcategory/` | `/api/v4/group-categories/` | `id`, `name`, `slug`, `description`, `member_count`, `resource_counts`, `detail_url` → same category IDs, `group-count`, `resource-counts`, and `detail-url` | GET list/detail includes visible `group-count` (the legacy `member_count` is a count of groups, not people), permission-filtered per-type `resource-counts`, and `detail-url`; GeoApp subtypes roll up into `geoapp`. Private groups and resources follow GeoNode visibility. Anonymous group counts exclude private groups even with `API_LOCKDOWN` enabled. |
-| Resource serializer/autocomplete license options | `/api/v4/licenses/` | `identifier`, `name`, `name_long`, `abbreviation`, `description`, `url` | Initial GET list/detail implemented. Long license text intentionally remains outside list responses; metadata autocomplete consumer needs confirmation. |
+| Tastypie `/api/categories/`; Dynamic REST `/api/v2/categories/` | `/api/v4/categories/` | `id`, `identifier`, `description`, `gn_description`, `is_choice`, `fa_class`, `count` → same ID and `identifier`, `description`, `gn-description`, `is-choice`, `fa-class`, `count` | MapStore uses the v4 adapter. V4 count is always present; legacy Tastypie region-count setting only gated region count. Dynamic REST `with_resources` is supported but now permission-filtered. |
+| Tastypie `/api/regions/`; Dynamic REST `/api/v2/regions/` | `/api/v4/regions/` | `id`, `code`, `name`, parent and bbox fields, `srid`, `count` → same ID and `code`, `name`, `parent-id`, `bbox-x0`, `bbox-x1`, `bbox-y0`, `bbox-y1`, `srid`, `count` | MapStore uses the v4 adapter. Parent is exposed as an ID attribute rather than a nested relationship. |
+| Tastypie `/api/keywords/`; Dynamic REST `/api/v2/keywords/` | `/api/v4/keywords/` | `id`, `name`, `slug`, tree data and `count` → same ID and `name`, `slug`, `path`, `depth`, `numchild`, `count` | MapStore uses the v4 adapter. Dynamic REST previously omitted keywords without visible resource associations; v4 defaults to all taxonomy terms and supplies `count=0` when none are visible. Use `filter[with-resources]=true` for the old visible-term behavior. |
+| Tastypie `/api/thesaurus/keywords/`; Dynamic REST `/api/v2/tkeywords/` | `/api/v4/thesaurus-keywords/` | `id`, `about`, `alt_label`, thesaurus identifier, localized label and i18n → same ID and `about`, `alt-label`, `label`, `label-id`, `image`, `thesaurus-identifier`, `thesaurus-title`, `thesaurus-uri`, `i18n`, `count` | MapStore uses v4 metadata options for autocomplete. Localized labels follow active Django language, falling back to `alt_label`. Other callers must adapt to the JSON:API shape. |
+| Tastypie `/api/groupcategory/` | `/api/v4/group-categories/` | `id`, `name`, `slug`, `description`, `member_count`, `resource_counts`, `detail_url` → same category IDs, `group-count`, `resource-counts`, and `detail-url` | GET list/detail includes visible `group-count` (the legacy `member_count` is a count of groups, not people), permission-filtered per-type `resource-counts`, and `detail-url`; GeoApp subtypes roll up into `geoapp`. Private groups and resources follow GeoNode visibility. |
+| Resource serializer/autocomplete license options | `/api/v4/licenses/` | `identifier`, `name`, `name_long`, `abbreviation`, `description`, `url` | GET list/detail is implemented. MapStore uses the `metadata/options/licenses/` projection for autocomplete; long license text stays outside list responses. |
 | Resource serializer metadata code lists | `/api/v4/restriction-code-types/`, `/spatial-representation-types/` | `identifier`, `description`, `gn_description`, `is_choice` → kebab-case equivalent names | Initial GET list/detail implemented for metadata forms; not standalone Tastypie/DREST routes in the audited route table. |
 
 ## Corrections made during comparison
@@ -66,7 +66,10 @@ It does not accept Dynamic REST's `filter{field...}` syntax or Tastypie's
 ## Scope not covered by this package
 
 Group-category reads and visibility-aware counts are implemented.
-Consumer-specific autocomplete parity still needs client verification. This module does not replace
+MapStore's category, region, keyword, thesaurus-option and group-category
+consumers have moved to v4 and are covered by client contract fixtures. The
+live configured provider and user-permission behavior still needs runtime
+verification. This module does not replace
 Tastypie `/api/styles/`, `/api/owners/`, or `/api/profiles/` (the people package
 has the initial owner/profile projection). It also does not replace the
 `/api/v2/groups`, resource mutations, user actions, assets, harvesting,
@@ -75,6 +78,9 @@ surfaces. Each is tracked in the migration register.
 
 ## Verification record
 
-- Python source parsed successfully with `compile()`.
-- Overlay routing patch still passes `git apply --check` on the pinned source.
-- No application integration tests or endpoint requests have been run yet.
+- Python source compilation and the overlay routing patch check pass.
+- Synthetic v4 tests cover query validation, shared paging/filter schema and
+  resource serialization. Full Django endpoint tests run in GitHub Actions;
+  the local workspace has no Django runtime, so no local endpoint request is
+  claimed.
+- MapStore unit tests assert its v4 request and response adapter contracts.

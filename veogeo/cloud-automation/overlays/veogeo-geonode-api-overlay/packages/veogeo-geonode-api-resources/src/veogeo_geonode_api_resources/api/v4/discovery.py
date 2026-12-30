@@ -6,6 +6,7 @@ from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from veogeo_geonode_api.http import JSONAPIErrorMixin, JSONAPIRenderer
+from veogeo_geonode_api.parameters import validate_query_parameters
 
 OGC_VERSIONS = {"WMS": "1.3.0", "WCS": "2.0.1", "WFS": "1.1.0"}
 CAPABILITIES_KEYS = {"service", "request", "version", "acceptversions", "acceptformats", "sections", "updatesequence"}
@@ -32,6 +33,7 @@ class OWSEndpointsView(JSONAPIErrorMixin, APIView):
     renderer_classes = [JSONAPIRenderer]
 
     def get(self, request):
+        validate_query_parameters(request.query_params)
         ogc = OGC_Servers_Handler(settings.OGC_SERVER)["default"]
         public_location = ogc.PUBLIC_LOCATION
         ows_url = getattr(settings, "VEOGEO_API_V4_OWS_URL", ogc.OWS_LOCATION)

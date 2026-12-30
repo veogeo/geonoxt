@@ -6,16 +6,18 @@ from django.contrib.auth.models import AnonymousUser
 from django.db.models import Q
 from django.http import QueryDict
 from django.test import SimpleTestCase, override_settings
-from django.urls import Resolver404, resolve
+from django.urls import Resolver404, resolve, reverse
 from geonode.base.models import ResourceBase
 from geonode.groups import models as group_models
 from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.test import APIRequestFactory, force_authenticate
 from veogeo_geonode_api.query import filter_ids
 from veogeo_geonode_api_catalog.api.v4 import views as catalog
+from veogeo_geonode_api_facets.api.v4.views import FacetViewBase
 from veogeo_geonode_api_groups.api.v4 import views as groups
 from veogeo_geonode_api_harvesting.api.v4.views import HarvestingSessionView
 from veogeo_geonode_api_metadata.api.v4 import views as metadata
+from veogeo_geonode_api_metadata.api.v4.views import MetadataOptionsView
 from veogeo_geonode_api_resources.api.v4.bulk import ResourceBulkView
 from veogeo_geonode_api_resources.api.v4.views import ResourceView
 from veogeo_geonode_api_styles.api.v4 import views as styles
@@ -139,6 +141,26 @@ class V4EquivalencesTests(SimpleTestCase):
         service = SimpleNamespace(polymorphic_ctype=SimpleNamespace(model="service"), resource_type="service")
         self.assertEqual(ResourceView._kind(service), "service")
 
+    def test_facet_queries_forward_only_shared_resource_parameters(self):
+        request = SimpleNamespace(
+            user=AnonymousUser(),
+            query_params=QueryDict(
+                "page%5Bnumber%5D=2&lang=es&key=synthetic&topic-contains=rain&include-config=true&"
+                "filter%5Bsearch%5D=synthetic"
+            ),
+        )
+        filtered = object()
+        visible = object()
+        with patch.object(ResourceView, "filter_queryset", return_value=filtered) as resource_filter, patch(
+            "veogeo_geonode_api_facets.api.v4.views.get_visible_resources", return_value=visible
+        ) as visibility:
+            self.assertIs(FacetViewBase._queryset(request), visible)
+
+        forwarded = resource_filter.call_args.args[0]
+        self.assertEqual(set(forwarded.query_params), {"page[number]", "filter[search]"})
+        self.assertEqual(forwarded.query_params["filter[search]"], "synthetic")
+        visibility.assert_called_once_with(queryset=filtered, user=request.user)
+
     @override_settings(API_LOCKDOWN=True)
     def test_public_catalog_reads_are_not_silently_emptied(self):
         request = SimpleNamespace(user=AnonymousUser(), query_params=QueryDict())
@@ -147,6 +169,43 @@ class V4EquivalencesTests(SimpleTestCase):
         with patch.object(catalog.CategoryView, "get_queryset", return_value=queryset):
             catalog.CategoryView().filtered_queryset(request)
         queryset.none.assert_not_called()
+
+    def test_catalog_boolean_filter_uses_the_shared_strict_parser(self):
+        queryset = MagicMock()
+        request = SimpleNamespace(query_params=QueryDict("filter%5Bis-choice%5D=TRUE"))
+        with patch.object(catalog.CategoryView, "get_queryset", return_value=queryset):
+            catalog.CategoryView().filtered_queryset(request)
+        queryset.filter.assert_called_once_with(is_choice=True)
+
+        for value in ("yes", "1", ""):
+            request = SimpleNamespace(query_params=QueryDict(f"filter%5Bis-choice%5D={value}"))
+            with self.subTest(value=value), patch.object(catalog.CategoryView, "get_queryset", return_value=queryset):
+                with self.assertRaises(ValidationError):
+                    catalog.CategoryView().filtered_queryset(request)
+
+    def test_catalog_numeric_ids_reject_zero_and_non_ascii_values(self):
+        cases = (
+            (catalog.ThesaurusKeywordView, "filter%5Bid%5D=0"),
+            (catalog.ThesaurusKeywordView, "filter%5Bid%5D=%EF%BC%91"),
+            (catalog.RegionView, "filter%5Bparent%5D=-1"),
+        )
+        for view, query in cases:
+            request = SimpleNamespace(query_params=QueryDict(query))
+            with self.subTest(query=query), patch.object(
+                view, "get_queryset", return_value=MagicMock()
+            ):
+                with self.assertRaises(ValidationError):
+                    view().filtered_queryset(request)
+
+    def test_style_numeric_filter_rejects_zero(self):
+        url = reverse("veogeo_styles_v4:style-list")
+        request = self.factory.get(url, {"filter[id]": "0"})
+        with patch.object(styles, "get_resources_with_perms") as visible, patch.object(
+            styles.StyleView, "get_queryset", return_value=MagicMock()
+        ):
+            visible.return_value.filter.return_value.values_list.return_value = []
+            response = styles.StyleView.as_view()(request)
+        self.assertEqual(response.status_code, 400)
 
     def test_public_keywords_follow_visible_resource_tree(self):
         view = catalog.HierarchicalKeywordView()
@@ -449,3 +508,18 @@ class V4EquivalencesTests(SimpleTestCase):
             force_authenticate(request, user=self.user)
             result = match.func(request, **match.kwargs)
             self.assertEqual(result.data["data"][0]["attributes"]["statistics"]["count"], 10)
+
+    def test_metadata_options_accept_canonical_search_and_select2_alias(self):
+        with patch.object(MetadataOptionsView, "_options", return_value=(0, [])) as options:
+            canonical = self.call(
+                "get", "/api/v4/metadata/options/users/?filter%5Bsearch%5D=ana", authenticated=False,
+            )
+            self.assertEqual(canonical.status_code, 200)
+            self.assertEqual(options.call_args.args[2], "ana")
+            alias = self.call("get", "/api/v4/metadata/options/users/?q=ana", authenticated=False)
+            self.assertEqual(alias.status_code, 200)
+            self.assertEqual(options.call_args.args[2], "ana")
+            conflict = self.call(
+                "get", "/api/v4/metadata/options/users/?q=ana&filter%5Bsearch%5D=map", authenticated=False,
+            )
+        self.assertEqual(conflict.status_code, 400)

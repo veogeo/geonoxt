@@ -4,6 +4,7 @@ from django.conf import settings
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.http import Http404
 from django.urls import NoReverseMatch, reverse
+from drf_spectacular.utils import extend_schema
 from geonode.assets.handlers import asset_handler_registry
 from geonode.assets.models import Asset
 from geonode.assets.utils import get_perms_response, is_asset_deletable
@@ -13,11 +14,8 @@ from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from veogeo_geonode_api.http import JSONAPIErrorMixin, JSONAPIRenderer
+from veogeo_geonode_api.parameters import DEFAULT_PAGE_SIZE as PAGE_SIZE, filter_parameters, pagination_parameters, parse_page, validate_query_parameters
 from veogeo_geonode_api.query import IDS_FILTER, filter_ids
-
-PAGE_SIZE = 25
-MAX_PAGE_SIZE = 100
-
 
 class AssetConflict(APIException):
     status_code = 409
@@ -56,7 +54,18 @@ class AssetListView(JSONAPIErrorMixin, APIView):
     permission_classes = [AllowAny]
     renderer_classes = [JSONAPIRenderer]
 
+    @extend_schema(parameters=[
+        *filter_parameters({"ids", "title", "type"}, {
+            "ids": "Comma-separated positive asset IDs.",
+            "title": "Case-insensitive substring of the asset title.",
+            "type": "Exact asset type value.",
+        }),
+        *pagination_parameters(),
+    ])
     def get(self, request):
+        validate_query_parameters(
+            request.query_params, allowed={"page[number]", "page[size]"}, filter_names={"ids", "title", "type"},
+        )
         queryset = Asset.objects.all().select_related("owner", "polymorphic_ctype").order_by("-created", "pk")
         user = request.user
         if not user.is_authenticated:
@@ -76,13 +85,7 @@ class AssetListView(JSONAPIErrorMixin, APIView):
         unknown = [key for key in request.query_params if key.startswith("filter[") and key not in allowed_filters]
         if unknown:
             raise ValidationError({key: "Unsupported asset filter." for key in unknown})
-        try:
-            number = int(request.query_params.get("page[number]", "1"))
-            size = int(request.query_params.get("page[size]", str(PAGE_SIZE)))
-        except ValueError as error:
-            raise ValidationError({"page": "page[number] and page[size] must be integers."}) from error
-        if number < 1 or size < 1 or size > MAX_PAGE_SIZE:
-            raise ValidationError({"page": f"page[number] must be positive and page[size] must be between 1 and {MAX_PAGE_SIZE}."})
+        number, size = parse_page(request.query_params, default_size=PAGE_SIZE)
         total = queryset.count()
         items = list(queryset[(number - 1) * size:number * size])
         pages = max(1, (total + size - 1) // size)
@@ -106,6 +109,7 @@ class AssetDetailView(JSONAPIErrorMixin, APIView):
     renderer_classes = [JSONAPIRenderer]
 
     def get(self, request, pk):
+        validate_query_parameters(request.query_params)
         try:
             asset = Asset.objects.select_related("owner", "polymorphic_ctype").get(pk=pk)
         except Asset.DoesNotExist as error:

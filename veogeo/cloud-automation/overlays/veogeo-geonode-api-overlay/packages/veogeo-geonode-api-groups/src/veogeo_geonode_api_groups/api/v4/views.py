@@ -10,6 +10,7 @@ from django.http import Http404
 from django.templatetags.static import static
 from django.urls import reverse
 from django.utils.text import slugify
+from drf_spectacular.utils import extend_schema
 from geonode.groups.models import GroupCategory, GroupProfile
 from geonode.people.utils import contains_disallowed_template_tokens
 from geonode.security.utils import get_visible_resources
@@ -19,11 +20,10 @@ from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from veogeo_geonode_api.http import JSONAPIErrorMixin, JSONAPIRenderer
-from veogeo_geonode_api.query import IDS_FILTER, csv_values, filter_ids, positive_id
+from veogeo_geonode_api.parameters import DEFAULT_PAGE_SIZE, pagination_parameters, parse_page, validate_query_parameters
+from veogeo_geonode_api.query import IDS_FILTER, csv_values, filter_ids, parse_sort_fields, positive_id
 
-DEFAULT_PAGE_SIZE = 20
-MAX_PAGE_SIZE = 100
-ALLOWED_FILTERS = {"title", "slug", "access", "category", "category-ids", "category-slugs", "search"}
+ALLOWED_FILTERS = {"title", "slug", "access", "category", "category-ids", "category-slugs", "search", "exclude-ids"}
 AUTH_GROUP_IDS = "filter[auth-group-ids]"
 ALLOWED_SORTS = {"title", "created", "last_modified"}
 
@@ -79,15 +79,26 @@ def _filtered_groups(request):
             except ValueError as error:
                 raise ValidationError({f"filter[{name}]": str(error)}) from error
             queryset = queryset.filter(categories__pk__in=category_ids)
+        elif name == "exclude-ids":
+            try:
+                excluded_ids = [positive_id(item) for item in csv_values(request.query_params, f"filter[{name}]", max_length=19)]
+            except ValueError as error:
+                raise ValidationError({f"filter[{name}]": str(error)}) from error
+            queryset = queryset.exclude(pk__in=excluded_ids)
         else:
             queryset = queryset.filter(**{name: value})
 
-    ordering = request.query_params.get("sort", "title")
-    descending = ordering.startswith("-")
-    sort_field = ordering[1:] if descending else ordering
-    if sort_field not in ALLOWED_SORTS:
-        raise ValidationError({"sort": "Supported values: title, created, last_modified (prefix with - for descending)."})
-    queryset = queryset.order_by(("-" if descending else "") + sort_field, "pk")
+    sort_fields = parse_sort_fields(request.query_params.get("sort"), default="title")
+    order_by = []
+    for requested in sort_fields:
+        descending = requested.startswith("-")
+        sort_field = requested[1:] if descending else requested
+        if sort_field not in ALLOWED_SORTS:
+            raise ValidationError({
+                "sort": "Supported values: title, created, last_modified (prefix fields with - for descending)."
+            })
+        order_by.append(("-" if descending else "") + sort_field)
+    queryset = queryset.order_by(*order_by, "pk")
     return queryset
 
 
@@ -283,20 +294,22 @@ class GroupListView(JSONAPIErrorMixin, APIView):
 
     permission_classes = [AllowAny]
     renderer_classes = [JSONAPIRenderer]
+    openapi_filter_fields = ALLOWED_FILTERS | {"ids", "auth-group-ids"}
+    openapi_sort_fields = ALLOWED_SORTS
+    openapi_sort_default = "title"
 
     def get(self, request):
+        validate_query_parameters(
+            request.query_params,
+            allowed={"sort", "page[number]", "page[size]"},
+            filter_names=ALLOWED_FILTERS | {"ids", "auth-group-ids"},
+        )
         queryset = _filtered_groups(request).annotate(
             member_count=Count("groupmember", distinct=True),
             manager_count=Count("groupmember", filter=Q(groupmember__role="manager"), distinct=True),
         ).prefetch_related("categories", "keywords")
 
-        try:
-            page = int(request.query_params.get("page[number]", "1"))
-            page_size = int(request.query_params.get("page[size]", str(DEFAULT_PAGE_SIZE)))
-        except ValueError as error:
-            raise ValidationError({"page": "page[number] and page[size] must be integers."}) from error
-        if page < 1 or page_size < 1 or page_size > MAX_PAGE_SIZE:
-            raise ValidationError({"page": f"page[number] must be positive and page[size] must be between 1 and {MAX_PAGE_SIZE}."})
+        page, page_size = parse_page(request.query_params, default_size=DEFAULT_PAGE_SIZE)
 
         total = queryset.count()
         start = (page - 1) * page_size
@@ -357,6 +370,7 @@ class GroupDetailView(JSONAPIErrorMixin, APIView):
     renderer_classes = [JSONAPIRenderer]
 
     def get(self, request, pk):
+        validate_query_parameters(request.query_params)
         queryset = _visible_groups(request).annotate(
             member_count=Count("groupmember", distinct=True),
             manager_count=Count("groupmember", filter=Q(groupmember__role="manager"), distinct=True),
@@ -418,13 +432,7 @@ class GroupRelationshipView(JSONAPIErrorMixin, APIView):
 
     @staticmethod
     def _page(request, queryset):
-        try:
-            number = int(request.query_params.get("page[number]", "1"))
-            size = int(request.query_params.get("page[size]", "25"))
-        except ValueError as error:
-            raise ValidationError({"page": "page[number] and page[size] must be integers."}) from error
-        if number < 1 or size < 1 or size > 100:
-            raise ValidationError({"page": "page[number] must be positive and page[size] must be between 1 and 100."})
+        number, size = parse_page(request.query_params)
         total = queryset.count()
         items = list(queryset[(number - 1) * size:number * size])
         pages = max(1, (total + size - 1) // size)
@@ -437,7 +445,9 @@ class GroupRelationshipView(JSONAPIErrorMixin, APIView):
             "next": link(number + 1) if number < pages else None,
         }, {"number": number, "size": size, "total": total, "pages": pages}
 
+    @extend_schema(parameters=pagination_parameters())
     def get(self, request, pk, relation):
+        validate_query_parameters(request.query_params, allowed={"page[number]", "page[size]"})
         if relation not in {"members", "managers", "resources"}:
             raise Http404
         group = self._group(request, pk)

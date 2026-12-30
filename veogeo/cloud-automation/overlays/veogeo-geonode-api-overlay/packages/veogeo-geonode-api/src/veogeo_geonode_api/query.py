@@ -32,3 +32,16 @@ def filter_ids(queryset, params, *, key=IDS_FILTER, field="pk"):
     except ValueError as error:
         raise ValidationError({key: str(error)}) from error
     return queryset.filter(**{f"{field}__in": ids})
+
+
+def parse_sort_fields(value, *, default=None):
+    """Parse the shared JSON:API comma-separated sort grammar."""
+    if value is None:
+        value = default
+    if value is None:
+        return []
+    fields = value.split(",")
+    names = [field[1:] if field.startswith("-") else field for field in fields]
+    if not all(names) or len(names) != len(set(names)):
+        raise ValidationError({"sort": "Use unique, comma-separated fields; prefix a field with - for descending order."})
+    return fields

@@ -37,8 +37,9 @@ class ResourceBulkView(ResourceView):
 
     def patch(self, request):
         items = bulk_items(request, "resources")
+        self._check_write_site()
         with transaction.atomic():
-            self._targets(request, items, "change_resourcebase_metadata")
+            self._targets(request, items, "view_resourcebase")
             # Acquire base row locks in a consistent order and read the objects afterwards.
             locked = list(
                 ResourceBase.objects.non_polymorphic().filter(pk__in=items)
@@ -46,12 +47,13 @@ class ResourceBulkView(ResourceView):
             )
             if len(locked) != len(items):
                 raise NotFound("One or more resources are unavailable.")
-            resources = self._targets(request, items, "change_resourcebase_metadata")
+            resources = self._targets(request, items, "view_resourcebase")
             changes = {
-                pk: self._metadata_payload({"data": item}, resources[pk], partial=True)
+                pk: self._metadata_payload({"data": item}, resources[pk], partial=True, user=request.user)
                 for pk, item in items.items()
             }
             for pk, change in changes.items():
+                self._check_metadata_permissions(request, resources[pk], change)
                 self._validate_metadata(copy(resources[pk]), change)
             updated = [
                 self._apply_metadata(request, resources[pk], change)

@@ -6,7 +6,7 @@ from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Group
 from drf_spectacular.types import OpenApiTypes
-from drf_spectacular.utils import extend_schema
+from drf_spectacular.utils import OpenApiParameter, extend_schema
 from oauth2_provider.models import get_access_token_model
 from rest_framework.exceptions import ValidationError
 from rest_framework.parsers import FormParser, JSONParser
@@ -15,6 +15,7 @@ from rest_framework.renderers import BrowsableAPIRenderer, JSONRenderer
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from veogeo_geonode_api.http import V4ExceptionMixin
+from veogeo_geonode_api.parameters import pagination_parameters, parse_page, validate_query_parameters
 
 
 class IsIdentityService(BasePermission):
@@ -57,7 +58,14 @@ class AdminRoleView(IdentityServiceView):
 
 
 class ServiceUsersView(IdentityServiceView):
-    @extend_schema(responses={200: OpenApiTypes.OBJECT})
+    @extend_schema(
+        parameters=[OpenApiParameter(
+            "page", OpenApiTypes.INT, default=1,
+            description="Deprecated alias for page[number], retained for identity-service callers.",
+            deprecated=True,
+        ), *pagination_parameters(default_size=100)],
+        responses={200: OpenApiTypes.OBJECT},
+    )
     def get(self, request, identifier=None):
         users = get_user_model().objects.filter(is_active=True).order_by("username").prefetch_related("groups")
         if identifier:
@@ -65,14 +73,28 @@ class ServiceUsersView(IdentityServiceView):
             if not users.exists():
                 users = get_user_model().objects.filter(is_active=True, email=identifier).order_by("username").prefetch_related("groups")
         else:
-            try:
-                page = int(request.query_params.get("page", "1"))
-            except ValueError as error:
-                raise ValidationError({"page": "Use a positive page number."}) from error
-            if not 1 <= page <= 1_000_000:
-                raise ValidationError({"page": "Use a page number from 1 to 1000000."})
-            users = users[(page - 1) * 100:page * 100]
+            if "page" in request.query_params and "page[number]" in request.query_params:
+                raise ValidationError({"page": "Use page[number] instead of sending both page and page[number]."})
+            query = request.query_params.copy()
+            if "page" in query:
+                if len(query.getlist("page")) > 1:
+                    raise ValidationError({"page": "Send this pagination parameter once."})
+                query["page[number]"] = query["page"]
+                query.pop("page")
+            validate_query_parameters(query, allowed={"page[number]", "page[size]"})
+            page, page_size = parse_page(query, default_size=100)
+            if page > 1_000_000:
+                raise ValidationError({"page[number]": "Use a page number from 1 to 1000000."})
+            users = users[(page - 1) * page_size:page * page_size]
         return Response({"users": [{"username": user.get_username(), "groups": _role_names(user)} for user in users]})
+
+
+class ServiceUserDetailView(ServiceUsersView):
+    @extend_schema(responses={200: OpenApiTypes.OBJECT})
+    def get(self, request, identifier):
+        if request.query_params:
+            raise ValidationError({"query": "Identity service user detail does not accept query parameters."})
+        return super().get(request, identifier)
 
 
 class TokenInfoView(IdentityServiceView):
