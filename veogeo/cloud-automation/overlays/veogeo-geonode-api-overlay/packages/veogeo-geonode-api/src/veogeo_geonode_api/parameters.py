@@ -92,13 +92,13 @@ def pagination_parameters(default_size=DEFAULT_PAGE_SIZE, max_size=MAX_PAGE_SIZE
     return [
         OpenApiParameter(
             "page[number]",
-            OpenApiTypes.INT,
+            {"type": "integer", "minimum": 1, "default": 1},
             default=1,
             description="One-based page number. Defaults to 1.",
         ),
         OpenApiParameter(
             "page[size]",
-            OpenApiTypes.INT,
+            {"type": "integer", "minimum": 1, "maximum": max_size, "default": default_size},
             default=default_size,
             description=f"Page size from 1 to {max_size}; defaults to {default_size}.",
         ),
