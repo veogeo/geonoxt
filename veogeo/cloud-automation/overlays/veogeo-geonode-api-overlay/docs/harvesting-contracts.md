@@ -24,8 +24,7 @@ IDs are their stable remote `unique_identifier` strings; v4 does not expose the
 internal row primary key. The harvester owner uses a JSON:API `default-owner`
 relationship to the canonical v4 `users` resource. The response uses a common
 JSON:API envelope; the old Dynamic REST envelope and `page_size` parameter are
-not retained. Use `page[number]` and `page[size]` (one-based, default 25,
-maximum 100), matching the other paginated JSON:API collections.
+not retained. Use `page[number]` and `page[size]` (maximum 100).
 
 Legacy session lists accept Dynamic REST `sort[]=started` or
 `sort[]=-started`. V4 maps these to JSON:API `sort=started` and

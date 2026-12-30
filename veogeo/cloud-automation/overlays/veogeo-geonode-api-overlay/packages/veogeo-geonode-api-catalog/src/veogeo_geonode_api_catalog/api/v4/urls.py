@@ -1,8 +1,9 @@
 from django.urls import path
-from veogeo_geonode_api.parameters import DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE
 from veogeo_geonode_api.schema import resource_contract
 
 from .views import (
+    DEFAULT_PAGE_SIZE,
+    MAX_PAGE_SIZE,
     CategoryView,
     GroupCategoryView,
     HierarchicalKeywordView,

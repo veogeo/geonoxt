@@ -67,7 +67,7 @@ _NAME_MAPS = frozenset({
 })
 
 
-def _public_contract(node, *, name_map=False, preserve_page_default=False):
+def _public_contract(node, *, name_map=False):
     """Copy structure, not example/default payloads or deployment URLs."""
     if isinstance(node, list):
         return [_public_contract(item) for item in node]
@@ -75,23 +75,14 @@ def _public_contract(node, *, name_map=False, preserve_page_default=False):
         return node
     if name_map:
         return {name: _public_contract(value) for name, value in node.items()}
-    page_parameter = node.get("in") == "query" and node.get("name") in {
-        "page", "page[number]", "page[size]",
-    }
     result = {}
     for key, value in node.items():
-        if key in {"example", "examples", "externalDocs"} or (
-            key == "default" and not preserve_page_default and not page_parameter
-        ):
+        if key in {"example", "examples", "default", "externalDocs"}:
             continue
         if key == "servers":
             result[key] = [{"url": BASE_PATH}]
         else:
-            result[key] = _public_contract(
-                value,
-                name_map=key in _NAME_MAPS and isinstance(value, dict),
-                preserve_page_default=page_parameter and key == "schema",
-            )
+            result[key] = _public_contract(value, name_map=key in _NAME_MAPS and isinstance(value, dict))
     return result
 
 

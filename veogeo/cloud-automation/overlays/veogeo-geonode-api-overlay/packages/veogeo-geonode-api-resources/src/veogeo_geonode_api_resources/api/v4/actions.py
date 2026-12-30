@@ -7,17 +7,9 @@ from django.conf import settings
 from django.db import transaction
 from django.db.models import Count
 from django.http import Http404, HttpResponse
-from drf_spectacular.types import OpenApiTypes
-from drf_spectacular.utils import OpenApiParameter, extend_schema
 from geonode.geoserver.helpers import get_time_info
 from geonode.layers.api.serializers import DatasetTimeSeriesSerializer
 from geonode.resource.registry import resource_manager_registry
-from geonode.documents.models import Document
-from geonode.geoapps.models import GeoApp
-from geonode.groups.conf import settings as groups_settings
-from geonode.layers.models import Dataset
-from geonode.maps.models import Map
-from geonode.security.permissions import get_compact_perms_list
 from geonode.security.registry import permissions_registry
 from rest_framework.exceptions import APIException, PermissionDenied, ValidationError
 from rest_framework.permissions import AllowAny, IsAuthenticated
@@ -25,7 +17,6 @@ from rest_framework.renderers import BaseRenderer
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from veogeo_geonode_api.http import JSONAPIErrorMixin, JSONAPIRenderer
-from veogeo_geonode_api.parameters import validate_query_parameters
 
 from .views import ResourceView
 
@@ -56,7 +47,6 @@ class ResourceISOView(JSONAPIErrorMixin, APIView):
         return response
 
     def get(self, request, pk):
-        validate_query_parameters(request.query_params, allowed={"format"})
         resource = ResourceView()._writable_resource(request, pk, "view_resourcebase", check_site=False)
         if not resource.metadata_xml:
             raise Http404("ISO metadata is not available for this resource.")
@@ -70,28 +60,13 @@ class ResourceTypesView(JSONAPIErrorMixin, APIView):
     permission_classes = [AllowAny]
     renderer_classes = [JSONAPIRenderer]
 
-    @staticmethod
-    def _allowed_permissions(permissions, resource_type, subtype, labels):
-        if not permissions:
-            return {"perms": {}, "compact": {}}
-        compact = {}
-        for audience, extended in permissions.items():
-            owner = audience not in {"anonymous", groups_settings.REGISTERED_MEMBERS_GROUP_NAME}
-            compact[audience] = get_compact_perms_list(
-                extended, resource_type, subtype, is_owner=owner,
-                is_none_allowed=not owner, compact_perms_labels=labels or {},
-            )
-        return {"perms": permissions, "compact": compact}
-
     def get(self, request):
-        validate_query_parameters(request.query_params)
         qs = ResourceView().get_queryset(request).order_by()
-        models = {"dataset": Dataset, "document": Document, "map": Map}
-        types = {name: [name, 0, model] for name, model in models.items()}
+        types = {name: [name, 0] for name in ("dataset", "document", "map")}
         if getattr(settings, "GEONODE_APPS_ENABLE", True):
             configured = getattr(settings, "VEOGEO_API_V4_GEOAPP_TYPES", getattr(settings, "CLIENT_APP_LIST", ()))
             for name in configured:
-                types.setdefault(name, ["geoapp", 0, GeoApp])
+                types.setdefault(name, ["geoapp", 0])
         counts = qs.values("polymorphic_ctype__model", "resource_type").annotate(count=Count("pk", distinct=True))
         for row in counts:
             kind = row["polymorphic_ctype__model"]
@@ -99,23 +74,10 @@ class ResourceTypesView(JSONAPIErrorMixin, APIView):
                 continue
             name = row["resource_type"] if kind == "geoapp" and row["resource_type"] else kind
             if name not in types or types[name][0] == kind:
-                types.setdefault(name, [kind, 0, GeoApp if kind == "geoapp" else None])[1] += row["count"]
-        configured_permissions = {}
-        for entry in getattr(settings, "CLIENT_APP_ALLOWED_PERMS_LIST", ()) or ():
-            if isinstance(entry, dict):
-                configured_permissions.update(entry)
-        configured_labels = getattr(settings, "CLIENT_APP_COMPACT_PERM_LABELS", {}) or {}
+                types.setdefault(name, [kind, 0])[1] += row["count"]
         return Response({"jsonapi": {"version": "1.1"}, "data": [
-            {"type": "resource-types", "id": name, "attributes": {
-                "kind": kind, "count": count,
-                "allowed-perms": self._allowed_permissions(
-                    configured_permissions.get(name, getattr(model, "allowed_permissions", {})),
-                    "layer" if name == "dataset" else name,
-                    "layer" if name == "dataset" else name,
-                    configured_labels.get(name, getattr(model, "compact_permission_labels", {})),
-                ),
-            }}
-            for name, (kind, count, model) in sorted(types.items())
+            {"type": "resource-types", "id": name, "attributes": {"kind": kind, "count": count}}
+            for name, (kind, count) in sorted(types.items())
         ]})
 
 
@@ -174,7 +136,6 @@ class DatasetTimeView(JSONAPIErrorMixin, APIView):
         }})
 
     def get(self, request, pk):
-        validate_query_parameters(request.query_params)
         instance = self._instance(request, pk, "view_resourcebase", check_site=False)
         if not instance.has_time:
             return self._response(instance, {"has_time": False})
@@ -220,12 +181,7 @@ class DatasetAttributesView(JSONAPIErrorMixin, APIView):
     permission_classes = [AllowAny]
     renderer_classes = [JSONAPIRenderer]
 
-    @extend_schema(parameters=[OpenApiParameter(
-        "include", OpenApiTypes.STR, enum=["statistics"],
-        description="Include dataset-wide attribute statistics; owner or administrator only.",
-    )])
     def get(self, request, pk):
-        validate_query_parameters(request.query_params, allowed={"include"})
         resource = ResourceView(resource_kind="dataset")._writable_resource(
             request, pk, "view_resourcebase", check_site=False
         ).get_real_instance()

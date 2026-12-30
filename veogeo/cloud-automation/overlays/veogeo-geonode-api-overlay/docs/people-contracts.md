@@ -18,11 +18,6 @@ local user table but do not have the same visibility, fields, or operations.
 One JSON:API resource type, `users`, is exposed at `/api/v4/users/` and
 `/api/v4/users/{local-user-pk}/`.
 
-The collection supports `GET` and `POST`; detail supports `GET`, `PATCH`, and
-`DELETE`. Unsupported verbs return `405` and are excluded from OpenAPI. The
-shared serializer implementation uses route-specific views so methods that
-require a user ID cannot be accidentally exposed on the collection URL.
-
 | V4 attribute/filter | Old field or behavior | Notes |
 | --- | --- | --- |
 | `id` | Tastypie/Dynamic REST PK | String form of the local user PK; never use username or email as identity. |

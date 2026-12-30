@@ -1,4 +1,4 @@
-from urllib.parse import urlencode, urljoin, urlsplit
+from urllib.parse import urlencode
 
 from django.conf import settings
 from django.contrib.auth import get_user_model
@@ -10,7 +10,6 @@ from django.http import Http404
 from django.templatetags.static import static
 from django.urls import reverse
 from django.utils.text import slugify
-from drf_spectacular.utils import extend_schema
 from geonode.groups.models import GroupCategory, GroupProfile
 from geonode.people.utils import contains_disallowed_template_tokens
 from geonode.security.utils import get_visible_resources
@@ -20,10 +19,11 @@ from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from veogeo_geonode_api.http import JSONAPIErrorMixin, JSONAPIRenderer
-from veogeo_geonode_api.parameters import DEFAULT_PAGE_SIZE, pagination_parameters, parse_page, validate_query_parameters
-from veogeo_geonode_api.query import IDS_FILTER, csv_values, filter_ids, parse_sort_fields, positive_id
+from veogeo_geonode_api.query import IDS_FILTER, csv_values, filter_ids, positive_id
 
-ALLOWED_FILTERS = {"title", "slug", "access", "category", "category-ids", "category-slugs", "search", "exclude-ids"}
+DEFAULT_PAGE_SIZE = 20
+MAX_PAGE_SIZE = 100
+ALLOWED_FILTERS = {"title", "slug", "access", "category", "category-ids"}
 AUTH_GROUP_IDS = "filter[auth-group-ids]"
 ALLOWED_SORTS = {"title", "created", "last_modified"}
 
@@ -63,67 +63,22 @@ def _filtered_groups(request):
             if not value or len(value) > 255 or "\x00" in value:
                 raise ValidationError({f"filter[{name}]": "Use one nonempty category slug of at most 255 characters."})
             queryset = queryset.filter(categories__slug=value)
-        elif name == "category-slugs":
-            category_slugs = csv_values(request.query_params, f"filter[{name}]")
-            if any(len(slug) > 255 for slug in category_slugs):
-                raise ValidationError({f"filter[{name}]": "Each category slug must be at most 255 characters."})
-            queryset = queryset.filter(categories__slug__in=category_slugs)
-        elif name == "search":
-            if len(value) > 255 or "\x00" in value:
-                raise ValidationError({f"filter[{name}]": "Use search text of at most 255 characters."})
-            if value:
-                queryset = queryset.filter(Q(title__icontains=value) | Q(slug__icontains=value))
         elif name == "category-ids":
             try:
                 category_ids = [positive_id(item) for item in csv_values(request.query_params, f"filter[{name}]", max_length=19)]
             except ValueError as error:
                 raise ValidationError({f"filter[{name}]": str(error)}) from error
             queryset = queryset.filter(categories__pk__in=category_ids)
-        elif name == "exclude-ids":
-            try:
-                excluded_ids = [positive_id(item) for item in csv_values(request.query_params, f"filter[{name}]", max_length=19)]
-            except ValueError as error:
-                raise ValidationError({f"filter[{name}]": str(error)}) from error
-            queryset = queryset.exclude(pk__in=excluded_ids)
         else:
             queryset = queryset.filter(**{name: value})
 
-    sort_fields = parse_sort_fields(request.query_params.get("sort"), default="title")
-    order_by = []
-    for requested in sort_fields:
-        descending = requested.startswith("-")
-        sort_field = requested[1:] if descending else requested
-        if sort_field not in ALLOWED_SORTS:
-            raise ValidationError({
-                "sort": "Supported values: title, created, last_modified (prefix fields with - for descending)."
-            })
-        order_by.append(("-" if descending else "") + sort_field)
-    queryset = queryset.order_by(*order_by, "pk")
+    ordering = request.query_params.get("sort", "title")
+    descending = ordering.startswith("-")
+    sort_field = ordering[1:] if descending else ordering
+    if sort_field not in ALLOWED_SORTS:
+        raise ValidationError({"sort": "Supported values: title, created, last_modified (prefix with - for descending)."})
+    queryset = queryset.order_by(("-" if descending else "") + sort_field, "pk")
     return queryset
-
-
-def _group_logo_url(group):
-    """Keep a storage failure on the optional logo from breaking group reads."""
-    if group.logo:
-        try:
-            return build_absolute_uri(group.logo.url)
-        except Exception:
-            # The group itself is still readable if its optional logo is unavailable.
-            pass
-    configured_logo_url = settings.GROUP_LOGO_URL
-    logo_path = configured_logo_url
-    if not logo_path.startswith(("http://", "https://", "//")):
-        logo_path = logo_path.removeprefix(settings.STATIC_URL).lstrip("/")
-    try:
-        return build_absolute_uri(static(logo_path))
-    except Exception:
-        # ``static()`` may fail when the manifest storage has no entry for the
-        # configured logo. A leading slash also makes Django's static storage
-        # treat the path as root-relative, so normalize it before resolving.
-        if urlsplit(configured_logo_url).scheme or configured_logo_url.startswith("//"):
-            return build_absolute_uri(configured_logo_url)
-        fallback_logo_url = urljoin(f"{settings.STATIC_URL.rstrip('/')}/", logo_path)
-        return build_absolute_uri(fallback_logo_url)
 
 
 def _group_resource(group):
@@ -131,7 +86,10 @@ def _group_resource(group):
         {"id": category.pk, "name": category.name, "slug": category.slug}
         for category in sorted(group.categories.all(), key=lambda item: item.pk)
     ]
-    logo_url = _group_logo_url(group)
+    try:
+        logo_url = build_absolute_uri(group.logo.url) if group.logo else build_absolute_uri(static(settings.GROUP_LOGO_URL))
+    except (ValueError, OSError):
+        logo_url = build_absolute_uri(static(settings.GROUP_LOGO_URL))
     return {
         "type": "groups",
         "id": str(group.pk),
@@ -294,22 +252,20 @@ class GroupListView(JSONAPIErrorMixin, APIView):
 
     permission_classes = [AllowAny]
     renderer_classes = [JSONAPIRenderer]
-    openapi_filter_fields = ALLOWED_FILTERS | {"ids", "auth-group-ids"}
-    openapi_sort_fields = ALLOWED_SORTS
-    openapi_sort_default = "title"
 
     def get(self, request):
-        validate_query_parameters(
-            request.query_params,
-            allowed={"sort", "page[number]", "page[size]"},
-            filter_names=ALLOWED_FILTERS | {"ids", "auth-group-ids"},
-        )
         queryset = _filtered_groups(request).annotate(
             member_count=Count("groupmember", distinct=True),
             manager_count=Count("groupmember", filter=Q(groupmember__role="manager"), distinct=True),
         ).prefetch_related("categories", "keywords")
 
-        page, page_size = parse_page(request.query_params, default_size=DEFAULT_PAGE_SIZE)
+        try:
+            page = int(request.query_params.get("page[number]", "1"))
+            page_size = int(request.query_params.get("page[size]", str(DEFAULT_PAGE_SIZE)))
+        except ValueError as error:
+            raise ValidationError({"page": "page[number] and page[size] must be integers."}) from error
+        if page < 1 or page_size < 1 or page_size > MAX_PAGE_SIZE:
+            raise ValidationError({"page": f"page[number] must be positive and page[size] must be between 1 and {MAX_PAGE_SIZE}."})
 
         total = queryset.count()
         start = (page - 1) * page_size
@@ -370,7 +326,6 @@ class GroupDetailView(JSONAPIErrorMixin, APIView):
     renderer_classes = [JSONAPIRenderer]
 
     def get(self, request, pk):
-        validate_query_parameters(request.query_params)
         queryset = _visible_groups(request).annotate(
             member_count=Count("groupmember", distinct=True),
             manager_count=Count("groupmember", filter=Q(groupmember__role="manager"), distinct=True),
@@ -432,7 +387,13 @@ class GroupRelationshipView(JSONAPIErrorMixin, APIView):
 
     @staticmethod
     def _page(request, queryset):
-        number, size = parse_page(request.query_params)
+        try:
+            number = int(request.query_params.get("page[number]", "1"))
+            size = int(request.query_params.get("page[size]", "25"))
+        except ValueError as error:
+            raise ValidationError({"page": "page[number] and page[size] must be integers."}) from error
+        if number < 1 or size < 1 or size > 100:
+            raise ValidationError({"page": "page[number] must be positive and page[size] must be between 1 and 100."})
         total = queryset.count()
         items = list(queryset[(number - 1) * size:number * size])
         pages = max(1, (total + size - 1) // size)
@@ -445,9 +406,7 @@ class GroupRelationshipView(JSONAPIErrorMixin, APIView):
             "next": link(number + 1) if number < pages else None,
         }, {"number": number, "size": size, "total": total, "pages": pages}
 
-    @extend_schema(parameters=pagination_parameters())
     def get(self, request, pk, relation):
-        validate_query_parameters(request.query_params, allowed={"page[number]", "page[size]"})
         if relation not in {"members", "managers", "resources"}:
             raise Http404
         group = self._group(request, pk)

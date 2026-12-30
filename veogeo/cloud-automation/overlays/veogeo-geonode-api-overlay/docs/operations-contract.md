@@ -28,10 +28,6 @@ VEOGEO_API_V4_OPERATIONS = {
 | Check worker state | `GET /management/jobs/{id}/status/` returns the job and its worker status when available. |
 | Start or stop a job | `POST /management/jobs/{id}/start/` or `POST /management/jobs/{id}/stop/`, restricted to the caller's jobs matching the current configuration. Returns `202` when accepted. |
 
-The jobs collection uses `filter[command]` and the shared JSON:API pagination
-contract: one-based `page[number]`, `page[size]` default 25 and maximum 100.
-Responses include `links` and `meta.page` with number, size, total and pages.
-
 The client never sends command-line arguments. The configured values are copied
 to the job record on creation. The API does not expose arguments, command
 output, tracebacks, or worker identity. Starting a job locks the record and

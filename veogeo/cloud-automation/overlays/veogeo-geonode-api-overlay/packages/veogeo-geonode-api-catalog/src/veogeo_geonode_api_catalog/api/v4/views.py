@@ -1,11 +1,9 @@
 from urllib.parse import urlencode
 
-from django.apps import apps
 from django.conf import settings
 from django.db.models import Count, Q, Subquery
 from django.http import Http404
 from django.utils.translation import get_language
-from geonode.geoapps.models import GeoApp
 from geonode.base.models import (
     HierarchicalKeyword,
     License,
@@ -23,8 +21,10 @@ from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from veogeo_geonode_api.http import JSONAPIErrorMixin, JSONAPIRenderer
-from veogeo_geonode_api.parameters import DEFAULT_PAGE_SIZE, parse_boolean, parse_page, validate_query_parameters
-from veogeo_geonode_api.query import IDS_FILTER, filter_ids, parse_sort_fields, positive_id
+from veogeo_geonode_api.query import IDS_FILTER, filter_ids
+
+DEFAULT_PAGE_SIZE = 50
+MAX_PAGE_SIZE = 200
 
 
 class CatalogReadView(JSONAPIErrorMixin, APIView):
@@ -40,19 +40,6 @@ class CatalogReadView(JSONAPIErrorMixin, APIView):
 
     def get_queryset(self):
         return self.model.objects.all()
-
-    def get_openapi_query_parameters(self):
-        from veogeo_geonode_api.parameters import filter_parameters, sort_parameter
-
-        filters = {"ids", *self.filter_fields}
-        if self.search_fields:
-            filters.add("search")
-        if self.count_relation:
-            filters.update({"resource-type", "resource-title", "with-resources"})
-        parameters = filter_parameters(filters)
-        if self.ordering_fields:
-            parameters.append(sort_parameter(self.ordering_fields, default=",".join(self.default_ordering)))
-        return parameters
 
     def resource_counts(self, request, object_ids):
         if not self.count_relation or not object_ids:
@@ -70,16 +57,6 @@ class CatalogReadView(JSONAPIErrorMixin, APIView):
         return {row[self.count_relation]: row["total"] for row in counts}
 
     def filtered_queryset(self, request):
-        filter_names = {"ids", *self.filter_fields}
-        if self.search_fields:
-            filter_names.add("search")
-        if self.count_relation:
-            filter_names.update({"resource-type", "resource-title", "with-resources"})
-        validate_query_parameters(
-            request.query_params,
-            allowed={"sort", "page[number]", "page[size]"},
-            filter_names=filter_names,
-        )
         queryset = self.get_queryset()
         filters = {}
         resource_filters = {"filter[resource-type]", "filter[resource-title]"}
@@ -88,11 +65,7 @@ class CatalogReadView(JSONAPIErrorMixin, APIView):
                 if key.startswith("filter"):
                     raise ValidationError({key: "Use filter[field]=value."})
                 continue
-            if key in resource_filters:
-                if not self.count_relation:
-                    raise ValidationError({key: "Resource association filters are not supported for this collection."})
-                continue
-            if key == IDS_FILTER:
+            if key in resource_filters or key == IDS_FILTER:
                 continue
             name = key[7:-1]
             if name == "search":
@@ -105,15 +78,6 @@ class CatalogReadView(JSONAPIErrorMixin, APIView):
                     raise ValidationError({key: "Search is not supported for this resource."})
             elif name == "with-resources":
                 continue
-            elif name == "is-choice":
-                filters["is_choice"] = parse_boolean(value, key=key)
-            elif name in {"id", "parent"}:
-                field, lookup = self.filter_fields[name]
-                try:
-                    parsed = positive_id(value)
-                except ValueError as error:
-                    raise ValidationError({key: str(error)}) from error
-                filters[f"{field}__{lookup}" if lookup else field] = parsed
             elif name in self.filter_fields:
                 field, lookup = self.filter_fields[name]
                 filters[f"{field}__{lookup}" if lookup else field] = value
@@ -130,7 +94,8 @@ class CatalogReadView(JSONAPIErrorMixin, APIView):
 
         with_resources = request.query_params.get("filter[with-resources]")
         if with_resources is not None:
-            with_resources = parse_boolean(with_resources, key="filter[with-resources]")
+            if with_resources.lower() not in {"true", "false"}:
+                raise ValidationError({"filter[with-resources]": "Use true or false."})
             if not self.count_relation:
                 raise ValidationError({"filter[with-resources]": "This resource does not have resource counts."})
             resource_filter_options = {
@@ -143,10 +108,10 @@ class CatalogReadView(JSONAPIErrorMixin, APIView):
                 .values(self.count_relation)
                 .distinct()
             )
-            queryset = queryset.filter(pk__in=related_ids) if with_resources else queryset.exclude(pk__in=related_ids)
+            queryset = queryset.filter(pk__in=related_ids) if with_resources.lower() == "true" else queryset.exclude(pk__in=related_ids)
 
         ordering = request.query_params.get("sort")
-        fields = parse_sort_fields(ordering, default=",".join(self.default_ordering))
+        fields = ordering.split(",") if ordering else list(self.default_ordering)
         if not fields:
             fields = ["pk"]
         validated = []
@@ -171,7 +136,13 @@ class CatalogReadView(JSONAPIErrorMixin, APIView):
             counts = self.resource_counts(request, [instance.pk])
             return Response({"jsonapi": {"version": "1.1"}, "data": self.serialize_resource(instance, counts.get(instance.pk, 0))})
 
-        page, page_size = parse_page(request.query_params, default_size=DEFAULT_PAGE_SIZE)
+        try:
+            page = int(request.query_params.get("page[number]", "1"))
+            page_size = int(request.query_params.get("page[size]", str(DEFAULT_PAGE_SIZE)))
+        except ValueError as error:
+            raise ValidationError({"page": "page[number] and page[size] must be integers."}) from error
+        if page < 1 or page_size < 1 or page_size > MAX_PAGE_SIZE:
+            raise ValidationError({"page": f"page[number] must be positive and page[size] must be between 1 and {MAX_PAGE_SIZE}."})
 
         total = queryset.count()
         start = (page - 1) * page_size
@@ -338,19 +309,6 @@ class GroupCategoryView(CatalogReadView):
     ordering_fields = ("name", "slug")
     default_ordering = ("name",)
 
-    @staticmethod
-    def geoapp_subtype_names():
-        names = set()
-        for label, app in apps.app_configs.items():
-            if getattr(app, "type", None) != "GEONODE_APP":
-                continue
-            model_name = getattr(app, "default_model", None)
-            if model_name:
-                model = apps.get_model(label, model_name)
-                if issubclass(model, GeoApp):
-                    names.add(model.__name__.lower())
-        return names
-
     def resource_counts(self, request, object_ids):
         if not object_ids:
             return {}
@@ -370,7 +328,6 @@ class GroupCategoryView(CatalogReadView):
             "type_filter": request.query_params.get("filter[resource-type]"),
             "title_filter": request.query_params.get("filter[resource-title]"),
         }
-        geoapp_subtypes = self.geoapp_subtype_names()
         related = ResourceBase.objects.filter(group__groupprofile__categories__pk__in=object_ids)
         resources = get_visible_resources(
             related,
@@ -381,10 +338,7 @@ class GroupCategoryView(CatalogReadView):
             private_groups_not_visibile=settings.GROUP_PRIVATE_RESOURCES,
         )
         if options["type_filter"]:
-            if options["type_filter"] == "geoapp":
-                resources = resources.filter(polymorphic_ctype__model__in=geoapp_subtypes | {"geoapp"})
-            else:
-                resources = resources.filter(polymorphic_ctype__model=options["type_filter"])
+            resources = resources.filter(polymorphic_ctype__model=options["type_filter"])
         if options["title_filter"]:
             resources = resources.filter(title__icontains=options["title_filter"])
         rows = resources.values(
@@ -394,13 +348,11 @@ class GroupCategoryView(CatalogReadView):
         for pk in object_ids:
             counts[pk] = {
                 name: {"total": 0, "visible": 0, "approved": 0, "published": 0}
-                for name in sorted({"all", "dataset", "document", "map", "geoapp"} | geoapp_subtypes)
+                for name in ("all", "dataset", "document", "map", "geoapp")
             }
         for row in rows:
             pk = row["group__groupprofile__categories__pk"]
             kind = row["polymorphic_ctype__model"]
-            if kind in geoapp_subtypes:
-                kind = "geoapp"
             count = row["count"]
             approved, published = row["is_approved"], row["is_published"]
             target = counts[pk]

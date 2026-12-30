@@ -32,10 +32,8 @@ reject IDs belonging to another map, and accept only `name`, `extra-params`,
 Dataset links can target only datasets visible to the caller. The returned
 collection uses the normal visibility-filtered GET representation.
 
-All resource collections return JSON:API `resources` objects and the common
-page-number pagination envelope documented in
-[`api-v4-contract-conventions.md`](api-v4-contract-conventions.md). The
-collection path constrains the returned subtype. V4 uses `dataset` as the
+All endpoints return the same JSON:API `resources` type and base attributes;
+the collection path constrains the returned subtype. V4 uses `dataset` as the
 canonical public kind while accepting legacy `layer` as a filter synonym.
 `resource-type` is the GeoNode application subtype; `type` is the polymorphic
 kind. These are distinct concepts.
@@ -48,17 +46,17 @@ kind. These are distinct concepts.
 | `filter[owner]` | Exact owner username |
 | `filter[category]` | Exact category identifier |
 | `filter[group]` | Exact public GroupProfile slug |
-| `filter[type]` | Comma-separated `dataset`, `map`, `document`, `geoapp`, `service`; accepts `layer` for dataset |
+| `filter[type]` | Comma-separated `dataset`, `map`, `document`, `geoapp`; accepts `layer` for dataset |
 | `filter[resource-type]` | Exact GeoNode app subtype |
 | `filter[subtype]` | Case-insensitive resource subtype |
 | `filter[keyword]`, `filter[region]` | Exact keyword slug/name or region code |
 | `filter[keyword-all]`, `filter[thesaurus-keyword]` | Match all listed hierarchical keyword names/slugs, or match the exact thesaurus keyword URI |
 | `filter[bbox]` | Intersect the WGS84 extent with west,south,east,north in degrees. West greater than east crosses the antimeridian. |
-| `filter[metadata-only]` | `true` selects metadata-only resources, `false` selects regular resources, and `any` opts into the detail visibility rules. Omission uses the collection's GeoNode visibility behavior. |
+| `filter[metadata-only]` | Select only metadata records or only regular records; omission keeps the regular GeoNode visibility default. |
 | `fields[resources]` | Comma-separated fieldset for the canonical resource projection; may include relationship names. |
 | `preset` | Named resource fieldset (`bare`, `basic` or settings-defined). Explicit fields take precedence. |
 | `filter[published]`, `filter[approved]`, `filter[featured]`, `filter[advertised]` | Strict boolean |
-| `filter[favorite]` | `true` selects the caller's favorites; `false` excludes them. Anonymous `true` returns no rows. |
+| `filter[favorite]` | Authenticated user's favorite resources only/excepted |
 | `POST /api/v4/resources/{id}/favorite/` | Add current user's favorite; idempotent and returns 201 on create or 200 if already present |
 | `DELETE /api/v4/resources/{id}/favorite/` | Remove current user's favorite; 204 on removal and 404 when no favorite exists |
 | `GET /api/v4/favorites/` | Paginated favorites collection for the caller, intersected with resources currently visible to that caller |
@@ -66,45 +64,13 @@ kind. These are distinct concepts.
 | `sort` | Comma-separated allow-listed fields; prefix `-` for descending |
 | `page[number]`, `page[size]` | Page-number pagination; size 1–100 |
 
-Results are always constrained by GeoNode's resource permission filter before query
+Results are always constrained by `get_resources_with_perms()` before query
 filters are applied. A filter cannot widen visibility. Anonymous reads use
 GeoNode's existing resource visibility rules, as the legacy API does; the
 `API_LOCKDOWN` setting does not silently replace a public collection with an
-empty result. With no `filter[metadata-only]`, a mixed resource collection
-keeps the legacy `metadata_only=None` behavior. Use `true` or `false` to select
-one side, or `any` where the endpoint exposes that explicit choice.
-
-The resource projection includes metadata, date and publication flags,
-extent/bbox, type-specific fields (`name`, `alternate`, `has-time`,
-`mime-type`, `extension`, `url-suffix`, `featured-url`), download links,
-associated links, metadata contact roles, `is-copyable`, and the `thumbnail-url`
-handler. Every visible resource response includes the requesting caller's
-effective `permissions` and legacy-shaped `perms`, including anonymous users;
-`favorite` is `false` for anonymous users. This lets the catalogue show public
-view and download actions while preserving GeoNode's authorization checks.
-Contact-role user details and permission values remain subject to the
-resource's existing visibility and authorization checks. Relationships use
-JSON:API linkage; clients that need
-relationship labels must request `include=owner,category,group,keywords,
-thesaurus-keywords,regions,license,restriction-code-type,
-spatial-representation-type`. `include=executions` expands a relationship only
-for the authenticated caller's unfinished execution requests that match the
-resource by resource foreign key or input/output UUID. Each included execution
-provides the legacy consumer fields (`user`, `status`, `function-name`,
-`input-parameters`, `output-parameters`, `resource-id`, `action`, timestamps,
-and `status-url`); `status-url` points to `/api/v4/executions/{id}/status/`.
-Anonymous callers receive an empty executions relationship. Finished requests
-and another user's requests are never exposed through this relationship.
-
-Included catalog projections use fields defined by the installed GeoNode
-models: category includes `identifier`, display `name`, `description`,
-`gn-description`, and `is-choice`; the display name falls back to the
-identifier when `gn_description` is empty. Hierarchical keyword includes
-`name`, `slug`, and `description` (an empty string when the model has no such
-field). A missing optional group logo is represented by `logo-url: null` and
-does not fail the resource response. Public thumbnail GETs are allowed only
-after the same `view_resourcebase` visibility check used by resource detail;
-thumbnail PUT and DELETE still require `change_resourcebase`.
+empty result. Authenticated requests include permission
+and favorite attributes; sensitive fields such as contact roles, raw metadata,
+and download URLs are deliberately absent from this first shared projection.
 
 ## Mapping from the old contracts
 
@@ -113,34 +79,24 @@ thumbnail PUT and DELETE still require `change_resourcebase`.
 | Tastypie `id`, Dynamic REST `pk` | `data.id` | Implemented for reads |
 | `uuid` | `attributes.uuid`; also accepted as detail key | Implemented for reads |
 | `resource_type`, `subtype`, polymorphic model | `resource-type`, `subtype`, `type` / collection path | Canonicalized; confirm every installed GeoApp subtype |
-| `owner`, `category`, `group`, `keywords`, `tkeywords`, `regions`, `license`, and metadata code lists | JSON:API relationship linkage with target type and canonical primary key; group uses `GroupProfile` identity, never `auth.Group` ID | Linkage and direct `include` objects are implemented |
-| Dates, title, abstract, publication and approval flags | Same semantic attributes using kebab-case | Read projection implemented; selected metadata and flags are writable with field-specific permissions |
-| Search, owner/category/group/type filters | Explicit `filter[...]` names | First-party client filters are mapped and covered by the v4 adapter tests; unsupported Dynamic REST operators are rejected. |
-| `extent`, keyword AND, `metadata_only`, `include[]` / `exclude[]` | `filter[bbox]`, `filter[keyword-all]`, `filter[metadata-only]`, `fields[resources]`, and `include` | Implemented on the resource projection. |
-| Tastypie `featured` resource and v2 approved/published/favorites collections | `filter[featured]`, `filter[approved]`, `filter[published]`, `filter[favorite]`, and `/favorites/` | Read filters and the favorites collection use v4 JSON:API paging; MapStore consumes them through its v4 adapter. Runtime permission parity remains to verify. |
+| `owner`, `category`, `group`, `keywords`, `tkeywords`, `regions`, `license`, and metadata code lists | JSON:API relationship linkage with target type and canonical primary key; group uses `GroupProfile` identity, never `auth.Group` ID | Relationship linkage implemented; included resources and visibility-sensitive relationship review remain |
+| Dates, title, abstract, publication and approval flags | Same semantic attributes using kebab-case | Read projection implemented |
+| Search, owner/category/group/type filters | Explicit `filter[...]` names | Initial read mapping; legacy aliases and all DREST operators still need consumer comparison |
+| `extent`, keyword AND, `metadata_only`, `include[]` / `exclude[]` | `filter[bbox]`, `filter[keyword-all]`, `filter[metadata-only]`, `fields[resources]` | Implemented for the catalog projection; index provider behavior and relationship expansion remain separate. |
+| Tastypie `featured` resource and v2 approved/published/favorites collections | `filter[featured]`, `filter[approved]`, `filter[published]`, `filter[favorite]`, and `/favorites/` | Read filters and favorites collection are implemented; legacy wrapper and pagination parity remain to compare |
 
 ## Metadata changes and deletes
 
 `PUT` and `PATCH /resources/{id}/` (also available on the typed collection
-routes) accept a JSON:API `resources` object. Writable attributes are title,
-abstract, attribution, DOI, dates, language, edition, purpose, maintenance
-frequency, constraints, supplemental information, data-quality statement,
-`metadata-only`, `metadata-uploaded-preserve`, `is-published`, `is-approved`,
-`featured`, `advertised`, and `extent`. `PUT` requires title and abstract.
-The `group` relationship is writable using a `groups` identifier whose ID is a
-`GroupProfile` primary key. `extent` is `null` or
-`{ "srid": "EPSG:4326", "coords": [xmin, ymin, xmax, ymax] }`.
-
-Metadata fields require `change_resourcebase_metadata`; publication,
-moderation, featured, and general resource fields use their corresponding
-GeoNode permission (`publish_resourcebase`, `approve_resourcebase`,
-`feature_resourcebase`, or `change_resourcebase`). The group relationship and
-extent require `change_resourcebase`. The same per-field checks apply to
-`PATCH /resources/bulk/`; a metadata grant cannot be used to change a field
-that requires a stronger resource permission. All writes honor site read-only
-and maintenance modes, use `metadata_tracker`, validate the model, and invoke
-the registered resource manager update path so downstream metadata and catalog
-hooks run.
+routes) accept the JSON:API `resources` type and a narrow metadata attribute
+set: title, abstract, attribution, DOI, dates, language, edition, purpose,
+maintenance frequency, constraints, supplemental information, data-quality
+statement, and metadata-only. `PUT` requires title and abstract. Both require
+GeoNode's `change_resourcebase_metadata` permission and honor site read-only
+and maintenance modes. The implementation records the edit through
+`metadata_tracker`, validates the model, then invokes the registered resource
+manager update path so downstream metadata and catalog hooks run. Other fields,
+including permission flags, relationships, and bbox, require dedicated actions.
 
 `DELETE /resources/{id}/` requires `delete_resourcebase` and calls the
 registered concrete resource manager, which performs GeoServer, map-layer,
@@ -161,22 +117,15 @@ to GeoNode's `unlink_asset`: protected assets cannot be unlinked, shared assets
 lose only this resource link, and an otherwise unshared asset is deleted via
 the registered lifecycle handler.
 
-## Resource configuration and type-specific behavior
+## Remaining coverage and verification
 
-`GET` and `PUT /api/v4/{resources|datasets|maps|geoapps}/{id}/configuration/`
-read or replace the resource manager's `blob` as a JSON:API
-`resource-configurations` resource. Documents use the generic `resources`
-route. The read requires `view_resourcebase`; writes require
-`change_resourcebase`, honor read-only/maintenance mode, and run through the
-registered manager so map-layer updates and GeoNode side effects are retained.
-This is how MapStore reads and saves map, GeoApp, dataset, and document
-configuration without relying on the v2 `data` field.
-
-Dataset relationships to maps are writable through map layers. The dataset-side
-relationship collections are read views of those same associations.
-Structural dataset creation, replacement, and upsert go through the registered
-upload handlers; direct mutation of dataset features or storage is not exposed
-as generic resource metadata PATCH.
+- The canonical metadata schema and sparse values live under `/api/v4/metadata/`.
+  Generic resource PUT/PATCH still accepts a narrower field set than old v2.
+- Dataset relationships to maps are writable via map layers. The dataset-side
+  relationship collections are views of those same associations.
+- Pending: full dataset subtype projections, structural dataset editing outside
+  importer replace/upsert, advanced search/filter parity,
+  and deployment verification of visibility, workers, GIS and storage effects.
 
 ## Copy via the resource service
 
@@ -191,30 +140,14 @@ same for both paths.
 
 ## Resource thumbnails
 
-`PUT` and `DELETE /api/v4/resources/{id}/thumbnail/` require
-`change_resourcebase`; PUT accepts an uploaded image, a PNG/JPEG base64 data URI, or an HTTP(S) image URL
+`PUT` and `DELETE /api/v4/resources/{id}/thumbnail/` require `change_resourcebase` and
+accepts an uploaded image, a PNG/JPEG base64 data URI, or an HTTP(S) image URL
 ending in `.png`, `.jpg`, or `.jpeg`. Uploaded and decoded images are limited
 to 1 MB and validated as PNG/JPEG. URL values are stored as thumbnail URLs;
-the API does not fetch remote URLs. `GET /api/v4/resources/{id}/thumbnail/`
-serves a managed file through GeoNode's configured media storage or redirects
-only to a validated HTTP(S) thumbnail URL. The resource projection and its
-`Thumbnail` link both point to this v4 route. `download-url` points to the
-default available v4 or external download link; GeoNode-managed asset downloads
-use the v4 asset routes. Thumbnail responses are permission-checked, marked
-`private, no-cache`, and vary on cookies and authorization. The response uses the canonical JSON:API
+the API does not fetch remote URLs. The response uses the canonical JSON:API
 resource representation, including `attributes.thumbnail-url`.
 DELETE clears the thumbnail relation and removes managed storage after the
 database transaction commits; it is idempotent and returns `204`.
-
-For documents, `attributes.download-url` is the inline preview source. When a
-default asset is linked, it points to `/api/v4/assets/{id}/link`, which serves
-the original file with its media type and inline disposition so the catalogue
-viewer can render PDFs and other supported media. `attributes.download-urls`
-continues to expose the attachment/package endpoint (including
-`/api/v4/assets/{id}/download`) for explicit download actions. If no default
-asset is linked, the serializer falls back to the document's `href` and then
-the default download URL. Other resource kinds keep their default download URL
-semantics.
 
 ## Linked resources
 
