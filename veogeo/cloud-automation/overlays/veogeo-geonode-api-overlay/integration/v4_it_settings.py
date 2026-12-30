@@ -2,7 +2,7 @@ from django.conf import global_settings
 from geonoxt.settings_gsxt_overlay import *  # noqa: F403
 
 INSTALLED_APPS = [
-    "django.contrib.postgres",
+    # GeoNode's base settings already registers django.contrib.postgres.
     *INSTALLED_APPS,  # noqa: F405
     "drf_spectacular",
     "veogeo_geonode_api.apps.VeoGeoGeoNodeApiConfig",
