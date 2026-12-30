@@ -44,7 +44,10 @@ try {
       const url = new URL(message.params.request.url);
       const request = { path: url.pathname, search: url.search, status: null };
       requests.set(message.params.requestId, request);
-      if (/^\/api(?:\/v2)?\/(?:groups|group_profile|groupcategory)(?:\/|$)/.test(url.pathname)) {
+      if (
+        /^\/api(?:\/v2)?\/(?:groups|group_profile|groupcategory)(?:\/|$)/.test(url.pathname) ||
+        /^\/api\/v2\/users\/[^/]+\/groups(?:\/|$)/.test(url.pathname)
+      ) {
         oldApiCalls.push(`${url.pathname}${url.search}`);
       }
     }
