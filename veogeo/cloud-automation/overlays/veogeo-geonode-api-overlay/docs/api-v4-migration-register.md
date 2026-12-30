@@ -8,31 +8,38 @@ cutover status are recorded here.
 
 ## Latest audit and handoff
 
-**Estado actual (2026-12-30):** la rama de cliente MapStore migró sus llamadas
-de primera parte a API v4. No se encontraron importaciones activas del módulo
-v2 fuera de ese módulo de compatibilidad; el código de cliente conserva v2
-para consumidores externos y las rutas servidoras siguen montadas. La API
-mantiene un contrato JSON:API común para colecciones versionadas: paginación
-`page[number]`/`page[size]`, filtros explícitos y documentados, `sort` con
-allow-list y desempate estable, errores JSON:API y parámetros de OpenAPI con
-los mismos tipos. Las excepciones de protocolo están registradas en
-`api-v4-contract-conventions.md`.
+**Estado actual (2026-12-30):** el cliente MapStore de primera parte está
+migrado a API v4 y desplegado. No se encontraron importaciones activas del
+módulo `client/js/api/geonode/v2` fuera del módulo de compatibilidad. La API
+mantiene una gramática común para filtros `filter[...]`, orden `sort`,
+paginación `page[number]`/`page[size]`, validación estricta y errores; el
+catálogo de filtros válidos depende de cada recurso y las excepciones de
+protocolo están registradas en `api-v4-contract-conventions.md`.
 
-Evidencia del pase actual: el API PR [#457](https://github.com/veogeo/geonoxt/pull/457),
-head `65bdaba`, pasó el gate y el build de la imagen en Actions run
-`52733514301`; GeoNode Test Suites run `52733514290` también terminó en verde.
-La suite contractual reportó **109 pruebas**, y el chequeo de OpenAPI encontró
-**109 rutas y 177 operaciones** con el documento público y el completo
-iguales. La migración de cliente está fusionada en
-[#45](https://github.com/veogeo/geonoxt-mapstore-client/pull/45) como
-`c1dcd1316cc17731827ff3aca2b0f64c9252039d`; Actions run `52735041143` publicó
-la wheel y pasó lint, **408 pruebas**, compilación de producción, auditoría de
-dependencias y check del overlay de catálogo. La compilación produjo 982
-assets con dos advertencias de tamaño de bundles. El API PR está fijando esa
-wheel en el lock y Dockerfile. El build/post-merge deploy del API y la
-validación de runtime siguen pendientes. El API test suite corre dentro de la
-imagen GeoNode; el entorno local no tiene Django. No se declara todavía retiro
-de rutas legacy ni paridad funcional general de las 306 operaciones legacy.
+Verificación: API PR [#457](https://github.com/veogeo/geonoxt/pull/457),
+permisos/miniaturas PR [#458](https://github.com/veogeo/geonoxt/pull/458) y
+preview inline PR [#459](https://github.com/veogeo/geonoxt/pull/459) están
+fusionados. El PR #459 ejecutó **118 pruebas**, con chequeo de sistema limpio
+y paridad OpenAPI de **109 rutas / 177 operaciones** en run
+[`52760752298`](https://github.com/veogeo/geonoxt/actions/runs/52760752298).
+El despliegue y todas las sondas pasaron en
+[`52761346311`](https://github.com/veogeo/geonoxt/actions/runs/52761346311):
+revisión `geonoxt-dev-geonode-00179-l4c`, al 100 % del tráfico, imagen
+`sha256:bbf04711abf8ff6e57a4d5119777b7286891c75b6194b54aeaabb9381ae7ce77`.
+Chrome verificó el canvas PDF con píxeles visibles, el diálogo y formatos de
+exportación, catálogo, mapas, GeoStories y dashboards. Una traza CDP de
+`/catalogue/#/document/62` registró llamadas a `/api/v4/documents/62/`,
+`/api/v4/assets/37/link` y demás rutas v4 de la página, sin solicitudes
+`/api/v2/`. La respuesta inline de 1,215 bytes coincide byte por byte con el
+único PDF dentro del ZIP de descarga.
+
+El OpenAPI live conserva **109 rutas / 177 operaciones**; 30 GET ofrecen
+paginación y sus 583 declaraciones de filtros tienen tipo OpenAPI. Las reglas
+comunes no fuerzan que todos los endpoints tengan los mismos filtros. Se
+conservan rutas legacy para otros clientes: no se retiró ninguna y la paridad
+general de las 306 operaciones legacy no está declarada ni es necesaria para
+el corte del cliente MapStore de primera parte. El issue #189 sigue abierto
+para auditar el uso externo y completar decisiones de retiro por endpoint.
 
 - [Endpoint crosswalk and gaps](endpoint-crosswalk.md): legacy action to v4 destination.
 - [Filter and query mapping](v4-query-mapping.md): names, values and semantics by collection.
@@ -324,7 +331,7 @@ it. Keep API v3 untouched throughout.
 | Dataset `attribute_set` | `GET /api/v4/datasets/{id}/attributes/` | Attribute descriptors implemented. Hidden attributes require metadata edit access. Raw distribution statistics are not in the projection. |
 | Dataset `styles` | `GET /api/v4/styles/?filter[dataset]={id}` | Use the style catalog with the dataset filter. |
 | Dataset `metadata` XML upload | `POST /api/v4/uploads/upload/` | `action=resource_metadata_upload`, `base_file`, `resource_pk`. |
-| MapStore document media preview | `resources.attributes.download-url` plus `resources.attributes.download-urls` | The preview URL uses the inline v4 asset link; the attachment ZIP remains in `download-urls` for user-initiated downloads. Added a focused serializer regression test; built-image and deployed catalogue verification are pending. |
+| MapStore document media preview | `resources.attributes.download-url` plus `resources.attributes.download-urls` | Deployed and verified. The preview URL uses the inline v4 asset link; the attachment ZIP remains in `download-urls`. Serializer regression tests passed in #459; post-merge Chrome confirmed visible PDF canvas and dataset export dialog in run `52761346311`. |
 | Resource `extra_metadata` | `/api/v4/metadata/` schema, instance, and sparse-field endpoints | Uses the metadata manager; migrate client payloads by schema field rather than copying obsolete wrappers. |
 | Resource create/update/delete service actions | Resource collection creation, import actions, or detail writes by operation | V4 uses async creation/import with progress when needed. Ordinary metadata writes and delete on the resource detail run synchronously. |
 | Dynamic REST `api_preset=bare/basic` | `preset=bare/basic` or `fields[resources]` | Configurable named fieldsets. MapStore viewer presets that included the blob use the configuration routes. |
