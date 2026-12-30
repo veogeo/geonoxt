@@ -2,21 +2,14 @@ from django.urls import path
 from veogeo_geonode_api.schema import resource_contract
 
 from .bulk import UserBulkView
-from .views import (
-    DEFAULT_PAGE_SIZE,
-    UserActionView,
-    UserCollectionView,
-    UserDetailView,
-    UserRelationshipView,
-    UserView,
-)
+from .views import DEFAULT_PAGE_SIZE, UserActionView, UserRelationshipView, UserView
 
 app_name = "veogeo_users_v4"
 
 urlpatterns = [
-    path("", UserCollectionView.as_view(), name="user-list"),
+    path("", UserView.as_view(), name="user-list"),
     path("bulk/", UserBulkView.as_view(), name="user-bulk"),
-    path("<int:pk>/", UserDetailView.as_view(), name="user-detail"),
+    path("<int:pk>/", UserView.as_view(), name="user-detail"),
     path("<int:pk>/<str:relation>/", UserRelationshipView.as_view(), name="user-relationship"),
     path("<int:pk>/actions/<str:action>/", UserActionView.as_view(), name="user-action"),
 ]

@@ -73,10 +73,7 @@ Resource and action JSON endpoints are DRF views returning DRF `Response`.
 Routes that represent JSON:API resources use the shared JSON:API 1.1 renderer
 and `application/vnd.api+json`; collection filters, sort fields and pagination
 are declared per collection and documented in the collection schema and
-OpenAPI. Paginated JSON:API collections use one-based `page[number]` and
-`page[size]` with a shared default of 25 and maximum of 100. Filters use
-`filter[field]`; supported sorting uses comma-separated `sort` fields with
-`-` for descending order. Those DRF APIViews also offer `BrowsableAPIRenderer` when the caller
+OpenAPI. Those DRF APIViews also offer `BrowsableAPIRenderer` when the caller
 requests `text/html`, so opening a collection in a browser shows the DRF page
 instead of a raw JSON viewer. JSON:API remains the API representation for
 clients that request it; HTML negotiation does not bypass visibility or write
@@ -298,20 +295,18 @@ Resource creation and import use GeoNode's registered managers and importer
 handlers. Map and GeoApp configuration, linked resources, canonical resource
 grants, ISO metadata, time series, and thumbnail operations have dedicated
 routes. See `docs/resource-contracts.md` for request shapes and old-to-new
-mappings. The first-party MapStore client now calls these v4 routes through its
-JSON:API adapter; its lint and synthetic test suite pass. Database-backed
-handler, storage, permission, and asynchronous side effects still need the
-deployment-level checks recorded in the endpoint contracts.
+mappings. Client compatibility and live handler effects still need
+verification before cutover.
 
 The optional `veogeo-geonode-api-operations` module exposes administrator jobs
 with server-defined command arguments. GeoServer identity adapters are part of
 the identity plugin. See `docs/operations-contract.md` and
 `docs/identity-service-contract.md`.
 
-Facet providers now have a v4 adapter and MapStore calls it through v4. Each
-configured provider still needs full-stack parity verification. Old routes
-remain mounted for compatibility; their removal is a separate overlay cutover
-after external consumer and runtime checks.
+Facet providers now have a v4 adapter; each configured provider still needs
+full-stack parity verification. Old routes remain mounted during migration;
+their removal belongs in a later overlay cutover after parity and client
+migration are verified.
 
 For local lint and syntax checks, use the Django/DRF versions pinned by the
 GeoNoXT checkout (currently Django 5.2.19 and DRF 3.18.3). A full GeoNode

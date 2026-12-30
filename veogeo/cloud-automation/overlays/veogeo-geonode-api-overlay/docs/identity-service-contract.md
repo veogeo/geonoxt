@@ -7,7 +7,7 @@ The identity plugin exposes a restricted service interface under
 | --- | --- | --- |
 | `GET /api/roles` | `GET /identity/roles/` | `{"groups":[...]}` as expected by the GeoServer roles service. Values are authorization role names. |
 | `GET /api/adminRole` | `GET /identity/admin-role/` | `{"adminRole":"admin"}`. |
-| `GET /api/users/{username-or-email}` | `GET /identity/users/{identifier}/` | Same `users[].username` and `users[].groups` shape; active users only. The collection accepts canonical `page[number]`/`page[size]` parameters (size defaults to 100, max 100; page number max 1,000,000) and retains `page` as a deprecated alias for the page number. Both forms require one ASCII decimal value and reject repeated keys. |
+| `GET /api/users/{username-or-email}` | `GET /identity/users/{identifier}/` | Same `users[].username` and `users[].groups` shape; active users only. The collection uses pages of 100 via `page`. |
 | `POST /api/o/v4/tokeninfo` | `POST /identity/token-info/` | Form or JSON body with `token`. Unknown, expired, or inactive tokens return `{"active":false}`. Active local OAuth tokens return subject, scope, expiry, client and role claims, without echoing the access token. |
 
 Each route requires an active Django superuser or a service key configured

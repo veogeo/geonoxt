@@ -3,47 +3,16 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 from django.test import RequestFactory, SimpleTestCase, override_settings
-from django.http import Http404, QueryDict
+from django.http import Http404
 from django.urls import resolve
-from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
 from veogeo_geonode_api.public_docs import _public_contract, public_asset, public_schema, public_swagger
-from veogeo_geonode_api.parameters import parse_boolean, parse_page, validate_query_parameters
-from veogeo_geonode_api.query import parse_sort_fields
 
 
 @override_settings(ALLOWED_HOSTS=["api", "testserver"], MIDDLEWARE=[])
 class OpenAPIDocumentationTests(SimpleTestCase):
     def get_api(self, path):
         return self.client.get(path, HTTP_HOST="api")
-
-    def test_shared_pagination_parser_applies_identical_validation(self):
-        self.assertEqual(parse_page(QueryDict("")), (1, 25))
-        self.assertEqual(parse_page(QueryDict("page%5Bnumber%5D=3&page%5Bsize%5D=100")), (3, 100))
-        self.assertEqual(parse_page(QueryDict("page%5Bsize%5D=10"), default_size=10), (1, 10))
-        for query in ("page%5Bnumber%5D=0", "page%5Bsize%5D=101", "page%5Bnumber%5D=1&page%5Bnumber%5D=2", "page%5Bsize%5D=abc"):
-            with self.subTest(query=query), self.assertRaises(ValidationError):
-                parse_page(QueryDict(query))
-
-    def test_shared_query_validation_rejects_unknown_filters(self):
-        validate_query_parameters(
-            QueryDict("filter%5Bsearch%5D=rain&page%5Bnumber%5D=1"),
-            allowed={"page[number]"}, filter_names={"search"},
-        )
-        with self.assertRaises(ValidationError):
-            validate_query_parameters(QueryDict("filter%5Bsearchh%5D=rain"), filter_names={"search"})
-        with self.assertRaises(ValidationError):
-            validate_query_parameters(QueryDict("sort=title&sort=-title"), allowed={"sort"})
-        validate_query_parameters(
-            QueryDict("key=synthetic-a&key=synthetic-b"), allowed={"key"}, repeatable={"key"},
-        )
-
-    def test_shared_boolean_filter_parser_is_case_insensitive_and_strict(self):
-        self.assertTrue(parse_boolean("TRUE", key="filter[enabled]"))
-        self.assertFalse(parse_boolean("false", key="filter[enabled]"))
-        for value in ("yes", "1", "on", ""):
-            with self.subTest(value=value), self.assertRaises(ValidationError):
-                parse_boolean(value, key="filter[enabled]")
 
     def test_openapi_schema_describes_installed_dataset_and_style_routes(self):
         response = self.get_api("/api/v4/openapi.json")
@@ -54,8 +23,6 @@ class OpenAPIDocumentationTests(SimpleTestCase):
         self.assertEqual(schema["openapi"], "3.1.0")
         self.assertEqual(schema["servers"][0]["url"], "/api/v4")
         self.assertIn("/datasets/", schema["paths"])
-        self.assertIn("/groups/", schema["paths"])
-        self.assertIn("/group-categories/", schema["paths"])
         self.assertIn("/styles/", schema["paths"])
         self.assertIn("/{collection}/schema/", schema["paths"])
         self.assertNotIn("/schema/{collection}/", schema["paths"])
@@ -83,152 +50,12 @@ class OpenAPIDocumentationTests(SimpleTestCase):
             response_schema = schema["components"]["schemas"][component]
         self.assertIn("rules", response_schema["properties"])
 
-    def test_resource_discovery_schema_lists_client_fields_and_execution_relationship(self):
-        response = self.get_api("/api/v4/resources/schema/")
-        self.assertEqual(response.status_code, 200)
-        contract = response.json()["resource"]
-        self.assertIn("raw-abstract", contract["properties"]["attributes"]["properties"])
-        self.assertIn("executions", contract["properties"]["relationships"]["properties"])
-
     def test_openapi_schema_accepts_application_json(self):
         response = self.client.get("/api/v4/openapi.json", HTTP_HOST="api", HTTP_ACCEPT="application/json")
 
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.headers["Content-Type"].split(";")[0], "application/json")
         self.assertEqual(response.json()["openapi"], "3.1.0")
-
-    def test_query_contracts_are_documented_with_shared_jsonapi_pagination(self):
-        response = self.get_api("/api/v4/openapi.json")
-        self.assertEqual(response.status_code, 200)
-        paths = response.json()["paths"]
-
-        def query(path, method="get"):
-            operation = paths[path][method]
-            return {
-                parameter["name"]: parameter
-                for parameter in operation.get("parameters", [])
-                if parameter.get("in") == "query"
-            }
-
-        paginated = (
-            "/assets/", "/categories/", "/datasets/", "/documents/", "/executions/",
-            "/facets/{facet}/", "/favorites/", "/geoapps/", "/group-categories/", "/groups/",
-            "/groups/{id}/{relation}/", "/harvesters/", "/harvesters/{id}/harvestable-resources/",
-            "/harvesting-sessions/", "/keywords/", "/licenses/", "/management/jobs/", "/maps/",
-            "/metadata/options/{kind}/", "/regions/", "/resources/", "/restriction-code-types/",
-            "/spatial-representation-types/", "/styles/", "/thesaurus-keywords/",
-            "/uploads/limits/parallelism/", "/uploads/limits/sizes/", "/users/",
-            "/users/{id}/{relation}/",
-        )
-        for path in paginated:
-            with self.subTest(path=path):
-                parameters = query(path)
-                self.assertTrue({"page[number]", "page[size]"}.issubset(parameters))
-                self.assertIn("One-based", parameters["page[number]"]["description"])
-                self.assertIn("defaults to 25", parameters["page[size]"]["description"])
-                self.assertIn("1 to 100", parameters["page[size]"]["description"])
-                self.assertEqual(
-                    parameters["page[number]"]["schema"],
-                    {"type": "integer", "minimum": 1, "default": 1},
-                )
-                self.assertEqual(
-                    parameters["page[size]"]["schema"],
-                    {"type": "integer", "minimum": 1, "maximum": 100, "default": 25},
-                )
-
-        expected = {
-            "/assets/": {"filter[ids]", "filter[title]", "filter[type]"},
-            "/executions/": {"filter[resource]"},
-            "/facets/": {"include-topics", "include-config", "include-links", "lang", "filter[search]"},
-            "/facets/{facet}/": {"key", "topic-contains", "lang", "include-config", "filter[search]"},
-            "/favorites/": {"filter[favorite]", "filter[search]", "sort", "fields[resources]", "preset"},
-            "/datasets/{id}/attributes/": {"include"},
-            "/harvesters/": {"filter[name]", "filter[status]"},
-            "/harvesting-sessions/": {"filter[harvester]", "sort"},
-            "/management/jobs/": {"filter[command]"},
-            "/metadata/form-schema/": {"lang"},
-            "/metadata/instances/{id}/": {"lang"},
-            "/metadata/instances/{id}/schema/": {"lang"},
-            "/metadata/options/{kind}/": {"q", "filter[search]", "thesaurus", "sysid", "exclude"},
-            "/resources/{id}/linked-resources/": {"filter[direction]", "filter[search]", "sort", "fields[resources]", "preset"},
-            "/identity/users/": {"page", "page[number]", "page[size]"},
-        }
-        for path, names in expected.items():
-            with self.subTest(path=path):
-                self.assertTrue(names.issubset(query(path)))
-
-        identity_page_size = query("/identity/users/")["page[size]"]["schema"]
-        self.assertEqual(
-            identity_page_size,
-            {"type": "integer", "minimum": 1, "maximum": 100, "default": 100},
-        )
-        identity_page_number = query("/identity/users/")["page[number]"]["schema"]
-        self.assertEqual(
-            identity_page_number,
-            {"type": "integer", "minimum": 1, "maximum": 1000000, "default": 1},
-        )
-        identity_page_alias = query("/identity/users/")["page"]["schema"]
-        self.assertEqual(
-            identity_page_alias,
-            {"type": "integer", "minimum": 1, "maximum": 1000000, "default": 1},
-        )
-
-        resource_query = query("/resources/")
-        self.assertEqual(resource_query["filter[approved]"]["schema"]["type"], "boolean")
-        self.assertEqual(resource_query["filter[published]"]["schema"]["type"], "boolean")
-        self.assertEqual(resource_query["filter[metadata-only]"]["schema"]["type"], "string")
-        self.assertIn("true, false, or any", resource_query["filter[metadata-only]"]["description"])
-        group_query = query("/groups/")
-        self.assertEqual(group_query["filter[title]"]["schema"]["type"], "string")
-        self.assertNotIn("filter[with-resources]", group_query)
-        for path in ("/categories/", "/restriction-code-types/", "/spatial-representation-types/"):
-            self.assertEqual(query(path)["filter[is-choice]"]["schema"]["type"], "boolean")
-        self.assertEqual(query("/regions/")["filter[parent]"]["schema"]["type"], "integer")
-        for name in ("filter[id]", "filter[layer]", "filter[dataset]"):
-            self.assertEqual(query("/styles/")[name]["schema"]["type"], "integer")
-        execution_query = query("/executions/")
-        self.assertEqual(execution_query["filter[resource]"]["schema"]["type"], "integer")
-        self.assertIn("comma-separated", execution_query["filter[action]"]["description"])
-        self.assertIn("sort", execution_query)
-
-        for path in (
-            "/harvesters/{id}/", "/harvesting-sessions/{id}/", "/uploads/limits/parallelism/{id}/",
-            "/uploads/limits/sizes/{id}/", "/identity/users/{identifier}/",
-        ):
-            with self.subTest(path=path):
-                self.assertFalse(query(path))
-
-        self.assertNotIn("sort", query("/facets/"))
-        self.assertNotIn("sort", query("/facets/{facet}/"))
-        self.assertNotIn("page[size]", query("/harvesting-sessions/{id}/"))
-        methods = {"get", "post", "put", "patch", "delete"}
-        self.assertEqual(methods & set(paths["/harvesters/"]), {"get", "post"})
-        self.assertEqual(methods & set(paths["/harvesters/{id}/"]), {"get", "put", "patch", "delete"})
-        self.assertEqual(methods & set(paths["/uploads/limits/sizes/"]), {"get", "post"})
-        self.assertEqual(methods & set(paths["/uploads/limits/sizes/{id}/"]), {"get"})
-
-    def test_sort_grammar_is_shared_and_rejects_duplicate_or_empty_fields(self):
-        self.assertEqual(parse_sort_fields("title,-created"), ["title", "-created"])
-        self.assertEqual(parse_sort_fields(None, default="-created"), ["-created"])
-        for invalid in ("", "title,", "title,-title", "title,title"):
-            with self.subTest(invalid=invalid), self.assertRaises(ValidationError):
-                parse_sort_fields(invalid)
-
-    def test_user_collection_and_detail_methods_match_dispatch(self):
-        schema = self.get_api("/api/v4/openapi.json").json()["paths"]
-        methods = {"get", "post", "put", "patch", "delete"}
-        self.assertEqual(methods & set(schema["/users/"]), {"get", "post"})
-        self.assertEqual(methods & set(schema["/users/{id}/"]), {"get", "patch", "delete"})
-
-        unsupported = (
-            (self.client.patch, "/api/v4/users/"),
-            (self.client.delete, "/api/v4/users/"),
-            (self.client.post, "/api/v4/users/1/"),
-        )
-        for request, path in unsupported:
-            with self.subTest(path=path, method=request.__name__):
-                response = request(path, data="{}", content_type="application/json", HTTP_HOST="api")
-                self.assertEqual(response.status_code, 405)
 
     @override_settings(ROOT_URLCONF="geonoxt.urls_gsxt_api_v4_overlay")
     def test_injected_root_urlconf_composes_v4_with_existing_routes(self):
@@ -296,10 +123,6 @@ class OpenAPIDocumentationTests(SimpleTestCase):
             "servers": [{"url": "https://internal.example"}],
             "paths": {"/items/": {"post": {
                 "example": {"secret": "FIXTURE-SENSITIVE"},
-                "parameters": [
-                    {"in": "query", "name": "page[size]", "schema": {"type": "integer", "default": 25}},
-                    {"in": "query", "name": "filter[secret]", "schema": {"type": "string", "default": "FIXTURE-SENSITIVE"}},
-                ],
                 "responses": {"default": {"description": "Fallback response"}},
             }}},
             "components": {"schemas": {"Item": {
@@ -312,9 +135,6 @@ class OpenAPIDocumentationTests(SimpleTestCase):
         public = _public_contract(schema)
         self.assertEqual(public["servers"], [{"url": "/api/v4"}])
         self.assertNotIn("FIXTURE-SENSITIVE", str(public))
-        parameters = public["paths"]["/items/"]["post"]["parameters"]
-        self.assertEqual(parameters[0]["schema"]["default"], 25)
-        self.assertNotIn("default", parameters[1]["schema"])
         self.assertIn("default", public["paths"]["/items/"]["post"]["responses"])
         self.assertEqual(set(public["components"]["schemas"]["Item"]["properties"]), {"default", "examples"})
 

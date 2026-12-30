@@ -4,7 +4,6 @@ from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import IntegrityError, transaction
 from django.http import Http404
 from django.urls import reverse
-from drf_spectacular.utils import extend_schema
 from geonode.upload.models import UploadParallelismLimit, UploadSizeLimit
 from rest_framework.exceptions import (
     APIException,
@@ -16,7 +15,6 @@ from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from veogeo_geonode_api.http import JSONAPIErrorMixin, JSONAPIRenderer
-from veogeo_geonode_api.parameters import DEFAULT_PAGE_SIZE, pagination_parameters, parse_page, validate_query_parameters
 
 
 class UploadLimitConflict(APIException):
@@ -46,9 +44,7 @@ class UploadLimitView(JSONAPIErrorMixin, APIView):
             "links": {"self": request.build_absolute_uri(detail_path)},
         }
 
-    @extend_schema(parameters=pagination_parameters())
     def get(self, request, pk=None):
-        validate_query_parameters(request.query_params, allowed=() if pk is not None else {"page[number]", "page[size]"})
         queryset = self.model.objects.all().order_by(self.order_field)
         if pk is not None:
             try:
@@ -56,7 +52,13 @@ class UploadLimitView(JSONAPIErrorMixin, APIView):
             except self.model.DoesNotExist as error:
                 raise Http404 from error
             return Response({"jsonapi": {"version": "1.1"}, "data": self.serialize(request, item)})
-        number, size = parse_page(request.query_params, default_size=DEFAULT_PAGE_SIZE)
+        try:
+            number = int(request.query_params.get("page[number]", "1"))
+            size = int(request.query_params.get("page[size]", "50"))
+        except ValueError as error:
+            raise ValidationError({"page": "page[number] and page[size] must be integers."}) from error
+        if number < 1 or size < 1 or size > 200:
+            raise ValidationError({"page": "page[number] must be positive and page[size] must be between 1 and 200."})
         total = queryset.count()
         items = list(queryset[(number - 1) * size:number * size])
         pages = max(1, (total + size - 1) // size)
@@ -128,17 +130,3 @@ class ParallelismLimitView(UploadLimitView):
     model = UploadParallelismLimit
     resource_type = "upload-parallelism-limits"
     writable_fields = ("slug", "description", "max-number")
-
-
-class SizeLimitDetailView(SizeLimitView):
-    def get(self, request, pk):
-        if request.query_params:
-            raise ValidationError({"query": "Upload limit detail does not accept query parameters."})
-        return super().get(request, pk)
-
-
-class ParallelismLimitDetailView(ParallelismLimitView):
-    def get(self, request, pk):
-        if request.query_params:
-            raise ValidationError({"query": "Upload limit detail does not accept query parameters."})
-        return super().get(request, pk)

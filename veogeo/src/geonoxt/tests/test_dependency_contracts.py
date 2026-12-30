@@ -121,23 +121,32 @@ class DependencyContractTests(SimpleTestCase):
             "geonoxt.mapstore_auth.GeoServerBearerRuleHandler",
         ],
     )
-    def test_v4_reqrules_expose_geoserver_token_only_to_configured_host(self):
-        """The first-party client consumes the v4 request-rules endpoint."""
+    def test_v2_legacy_and_v4_native_reqrules_use_their_own_api_scope(self):
+        """The legacy client keeps v2 while the GeoNoXT v4 document targets v4."""
         factory = APIRequestFactory()
         user = SimpleNamespace(is_authenticated=True, access_token="must-not-be-serialized")
-        path = "/api/v4/reqrules/"
-        request = factory.get(path)
-        force_authenticate(request, user=user)
-        response = resolve(path).func(request)
-        if hasattr(response, "render"):
-            response.render()
-        self.assertEqual(response.status_code, 200)
-        rules = json.loads(response.content)["rules"]
-        geoserver_rules = [
-            candidate for candidate in rules
-            if candidate["urlPattern"] == r"^https://geoserver\.example\.test(?:/|$).*"
-        ]
-        self.assertEqual(len(geoserver_rules), 1)
-        self.assertEqual(geoserver_rules[0]["headers"], {"Authorization": "Bearer ${securityToken}"})
-        self.assertIn("expires", geoserver_rules[0])
-        self.assertNotIn("must-not-be-serialized", response.content.decode())
+        rules_by_path = {}
+        for path in ("/api/v2/reqrules", "/api/v4/reqrules/"):
+            request = factory.get(path)
+            force_authenticate(request, user=user)
+            response = resolve(path).func(request)
+            if hasattr(response, "render"):
+                response.render()
+            self.assertEqual(response.status_code, 200)
+            rules = json.loads(response.content)["rules"]
+            geoserver_rules = [
+                candidate for candidate in rules
+                if candidate["urlPattern"] == r"^https://geoserver\.example\.test(?:/|$).*"
+            ]
+            self.assertEqual(len(geoserver_rules), 1)
+            self.assertEqual(geoserver_rules[0]["headers"], {"Authorization": "Bearer ${securityToken}"})
+            self.assertIn("expires", geoserver_rules[0])
+            rules_by_path[path] = rules
+            self.assertNotIn("must-not-be-serialized", response.content.decode())
+
+        legacy_patterns = [rule["urlPattern"] for rule in rules_by_path["/api/v2/reqrules"]]
+        v4_patterns = [rule["urlPattern"] for rule in rules_by_path["/api/v4/reqrules/"]]
+        self.assertTrue(any("/api/v2" in pattern for pattern in legacy_patterns))
+        self.assertFalse(any("/api/v4" in pattern for pattern in legacy_patterns))
+        self.assertTrue(any("/api/v4" in pattern for pattern in v4_patterns))
+        self.assertFalse(any("/api/v2" in pattern for pattern in v4_patterns))

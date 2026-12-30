@@ -19,10 +19,6 @@ The metadata plugin adds:
 | `DELETE /api/v4/metadata/instances/{resource-id}/sparse/bulk/` | Deletes 1–100 explicit `sparse-fields` IDs after a complete resource and ID preflight. Returns the remaining list. |
 | `GET /api/v4/metadata/options/{kind}/` | One bounded, searchable option collection for metadata forms. Kinds: `users`, `resources`, `regions`, `keywords`, `groups`, `categories`, `licenses`, and `thesaurus-keywords`. |
 
-The returned form schema rewrites configured legacy autocomplete URLs to the
-matching v4 `metadata/options/{kind}/` route before returning it. This keeps
-the installed form schema usable after the MapStore editor moves to v4.
-
 Instance and sparse reads hide inaccessible resources with 404. Public resource
 metadata remains readable to anonymous clients under `API_LOCKDOWN`; the
 resource visibility and `view_resourcebase` checks still apply. The schema
@@ -37,15 +33,12 @@ complete handler set against GeoNode integration tests before cutover.
 
 All former metadata autocomplete endpoints return the same JSON:API shape:
 `data: [{type: "metadata-options", id, attributes: {label}}]`, bounded
-pagination (`page[number]`, `page[size]`, maximum size 100), and the common
-`filter[search]` search parameter. The established Select2 `q` parameter is a
-compatibility alias with the same behavior; sending different values in both
-parameters is rejected. The legacy parameter `sysid` is accepted as an alias
-for `thesaurus`; clients
+pagination (`page[number]`, `page[size]`, maximum size 100), and `q` search.
+The legacy parameter `sysid` is accepted as an alias for `thesaurus`; clients
 should use the explicit `thesaurus` parameter. `exclude` removes one resource
 ID from resource suggestions. User and resource suggestions follow GeoNode's
-existing visibility rules. Group suggestions are available to superusers and
-current members and use `GroupProfile` IDs. Category IDs remain category identifiers;
+existing visibility rules. Group suggestions use `GroupProfile` IDs and hide
+private groups from non-members. Category IDs remain category identifiers;
 thesaurus IDs remain the stable `about` URI. Other option IDs are model IDs.
 
 | Old route | V4 route |
@@ -60,10 +53,7 @@ thesaurus IDs remain the stable `about` URI. Other option IDs are model IDs.
 | `autocomplete/thesaurus/{id}/keywords` | `options/thesaurus-keywords/?thesaurus={id}` |
 
 This deliberately normalizes Select2's inconsistent `results` / string-list
-shapes. The first-party MapStore adapter reads `data[].id` and
-`data[].attributes.label`; its v4 client fixtures cover the option response
-shape. External consumers of the legacy autocomplete routes must make the same
-shape and parameter change before using v4.
+shapes. First-party clients must read `data[].id` and `data[].attributes.label`.
 The five inherited Select2 POST routes for users, resources, regions,
 hierarchical keywords and groups have no configured `create_field`, so they do
 not provide a working create operation. V4 options accept GET only and return

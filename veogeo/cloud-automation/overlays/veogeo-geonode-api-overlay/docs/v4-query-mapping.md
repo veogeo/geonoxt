@@ -1,17 +1,12 @@
 # Filtros y equivalencias de API v4
 
 En los ejemplos el prefijo es `/api/v4`. El cliente debe enviar las claves
-codificadas por su biblioteca HTTP (p. ej. `filter%5Btype%5D`). Las rutas que
-exponen recursos JSON:API usan `filter[campo]=valor`, `sort=campo,-campo` y,
-si la colección está paginada, `page[number]` base uno y `page[size]` de 1 a
-100. La página predeterminada es de 25 elementos. El OpenAPI y el esquema de
-cada colección declaran qué filtros y campos de orden acepta esa ruta; una
-clave no declarada no debe considerarse aplicada. Los endpoints de protocolo,
-esquema y operaciones de dominio tienen parámetros propios documentados en
-esas mismas referencias.
-
-No se interpretan Tastypie `__in` / `__icontains`, Dynamic REST
-`filter{campo.in}`, ni `include[]` / `exclude[]` de forma genérica.
+codificadas por su biblioteca HTTP (p. ej. `filter%5Btype%5D`). La API usa
+`filter[campo]=valor` sólo donde la vista declara el campo. No interpreta
+Tastypie `__in` / `__icontains`, Dynamic REST `filter{campo.in}`, ni
+`include[]` / `exclude[]` de forma genérica. Algunas vistas ignoran
+parámetros extra; recibir un 200 no garantiza que el filtro se aplicó.
+Comprobar resultados, no sólo códigos de respuesta.
 
 ## Recursos, datasets, mapas, documentos y GeoApps
 
@@ -33,7 +28,7 @@ una lista; cuando se admiten varias opciones se pasan en una sola clave.
 | `extent` | `filter[bbox]=oeste,sur,este,norte` | WGS84 en grados, `ll_bbox_polygon__intersects` (PostGIS). Oeste mayor que este cruza el antimeridiano y se consulta con dos polígonos. No admite CRS arbitrario ni el arreglo legacy de múltiples extents. |
 | `metadata_only` | `filter[metadata-only]=true/false` | Elige conjuntos separados; sin filtro, la colección incluye ambos valores según los permisos de GeoNode, igual que v2. `any` pide explícitamente ambos conjuntos. El detalle admite ambos por defecto. |
 | `approved`, `published`, `featured`, `advertised` | `filter[approved]`, `filter[published]`, `filter[featured]`, `filter[advertised]` | Booleanos `true/false` sobre los respectivos campos. Los tres endpoints de listado legacy se consolidan en filtros. |
-| Favoritos | `/favorites/`, `filter[favorite]=true` | La colección requiere login y sólo admite `true`; `false` responde 400. También se combina con los demás filtros de recursos visibles. |
+| Favoritos | `/favorites/`, `filter[favorite]=true/false` | Intersección con favoritos del usuario, o su complemento, y con los recursos que puede ver. Favoritos de anónimo: vacío para `true`. `/favorites/` requiere login y no admite `false`. |
 | `sort[]`, `order_by` | `sort=-created,title` | Lista ordenada con `-` para descendente; restringida a `created,last-updated,title,popular-count,share-count,date`. Desempata por PK. |
 | `include[]`, `exclude[]`, `api_preset` | `fields[resources]=title,category,owner`, `preset=bare/basic` | Proyección de atributos y relaciones; se mantienen el ID y tipo JSON:API. No expande objetos relacionados. Un fieldset explícito tiene prioridad sobre el preset. |
 | `limit/offset`, `page/page_size` | `page[number]=1&page[size]=25` | Página base uno. Recursos admiten 1–100 registros por página. Un offset que no sea múltiplo del tamaño no se traduce exactamente. |
@@ -70,28 +65,28 @@ valores separados por coma y respetan el límite de longitud del filtro. Usa
 
 | Colección v4 | Consulta efectiva |
 | --- | --- |
-| `/groups/` | `filter[title]`, `filter[slug]`, `filter[access]` exactos; `filter[search]` busca subcadena en título o slug; `filter[category]=slug`, `filter[category-ids]=1,2` o `filter[category-slugs]=research,climate`. `sort=title,-created` admite campos separados por coma; por defecto ordena por `title`. No existe filtro por nombre del Django Group. GroupProfile privado sólo visible a miembro o superusuario. |
-| `/users/` (profiles / owners legacy) | `filter[username]` exacto; `filter[search]` OR de subcadena en username, nombre, apellidos; `filter[group]` por slug visible; `filter[owners-only]` restringe a dueños. `filter[resource-type]` y `filter[resource-title]` acotan los recursos visibles usados para scope de owners y conteos. `sort=username,-date_joined` admite varios campos separados por coma. |
+| `/groups/` | `filter[title]`, `filter[slug]`, `filter[access]` exactos; `filter[category]=slug` o `filter[category-ids]=1,2`. Un `sort`: `title` (default), `created`, `last_modified`. No existe filtro por nombre del Django Group. GroupProfile privado sólo visible a miembro o superusuario. |
+| `/users/` (profiles / owners legacy) | `filter[username]` exacto; `filter[search]` OR de subcadena en username, nombre, apellidos; `filter[group]` por slug visible; `filter[owners-only]` restringe a dueños. `filter[resource-type]` y `filter[resource-title]` acotan los recursos visibles usados para scope de owners y conteos. `sort=username/date_joined` elige un campo, con `-` opcional. |
 | `/categories/` | `identifier`, `is-choice` exactos; `search` sobre identifier, gn_description, description; `sort=identifier,gn_description` según campo y dirección. |
 | `/regions/` | `code` y `parent` (PK) exactos, `name` subcadena, `search` sobre nombre/código; sort `name/code`. |
 | `/keywords/` | `slug` exacto, `name` subcadena; `search` sobre nombre/slug; sort `path/name/slug`. |
 | `/thesaurus-keywords/` | `id` PK exacta, `alt-label` subcadena, `thesaurus` identifier exacto; `search` sobre etiqueta y datos del tesauro; sort `alt_label/id`. |
-| `/group-categories/` | `slug` exacto, `name` subcadena, `search` sobre slug/nombre/descripción; sort `name/slug`. `group-count` cuenta GroupProfiles visibles; `resource-counts` agrupa recursos visibles por tipo y estado, sumando subtipos GeoApp en `geoapp` como el conteo legacy. |
+| `/group-categories/` | `slug` exacto, `name` subcadena, `search` sobre slug/nombre/descripción; sort `name/slug`. `group-count` cuenta GroupProfiles visibles; `resource-counts` agrupa recursos visibles por tipo y estado. |
 | `/licenses/` | `identifier` exacto, `name` subcadena, `search` sobre identifier/nombre/abreviatura/descripción; sort `name/identifier/abbreviation`. |
 | `/restriction-code-types/`, `/spatial-representation-types/` | `identifier` e `is-choice` exactos; `search` sobre identifier y descripciones; sort `identifier/gn_description`. |
 | Catálogos con conteo (categorías, regiones, keywords, thesaurus keywords y group-categories) | `filter[with-resources]=true/false` usa la relación con recursos visibles. `filter[resource-type]` (`dataset/map/document/geoapp`) y `filter[resource-title]` acotan ese conjunto, no hacen búsqueda sobre el catálogo en sí. |
 | `/styles/` | `id` exacto, `title/name` subcadena; `layer/dataset` alias de PK numérica del dataset. Sólo estilos visibles por sus datasets. |
-| `/facets/` y `/facets/{name}/` | Reusa los filtros de recursos para los conteos del proveedor. Colección: flags `include-topics/include-config/include-links`, `lang`; los filtros sólo aplican con `include-topics=true`. Detalle: `key` repetible, `topic-contains`, `lang`, `include-config`, página base uno de 25 por defecto y máximo 100. El adaptador convierte la página a un offset base cero al llamar al proveedor. |
+| `/facets/` y `/facets/{name}/` | Reusa los filtros de recursos para los conteos del proveedor. Colección: flags `include-topics/include-config/include-links`, `lang`; detalle: `key` repetible, `topic-contains`, `lang`, `include-config`, paginación hasta 200. Convierte la página base uno a índice base cero al llamar al proveedor. |
 | `/resources/{id}/linked-resources/` | `filter[direction]=outgoing/incoming` (outgoing por defecto); aplica filtros de recursos y visibilidad al conjunto relacionado. |
 | `/resources/{id}/configuration/` | Lee o actualiza el blob del subtipo con `resource-configurations`; requiere `view_resourcebase` o `change_resourcebase`. Es la ruta común para el `data` antiguo de datasets y documentos; maps/GeoApps mantienen alias tipados. |
 | `/assets/` | `filter[title]` subcadena, `filter[type]` tipo exacto. Colección por dueño salvo superusuario; detalle/descarga aplican sus propios permisos de recursos. |
 | `/executions/` | `filter[resource]` PK del recurso; sólo filas del solicitante. Detalle/estado incluyen excepción para superusuario. |
 | `/harvesters/`, `/harvesting-sessions/` | Harvesters: `filter[name]` subcadena, `filter[status]` exacto. Sesiones: `filter[harvester]` por PK. `/harvesters/{id}/harvestable-resources/` se acota por harvester del path. |
-| `/metadata/options/{kind}/` | `q` texto, `exclude` sólo para recursos, `thesaurus` (alias `sysid`) sólo para keywords de tesauro y paginación JSON:API base uno (25 por defecto, máximo 100). El total y los enlaces cubren todo el conjunto filtrado. El schema/instancia de metadatos usa `lang`. |
-| `/uploads/limits/{sizes,parallelism}/` | Paginación JSON:API base uno (25 por defecto, máximo 100); orden fijo por `slug`. |
+| `/metadata/options/{kind}/` | `q` texto, `exclude` para recursos, `thesaurus` (alias `sysid`) para keywords de tesauro y paginación. Resultados acotados. El schema/instancia de metadatos usa `lang`. |
+| `/uploads/limits/{sizes,parallelism}/` | Paginación y orden por slug. |
 | `/management/jobs/` | `filter[command]` acepta la clave de una operación habilitada y filtra por comando, app y argumentos. Orden por fecha y PK descendentes. |
 | `/identity/users/` | Adaptador GeoServer: `page` base uno, grupos de 100. `/identity/users/{identifier}/` busca username exacto y recurre a email exacto. |
-| Relaciones `/groups/{id}/...`, `/users/{id}/...` | Se acotan por la entidad del path y por visibilidad; admiten `page[number]` base uno y `page[size]` de 1 a 100 (25 por defecto), sin heredar toda la lista de filtros de la colección. |
+| Relaciones `/groups/{id}/...`, `/users/{id}/...` | Se acotan por la entidad del path y por visibilidad; admiten paginación, sin heredar toda la lista de filtros de la colección. |
 
 Ejemplo para un catálogo nuevo:
 

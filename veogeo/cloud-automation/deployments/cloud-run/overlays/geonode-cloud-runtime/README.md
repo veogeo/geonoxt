@@ -105,15 +105,6 @@ response no longer contains a minted JWT. Set
 `NOXT_MAPSTORE_GEOSERVER_BEARER_ENABLED=false` to disable that rule in either
 profile.
 
-The ordered `api-v4-group-consumers.patch` switches the GeoNode group-category
-list and category-detail group listing to `/api/v4/group-categories/` and
-`/api/v4/groups/`. Its search adapter converts Tastypie query and pagination
-parameters and normalizes JSON:API responses for the existing templates. The
-groups API's `filter[search]` covers legacy title/name substring searches, and
-the adapter uses the canonical GroupProfile ID returned by v4. The category
-sidebar follows every v4 page, and the group detail keeps working if static
-storage cannot resolve the optional default logo.
-
 PR #429 moved the remaining API v4 settings wiring into the injected settings
 extension. Its image build and 64 API v4 contract tests passed. PR #431 corrected
 two stale expectations in the dependency gate: the canonical schema is public
@@ -126,16 +117,7 @@ updates that assertion and adds `geonoxt.tests.test_dependency_contracts` to
 the pre-merge image suite; candidate acceptance and deployed route verification
 remain pending.
 
-Selected MapStore wheel for the next GeoNoXT image (2026-12-30): first-party
-v4 migration merged as client PR #45 at commit
-`c1dcd1316cc17731827ff3aca2b0f64c9252039d`. The published wheel comes from
-Actions run `52735041143`, release
-`mapstore-client-5.1.0.dev0-c1dcd1316cc1`, SHA-256
-`1e2f7f037569cff4051343d7fe91eeaaf965222a4c7c6f4302915a10eff4388c`. The
-lock and Dockerfile now pin this artifact; the GeoNoXT image build and runtime
-acceptance are still pending.
-
-Previous Cloud Run deployment (2026-12-14): GeoNoXT source
+Current Cloud Run deployment (2026-12-14): GeoNoXT source
 `e78e8e5c16d439194415bc30dfc1463e7d350fee` was rebuilt locally and deployed as
 `thumbnail-persist-from-location-e78e8e5c-20261214`. The Artifact Registry OCI
 index digest is `sha256:121e97f7f288c40a8f705fae789c3bd19b919a163ec2c43439760f9989e46a59`;

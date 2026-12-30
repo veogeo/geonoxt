@@ -49,7 +49,6 @@ urlpatterns = [
     path("favorites/", FavoriteListView.as_view(), name="favorite-list"),
     path("datasets/", ResourceView.as_view(resource_kind="dataset", http_method_names=READ), name="dataset-list"),
     path("datasets/<str:pk>/", ResourceView.as_view(resource_kind="dataset", http_method_names=DETAIL), name="dataset-detail"),
-    path("datasets/<str:pk>/configuration/", ResourceConfigurationView.as_view(kind="dataset"), name="dataset-configuration"),
     path("datasets/<str:pk>/maps/", ResourceRelationshipView.as_view(http_method_names=READ), {"relation": "maps"}, name="dataset-maps"),
     path(
         "datasets/<str:pk>/maplayers/", ResourceRelationshipView.as_view(http_method_names=READ),
@@ -78,12 +77,8 @@ urlpatterns = [
 
 _resource_fields = (
     "uuid resource-type subtype application-type title abstract date date-type created last-updated is-published "
-    "is-approved featured advertised metadata-only thumbnail-url detail-url embed-url bbox extent language srid "
-    "temporal-extent-start temporal-extent-end attribution alternate raw-abstract doi edition purpose maintenance-frequency "
-    "constraints-other supplemental-information data-quality-statement popular-count share-count rating processed "
-    "state source-type metadata-uploaded-preserve download-url download-urls is-copyable links link perms permissions "
-    "favorite poc metadata-author processor publisher custodian distributor resource-user resource-provider originator "
-    "principal-investigator"
+    "is-approved featured advertised metadata-only thumbnail-url detail-url bbox language srid temporal-extent-start "
+    "temporal-extent-end permissions favorite"
 )
 _subtype_fields = {
     "resources": "name alternate has-time mime-type extension url-suffix featured-url",
@@ -96,8 +91,8 @@ schema_contracts = {
     name: resource_contract(
         "resources", f"{_resource_fields} {extra}", filters=FILTERS, sort=ResourceView.ordering_fields,
         relationships=("owner", "category", "group", "keywords", "thesaurus-keywords", "regions", "license",
-                       "restriction-code-type", "spatial-representation-type", "executions"),
-        writable=(*ResourceView.metadata_fields, "extent"), page_size=PAGE_SIZE,
+                       "restriction-code-type", "spatial-representation-type"),
+        writable=ResourceView.metadata_fields, page_size=PAGE_SIZE,
     )
     for name, extra in _subtype_fields.items()
 }

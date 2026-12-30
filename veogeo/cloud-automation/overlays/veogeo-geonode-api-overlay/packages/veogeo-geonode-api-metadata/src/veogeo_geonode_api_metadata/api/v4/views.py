@@ -1,5 +1,4 @@
 import logging
-import re
 from urllib.parse import urlencode
 
 from django.conf import settings
@@ -9,7 +8,7 @@ from django.urls import reverse
 from django.utils.translation import get_language, get_language_from_request
 from django.utils.translation import gettext as _
 from drf_spectacular.types import OpenApiTypes
-from drf_spectacular.utils import OpenApiParameter, extend_schema
+from drf_spectacular.utils import extend_schema
 from geonode.base.i18n import get_localized_label
 from geonode.base.models import (
     HierarchicalKeyword,
@@ -36,53 +35,8 @@ from rest_framework.renderers import JSONRenderer
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from veogeo_geonode_api.http import JSONAPIErrorMixin, JSONAPIRenderer, V4ExceptionMixin
-from veogeo_geonode_api.parameters import DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE, pagination_parameters, parse_page, validate_query_parameters
-from veogeo_geonode_api.query import positive_id
 
 logger = logging.getLogger(__name__)
-
-
-_LEGACY_AUTOCOMPLETE = re.compile(
-    r"/metadata/autocomplete/(?P<kind>users|resources|regions|hkeywords|groups|categories|licenses)(?:/|$)"
-)
-_LEGACY_THESAURUS_AUTOCOMPLETE = re.compile(r"/metadata/autocomplete/thesaurus/(?P<id>[0-9]+)/keywords(?:/|$)")
-
-
-def _rewrite_autocomplete_urls(value):
-    """Point generated metadata schemas at the equivalent v4 options route."""
-    if isinstance(value, list):
-        return [_rewrite_autocomplete_urls(item) for item in value]
-    if not isinstance(value, dict):
-        return value
-    result = {key: _rewrite_autocomplete_urls(item) for key, item in value.items()}
-    options = result.get("ui:options")
-    if not isinstance(options, dict):
-        return result
-    autocomplete = options.get("geonode-ui:autocomplete")
-    if isinstance(autocomplete, str):
-        url = autocomplete
-        entry = None
-    elif isinstance(autocomplete, dict):
-        url = autocomplete.get("url")
-        entry = dict(autocomplete)
-    else:
-        return result
-    if not isinstance(url, str):
-        return result
-    match = _LEGACY_AUTOCOMPLETE.search(url)
-    thesaurus_match = _LEGACY_THESAURUS_AUTOCOMPLETE.search(url)
-    if match:
-        kind = "keywords" if match.group("kind") == "hkeywords" else match.group("kind")
-        target = reverse("veogeo_metadata_v4:metadata-options", kwargs={"kind": kind})
-    elif thesaurus_match:
-        target = reverse("veogeo_metadata_v4:metadata-options", kwargs={"kind": "thesaurus-keywords"})
-        target = f"{target}?{urlencode({'thesaurus': thesaurus_match.group('id')})}"
-    else:
-        return result
-    options = dict(options)
-    options["geonode-ui:autocomplete"] = target if entry is None else {**entry, "url": target}
-    result["ui:options"] = options
-    return result
 
 
 def _metadata_resource(request, pk):
@@ -126,17 +80,13 @@ class JSONSchemaRenderer(JSONRenderer):
 class MetadataSchemaView(V4ExceptionMixin, APIView):
     renderer_classes = [JSONSchemaRenderer, JSONRenderer]
 
-    @extend_schema(
-        parameters=[OpenApiParameter("lang", OpenApiTypes.STR, description="Metadata schema language code.")],
-        responses={200: OpenApiTypes.OBJECT},
-    )
+    @extend_schema(responses={200: OpenApiTypes.OBJECT})
     def get_schema(self, request, pk=None):
         resource = _metadata_resource(request, pk) if pk is not None else None
         language = request.query_params.get("lang", get_language_from_request(request)[:2])
         schema = metadata_manager.get_schema(language)
         if schema is None:
             return Response({"detail": "Metadata schema not found."}, status=404)
-        schema = _rewrite_autocomplete_urls(schema)
         if resource is not None:
             instance_url = reverse("veogeo_metadata_v4:metadata-instance", kwargs={"pk": resource.pk})
             schema = {**schema, "geonode:resource": {
@@ -155,10 +105,7 @@ class MetadataSchemaView(V4ExceptionMixin, APIView):
 
 
 class MetadataInstanceView(V4ExceptionMixin, APIView):
-    @extend_schema(
-        parameters=[OpenApiParameter("lang", OpenApiTypes.STR, description="Metadata values language code.")],
-        responses={200: OpenApiTypes.OBJECT},
-    )
+    @extend_schema(responses={200: OpenApiTypes.OBJECT})
     def get(self, request, pk):
         resource = _metadata_resource(request, pk)
         language = request.query_params.get("lang", get_language_from_request(request)[:2])
@@ -199,7 +146,6 @@ class MetadataInstanceView(V4ExceptionMixin, APIView):
         )
 
     @extend_schema(
-        parameters=[OpenApiParameter("lang", OpenApiTypes.STR, description="Metadata values language code.")],
         request=OpenApiTypes.OBJECT,
         responses={200: OpenApiTypes.OBJECT, 422: OpenApiTypes.OBJECT},
     )
@@ -207,7 +153,6 @@ class MetadataInstanceView(V4ExceptionMixin, APIView):
         return self._update(request, pk, partial=False)
 
     @extend_schema(
-        parameters=[OpenApiParameter("lang", OpenApiTypes.STR, description="Metadata values language code.")],
         request=OpenApiTypes.OBJECT,
         responses={200: OpenApiTypes.OBJECT, 422: OpenApiTypes.OBJECT},
     )
@@ -281,15 +226,10 @@ class MetadataOptionsView(JSONAPIErrorMixin, APIView):
     permission_classes = [AllowAny]
     renderer_classes = [JSONAPIRenderer]
     supported = {"users", "resources", "regions", "keywords", "groups", "categories", "licenses", "thesaurus-keywords"}
-    page_size = DEFAULT_PAGE_SIZE
-    max_page_size = MAX_PAGE_SIZE
+    page_size = 25
+    max_page_size = 100
 
-    @staticmethod
-    def _page(queryset, label, offset, limit):
-        total = queryset.count()
-        return total, [(item.pk, label(item)) for item in queryset[offset:offset + limit]]
-
-    def _options(self, request, kind, query, offset, limit):
+    def _options(self, request, kind, query):
         if kind == "users":
             users = get_available_users(request.user).order_by("username")
             if query:
@@ -297,10 +237,14 @@ class MetadataOptionsView(JSONAPIErrorMixin, APIView):
                     Q(username__icontains=query) | Q(email__icontains=query)
                     | Q(first_name__icontains=query) | Q(last_name__icontains=query)
                 )
-            return self._page(users, lambda user: f"{user.username}" + (
+            users = users[: self.max_page_size]
+            return [
+                (user.pk, f"{user.username}" + (
                     f" ({' '.join(n for n in (user.first_name, user.last_name) if n)})"
                     if user.first_name or user.last_name else ""
-                ), offset, limit)
+                ))
+                for user in users
+            ]
 
         if kind == "resources":
             resources = ResourceBase.objects.select_related("polymorphic_ctype").order_by("title", "pk")
@@ -308,53 +252,53 @@ class MetadataOptionsView(JSONAPIErrorMixin, APIView):
                 resources = resources.filter(title__icontains=query)
             if exclude := request.query_params.get("exclude"):
                 try:
-                    resources = resources.exclude(pk=positive_id(exclude))
+                    resources = resources.exclude(pk=int(exclude))
                 except ValueError as error:
-                    raise ValidationError({"exclude": "Must be a positive numeric resource ID."}) from error
+                    raise ValidationError({"exclude": "Must be a numeric resource ID."}) from error
             resources = get_visible_resources(
                 resources, request.user,
                 admin_approval_required=settings.ADMIN_MODERATE_UPLOADS,
                 unpublished_not_visible=settings.RESOURCE_PUBLISHING,
                 private_groups_not_visibile=settings.GROUP_PRIVATE_RESOURCES,
-            )
-            return self._page(resources, lambda item: f"{item.title} [{item.polymorphic_ctype.model}]", offset, limit)
+            )[: self.max_page_size]
+            return [(item.pk, f"{item.title} [{item.polymorphic_ctype.model}]") for item in resources]
 
         if kind == "regions":
             items = Region.objects.order_by("name", "pk")
             if query:
                 items = items.filter(name__icontains=query)
-            return self._page(items, lambda item: item.name, offset, limit)
+            return list(items.values_list("pk", "name")[: self.max_page_size])
 
         if kind == "keywords":
             items = HierarchicalKeyword.objects.order_by("pk")
             if query:
                 items = items.filter(slug__icontains=query)
-            return self._page(items, lambda item: item.name, offset, limit)
+            return list(items.values_list("pk", "name")[: self.max_page_size])
 
         if kind == "groups":
             user = request.user
-            items = GroupProfile.objects.none()
+            items = GroupProfile.objects.all()
             if user.is_superuser:
-                items = GroupProfile.objects.all()
+                pass
             elif user.is_authenticated:
-                items = GroupProfile.objects.filter(groupmember__user=user)
+                items = items.filter(Q(groupmember__user=user) | ~Q(access="private"))
+            else:
+                items = items.exclude(access="private")
             if query:
                 items = items.filter(title__icontains=query)
-            return self._page(items.order_by("title", "pk").distinct(), lambda item: item.title, offset, limit)
+            return list(items.order_by("title", "pk").values_list("pk", "title")[: self.max_page_size])
 
         if kind == "categories":
             items = TopicCategory.objects.order_by("gn_description", "pk")
             if query:
                 items = items.filter(gn_description__icontains=query)
-            total = items.count()
-            selected = items[offset:offset + limit]
-            return total, [(item.identifier, _(item.gn_description)) for item in selected]
+            return [(item.identifier, _(item.gn_description)) for item in items[: self.max_page_size]]
 
         if kind == "licenses":
             items = License.objects.order_by("name", "pk")
             if query:
                 items = items.filter(name__icontains=query)
-            return self._page(items, lambda item: item.name, offset, limit)
+            return list(items.values_list("pk", "name")[: self.max_page_size])
 
         thesaurus = request.query_params.get("thesaurus", request.query_params.get("sysid"))
         if not thesaurus:
@@ -366,66 +310,51 @@ class MetadataOptionsView(JSONAPIErrorMixin, APIView):
         labels = ThesaurusKeywordLabel.objects.filter(keyword__in=keywords, lang=language).order_by("label", "pk")
         if query:
             labels = labels.filter(label__icontains=query)
-        translated_total = labels.count()
-        translated_ids = ThesaurusKeywordLabel.objects.filter(
-            keyword__in=keywords, lang=language
-        ).values("keyword_id")
-        untranslated = keywords.exclude(pk__in=translated_ids).order_by("alt_label", "pk")
-        if query:
-            untranslated = untranslated.filter(alt_label__icontains=query)
-        untranslated_total = untranslated.count()
-        results = []
-        if offset < translated_total:
-            page_labels = labels[offset:offset + limit]
-            results.extend((item.keyword.about, item.label) for item in page_labels)
-        remaining = limit - len(results)
-        untranslated_offset = max(0, offset - translated_total)
-        if remaining:
+        results = [(label.keyword.about, label.label) for label in labels[: self.max_page_size]]
+        if len(results) < self.max_page_size:
+            translated_ids = ThesaurusKeywordLabel.objects.filter(
+                keyword__in=keywords, lang=language
+            ).values("keyword_id")
+            untranslated = keywords.exclude(pk__in=translated_ids).order_by("alt_label", "pk")
+            if query:
+                untranslated = untranslated.filter(alt_label__icontains=query)
             results.extend(
                 (item.about, f"! {item.alt_label}")
-                for item in untranslated[untranslated_offset:untranslated_offset + remaining]
+                for item in untranslated[: self.max_page_size - len(results)]
             )
-        return translated_total + untranslated_total, results
+        return results
 
-    @extend_schema(parameters=[
-        OpenApiParameter("filter[search]", OpenApiTypes.STR, description="Canonical case-insensitive option label search."),
-        OpenApiParameter("q", OpenApiTypes.STR, description="Case-insensitive option label search."),
-        *pagination_parameters(),
-        OpenApiParameter("thesaurus", OpenApiTypes.STR, description="Required for thesaurus-keywords options."),
-        OpenApiParameter("sysid", OpenApiTypes.STR, description="Legacy alias for thesaurus."),
-        OpenApiParameter("exclude", OpenApiTypes.INT, description="Positive resource ID to exclude for resources options."),
-    ])
     def get(self, request, kind):
         if kind not in self.supported:
             raise Http404
-        allowed_params = {"q", "filter[search]", "page[number]", "page[size]"}
-        if kind == "resources":
-            allowed_params.add("exclude")
-        if kind == "thesaurus-keywords":
-            allowed_params.update({"thesaurus", "sysid"})
-        validate_query_parameters(request.query_params, allowed=allowed_params)
-        if "q" in request.query_params and "filter[search]" in request.query_params:
-            if request.query_params["q"] != request.query_params["filter[search]"]:
-                raise ValidationError({"filter[search]": "Do not send different values for q and filter[search]."})
-        number, size = parse_page(
-            request.query_params, default_size=self.page_size, max_size=self.max_page_size
-        )
-        start = (number - 1) * size
-        search = request.query_params.get("filter[search]", request.query_params.get("q", ""))
-        total, results = self._options(request, kind, search, start, size)
+        allowed_params = {"q", "page[number]", "page[size]", "thesaurus", "sysid", "exclude"}
+        unknown = set(request.query_params) - allowed_params
+        if unknown:
+            raise ValidationError({key: "Unsupported metadata option parameter." for key in sorted(unknown)})
+        try:
+            number = int(request.query_params.get("page[number]", "1"))
+            size = int(request.query_params.get("page[size]", str(self.page_size)))
+        except ValueError as error:
+            raise ValidationError({"page": "Page number and size must be integers."}) from error
+        if number < 1 or size < 1 or size > self.max_page_size:
+            raise ValidationError({"page": f"Page number must be positive and size must be 1-{self.max_page_size}."})
+        results = self._options(request, kind, request.query_params.get("q", ""))
+        total = len(results)
         last_page = max(1, (total + size - 1) // size)
+        start = (number - 1) * size
         query = {key: value for key, value in request.query_params.items() if key not in {"page[number]", "page[size]"}}
 
         def page_link(page):
             params = urlencode({**query, "page[number]": page, "page[size]": size})
             return request.build_absolute_uri(request.path + "?" + params)
 
+        data = [{"type": "metadata-options", "id": str(pk), "attributes": {"label": str(label)}}
+                for pk, label in results[start:start + size]]
         return Response({
             "jsonapi": {"version": "1.1"},
             "links": {"self": request.build_absolute_uri(), "first": page_link(1), "last": page_link(last_page),
                       "prev": page_link(number - 1) if number > 1 else None,
                       "next": page_link(number + 1) if number < last_page else None},
-            "data": [{"type": "metadata-options", "id": str(pk), "attributes": {"label": str(label)}}
-                     for pk, label in results],
+            "data": data,
             "meta": {"kind": kind, "page": {"number": number, "size": size, "total": total, "pages": last_page}},
         })

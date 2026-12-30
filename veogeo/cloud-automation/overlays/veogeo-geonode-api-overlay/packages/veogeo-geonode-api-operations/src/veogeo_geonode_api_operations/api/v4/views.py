@@ -1,15 +1,11 @@
 """Opt-in management jobs with server-defined commands and arguments."""
 
-from urllib.parse import urlencode
-
 from django.conf import settings
 from django.core.management import get_commands
 from django.db import transaction
 from django.http import Http404
 from django.shortcuts import get_object_or_404
 from django.urls import reverse
-from drf_spectacular.types import OpenApiTypes
-from drf_spectacular.utils import OpenApiParameter, extend_schema
 from geonode.management_commands_http.models import ManagementCommandJob
 from geonode.management_commands_http.utils.jobs import get_task_meta, start_task, stop_task
 from rest_framework.exceptions import APIException, ValidationError
@@ -17,7 +13,6 @@ from rest_framework.permissions import BasePermission
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from veogeo_geonode_api.http import JSONAPIErrorMixin, JSONAPIRenderer
-from veogeo_geonode_api.parameters import DEFAULT_PAGE_SIZE, pagination_parameters, parse_page, validate_query_parameters
 
 def command_specs():
     available = get_commands()
@@ -65,7 +60,6 @@ def _queue(job):
 
 class CommandView(OperationsView):
     def get(self, request, command=None):
-        validate_query_parameters(request.query_params)
         specs = command_specs()
         if command is None:
             return Response(self.document([_command(key, specs[key]) for key in sorted(specs)]))
@@ -75,15 +69,14 @@ class CommandView(OperationsView):
 
 
 class JobsView(OperationsView):
-    @extend_schema(parameters=[
-        OpenApiParameter("filter[command]", OpenApiTypes.STR, description="Configured operation key."),
-        *pagination_parameters(),
-    ])
     def get(self, request):
-        validate_query_parameters(
-            request.query_params, allowed={"page[number]", "page[size]"}, filter_names={"command"},
-        )
-        page, size = parse_page(request.query_params, default_size=DEFAULT_PAGE_SIZE)
+        try:
+            page = int(request.query_params.get("page[number]", "1"))
+            size = int(request.query_params.get("page[size]", "25"))
+        except ValueError as error:
+            raise ValidationError({"page": "Page number and size must be integers."}) from error
+        if page < 1 or not 1 <= size <= 100:
+            raise ValidationError({"page": "Use a positive page number and size from 1 to 100."})
         queryset = ManagementCommandJob.objects.order_by("-created_at", "-pk")
         key = request.query_params.get("filter[command]")
         if key is not None:
@@ -94,26 +87,10 @@ class JobsView(OperationsView):
                 command=spec["command"], app_name=spec["app"],
                 args=spec.get("args", []), kwargs=spec.get("kwargs", {}),
             )
-        total = queryset.count()
-        pages = max(1, (total + size - 1) // size)
-        params = {key: value for key, value in request.query_params.items() if key not in {"page[number]", "page[size]"}}
-
-        def page_link(number):
-            query = urlencode({**params, "page[number]": number, "page[size]": size})
-            return request.build_absolute_uri(f"{request.path}?{query}")
-
-        return Response({
-            "jsonapi": {"version": "1.1"},
-            "links": {
-                "self": request.build_absolute_uri(),
-                "first": page_link(1),
-                "last": page_link(pages),
-                "prev": page_link(page - 1) if page > 1 else None,
-                "next": page_link(page + 1) if page < pages else None,
-            },
-            "data": [_serialize(job) for job in queryset[(page - 1) * size:page * size]],
-            "meta": {"page": {"number": page, "size": size, "total": total, "pages": pages}},
-        })
+        return Response(self.document(
+            [_serialize(job) for job in queryset[(page - 1) * size:page * size]],
+            meta={"page": {"number": page, "size": size, "total": queryset.count()}},
+        ))
 
     @transaction.atomic
     def post(self, request):
