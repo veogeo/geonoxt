@@ -486,7 +486,10 @@ class ResourceView(JSONAPIErrorMixin, APIView):
                     ),
                 },
             }
-            return {"type": kind, "id": str(obj.pk), "attributes": attrs[kind](obj)}
+            identifier = getattr(obj, "exec_id", None) if kind == "executions" else None
+            if identifier is None:
+                identifier = obj.pk
+            return {"type": kind, "id": str(identifier), "attributes": attrs[kind](obj)}
 
         values = []
         seen = set()

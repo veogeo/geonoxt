@@ -149,7 +149,9 @@ class OpenAPIDocumentationTests(SimpleTestCase):
         self.assertEqual(resource_query["filter[published]"]["schema"]["type"], "boolean")
         self.assertEqual(resource_query["filter[metadata-only]"]["schema"]["type"], "string")
         self.assertIn("true, false, or any", resource_query["filter[metadata-only]"]["description"])
-        self.assertEqual(query("/groups/")["filter[with-resources]"]["schema"]["type"], "boolean")
+        group_query = query("/groups/")
+        self.assertEqual(group_query["filter[title]"]["schema"]["type"], "string")
+        self.assertNotIn("filter[with-resources]", group_query)
         self.assertEqual(query("/executions/")["filter[resource]"]["schema"]["type"], "integer")
 
         for path in (
