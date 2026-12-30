@@ -8,13 +8,35 @@ cutover status are recorded here.
 
 ## Latest audit and handoff
 
-**Estado actual (2026-12-30):** el cliente MapStore de primera parte está
-migrado a API v4 y desplegado. No se encontraron importaciones activas del
-módulo `client/js/api/geonode/v2` fuera del módulo de compatibilidad. La API
-mantiene una gramática común para filtros `filter[...]`, orden `sort`,
-paginación `page[number]`/`page[size]`, validación estricta y errores; el
-catálogo de filtros válidos depende de cada recurso y las excepciones de
-protocolo están registradas en `api-v4-contract-conventions.md`.
+**Estado actual (2026-12-30):** el destino de esta migración es `apiv4` en
+GeoNoXT, MapStore y GeoServer Cloud. MapStore PR
+[#46](https://github.com/veogeo/geonoxt-mapstore-client/pull/46) quedó mergeado
+en `bd89437c03a782ce29e4fc8c2d6c69cb1c94ee1a`; Actions run
+[`52814047575`](https://github.com/veogeo/geonoxt-mapstore-client/actions/runs/52814047575)
+publicó la wheel `mapstore-client-5.1.0.dev0-bd89437c03a7`, SHA-256
+`2b526b0270814819695332e94c7a0e4fe9170feae58be5a64ad3dc0c2254d725`. GeoServer
+Cloud `apiv4` commit `9948204e1e3c9db1c3e12b316611e5b219b7db70` pasó el run
+[`52195949483`](https://github.com/veogeo/geoserver-cloud/actions/runs/52195949483);
+sus ocho imágenes de servicio están fijadas por digest en el lock.
+
+El candidato GeoNoXT se basa en `apiv4` y fija esos dos orígenes. El PR de
+GeoNoXT y la validación de Cloud Run contra ese candidato siguen pendientes;
+no se afirma que el wheel nuevo ya esté desplegado. Los PRs GeoNoXT #466 y
+MapStore #47 revirtieron el código funcional de la migración en `cn-vg`. La
+única diferencia que queda en esa rama de GeoServer Cloud es la guarda que
+deshabilita publicaciones desde `cn-vg`.
+
+La implementación mantiene una gramática común para filtros `filter[...]`,
+orden `sort`, paginación `page[number]`/`page[size]`, validación estricta y
+errores. Los nombres y tipos de filtro dependen de cada recurso; las listas de
+catálogo acotadas, rutas de protocolo y servicios no paginados conservan las
+excepciones descritas en `api-v4-contract-conventions.md`.
+
+### Evidencia histórica anterior al retarget
+
+La traza CDP y la aceptación descritas a continuación corresponden a revisiones
+anteriores de Cloud Run y no sustituyen la aceptación del nuevo wheel de
+`apiv4`.
 
 Verificación: API PR [#457](https://github.com/veogeo/geonoxt/pull/457),
 permisos/miniaturas PR [#458](https://github.com/veogeo/geonoxt/pull/458),
@@ -149,6 +171,7 @@ Each API area follows this sequence:
 
 | Date | Step | Finding or change | Evidence / status |
 | --- | --- | --- | --- |
+| 2026-12-30 | Retarget API and client migration to `apiv4` | Moved the MapStore v4 consumers to the `apiv4` branch, pinned the resulting wheel, and retained the latest GeoServer Cloud `apiv4` images. Reverted the functional client/API migration from `cn-vg`. | MapStore PR #46 merged at `bd89437c03a782ce29e4fc8c2d6c69cb1c94ee1a`; wheel run 52814047575 passed and its SHA-256 is recorded above. GeoServer run 52195949483 passed. GeoNoXT candidate lock and Dockerfile now agree; lock verification, materialization, and 8 build-context guard tests passed. Local disposable integration preflight passed, but the full Compose run could not pull the private ACL Artifact Registry image because this runner has no Artifact Registry credentials. Cloud Run candidate tests and browser acceptance are pending. |
 | 2026-12-30 | User collection/detail method isolation and live smoke | Separated GET/POST collection behavior from GET/PATCH/DELETE detail behavior so `/users/` no longer advertises or dispatches detail-only mutations, and `/users/{id}/` no longer advertises POST. OpenAPI exposes 109 routes / 174 operations. | API PR #461 merged as `031a2a0f94525d6d27c64f7142019b08c80eb51f`; run 52780194443 passed 119 tests and system checks. Deployed revision `geonoxt-dev-geonode-00181-cj5`. Live 174-operation matrix had no 5xx/transports or accepted empty mutations; all three invalid user verbs return 405. The 30 paginated GETs were checked with real collection IDs: page 1/size 1 gave 22×200, 7×401 and 1×404; size 0 and 101 gave 22×400, 7×401 and 1×404; repeated size gave 23×400 and 7×401. No unexpected outcomes occurred. The browser API trace recorded 25 unique v4 routes and zero v2 routes. |
 | 2026-12-30 | Machine-readable pagination constraints | Added OpenAPI minimum, maximum and default values for shared pagination. Identity service declares its 100-row page default, 1–100 size bound, 1–1,000,000 page-number bound, and deprecated `page` alias. The public schema keeps only these safe pagination defaults while still redacting filter and schema defaults. | Live OpenAPI audit found 732 typed query parameters, including 583 typed filters (467 string, 90 boolean, 26 integer), with no duplicate query names or missing types. The earlier public schema omitted machine-readable pagination bounds/defaults. PR #463 passes the 119-test API contract suite; its deployed schema verification is pending. |
 | 2026-12-30 | Continue deployed acceptance after probe failures | Keep the Cloud Run job red when any probe fails, but run every content probe and all Chrome checks so a content error cannot hide client regressions. Collect diagnostics for every failing execution and show per-tile WMS reuse state; accept HTTP 304 as successful cache revalidation. | Run #52790440152 deployed revision `geonoxt-dev-geonode-00182-6xz`. Eight of 11 Cloud Run probes passed, including WFS-T; `geoserver-cache`, `raster`, and `exports` failed, but the old summary had no Cloud Logging test lines or task exit codes. Chrome export and catalogue passed; WMS reuse failed at 14/16 repeated tiles. PR #464 passes its summary, YAML/shell, and Node checks; a combined deploy with the new diagnostics is pending. |

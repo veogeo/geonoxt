@@ -2,15 +2,17 @@ name: GeoNoXT content lab
 on:
   workflow_dispatch:
   push:
-    branches: [cn-vg]
+    branches: [apiv4]
     paths:
-      - deployments/cloud-run/content-lab/**
-      - .github/workflows/content-lab.yml
+      - deployments/cloud-run/content-lab/presentation.py
+      - deployments/cloud-run/content-lab/seed.py
+      - deployments/cloud-run/content-lab/style-lab.py
   pull_request:
-    branches: [cn-vg]
+    branches: [apiv4]
     paths:
-      - deployments/cloud-run/content-lab/**
-      - .github/workflows/content-lab.yml
+      - deployments/cloud-run/content-lab/browser-check.mjs
+      - deployments/cloud-run/content-lab/verify-*.py
+      - deployments/cloud-run/verification/*.mjs
 permissions:
   contents: read
   pull-requests: read
@@ -20,7 +22,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   seed:
-    if: github.event_name == 'push' && github.repository == 'veogeo/geonoxt' && github.ref == 'refs/heads/cn-vg'
+    if: github.event_name == 'push' && github.repository == 'veogeo/geonoxt' && github.ref == 'refs/heads/apiv4'
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
@@ -29,7 +31,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          n=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls" --jq "[.[] | select(.base.ref == \"cn-vg\" and .merged_at != null and .merge_commit_sha == \"$GITHUB_SHA\")] | length")
+          n=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls" --jq "[.[] | select(.base.ref == \"apiv4\" and .merged_at != null and .merge_commit_sha == \"$GITHUB_SHA\")] | length")
           test "$n" -gt 0
       - uses: actions/checkout@v4
         with:

@@ -33,38 +33,36 @@ Las rutas ahora tienen propietarios distintos:
   describen la configuración pública del cliente OIDC; no equivalen al perfil
   `/userinfo` ni al documento de descubrimiento.
 
-El frontend MapStore de esta rama ya importa el adaptador
+El frontend MapStore de `apiv4` importa el adaptador
 `client/js/api/geonode/v4` en sus apps, epics, rutas y editores de recursos.
 También usa v4 para `reqrules`, OIDC config, userinfo, uploads, assets,
 metadata, groups, executions y recursos. La auditoría estática no encontró
 importaciones activas del módulo `client/js/api/geonode/v2` fuera del propio
 módulo de compatibilidad. Las fixtures de cliente verifican URLs, parámetros,
 JSON:API, relaciones, configuración separada y respuestas 204. La validación
-de runtime pasó después del despliegue. Chrome abrió mapas, GeoStories,
-dashboards y el catálogo; el visor de `/catalogue/#/document/62` dibujó un PDF
-con píxeles visibles y el dataset 54 abrió el diálogo de exportación con
-GeoPackage, GeoParquet, FlatGeobuf, JSON-FG, KMZ, Shapefile, CSV y Excel.
+de runtime que se describe abajo corresponde al despliegue anterior; debe
+repetirse con el wheel nuevo de `apiv4` después del despliegue de GeoNoXT.
 
-Una traza de red de Chromium en esa página de documento observó
+En la traza de red de Chromium de ese despliegue anterior se observaron
 `/api/v4/oidc/config/`, `/api/v4/`, `/api/v4/reqrules/`,
 `/api/v4/documents/62/`, `/api/v4/resources/62/configuration/`,
 `/api/v4/assets/37/link` y `/api/v4/resources/62/thumbnail/`; no observó
 solicitudes a `/api/v2/`. El `download-url` apunta al recurso inline v4; sus
 1,215 bytes coinciden con el PDF del único miembro de `/api/v4/assets/37/download`.
 
-La migración de primera parte se fusionó en GeoNoXT MapStore `cn-vg` como
-PR #45, merge `c1dcd1316cc17731827ff3aca2b0f64c9252039d`. El workflow de
-publicación de la wheel está alineado con `cn-vg` y terminó correctamente en
-Actions run `52735041143`. La wheel
-`mapstore-client-5.1.0.dev0-c1dcd1316cc1` (SHA-256
-`1e2f7f037569cff4051343d7fe91eeaaf965222a4c7c6f4302915a10eff4388c`) ya está
-fijada en `environment.lock.json` y en el Dockerfile. GeoNoXT PR #459 pasó
-118 pruebas contractuales y se desplegó en Actions run `52761346311`, revisión
-`geonoxt-dev-geonode-00179-l4c`, con la imagen
-`sha256:bbf04711abf8ff6e57a4d5119777b7286891c75b6194b54aeaabb9381ae7ce77`.
-El runtime check de Chrome pasó. El código v2 permanece para compatibilidad
-con consumidores externos; este check cubre el flujo de primera parte y no
-prueba que no existan consumidores externos.
+La migración de primera parte quedó en GeoNoXT MapStore `apiv4` con el PR
+[#46](https://github.com/veogeo/geonoxt-mapstore-client/pull/46), merge
+`bd89437c03a782ce29e4fc8c2d6c69cb1c94ee1a`. El workflow de publicación
+`[52814047575](https://github.com/veogeo/geonoxt-mapstore-client/actions/runs/52814047575)`
+terminó exitosamente y publicó la wheel
+`mapstore-client-5.1.0.dev0-bd89437c03a7`, SHA-256
+`2b526b0270814819695332e94c7a0e4fe9170feae58be5a64ad3dc0c2254d725`. El lock y
+el Dockerfile del candidato GeoNoXT fijan ese artefacto. El PR #47 revirtió la
+migración de cliente de `cn-vg`; no queda allí ese código funcional. La
+verificación del navegador contra la revisión de GeoNoXT que incluya este wheel
+sigue pendiente. El código v2 permanece como compatibilidad para consumidores
+externos; la traza de un cliente de primera parte no demuestra que no haya
+consumidores externos.
 
 ### Razones
 

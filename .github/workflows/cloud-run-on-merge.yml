@@ -2,13 +2,14 @@ name: GeoNoXT Cloud Run on merged PR
 
 on:
   push:
-    branches: [cn-vg]
+    branches: [apiv4]
     paths-ignore:
       - '.github/workflows/content-lab.yml'
+      - '.github/workflows/cloud-run-on-merge.yml'
       - 'reports/ISSUE-TRACKING.md'
       - 'veogeo/cloud-automation/ISSUE-TRACKING.md'
   pull_request:
-    branches: [cn-vg]
+    branches: [apiv4]
     types: [opened, synchronize, reopened]
 
 permissions:
@@ -37,7 +38,7 @@ jobs:
           set -euo pipefail
           deploy=false
           if [[ "$GITHUB_EVENT_NAME" == push ]]; then
-            matches=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls" --jq "[.[] | select(.base.ref == \"cn-vg\" and .merged_at != null and .merge_commit_sha == \"$GITHUB_SHA\")] | length")
+            matches=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls" --jq "[.[] | select(.base.ref == \"apiv4\" and .merged_at != null and .merge_commit_sha == \"$GITHUB_SHA\")] | length")
             if [[ "$matches" -gt 0 ]]; then deploy=true; fi
           fi
           echo "deploy=$deploy" >> "$GITHUB_OUTPUT"

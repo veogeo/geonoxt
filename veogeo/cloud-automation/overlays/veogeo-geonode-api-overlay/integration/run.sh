@@ -3,23 +3,41 @@ set -euo pipefail
 here="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 workspace="$(cd -- "$here/../../.." && pwd)"
 repo="${V4_IT_GEONODE_REPO:-$HOME/PycharmProjects/geonoxt}"
-mapstore_repo="${V4_IT_MAPSTORE_REPO:-$HOME/PycharmProjects/geonoxt-mapstore-client}"
 project="veogeo-v4-it-$(date -u +%Y%m%d%H%M%S)-$$"
 scratch="$(mktemp -d "${TMPDIR:-/tmp}/veogeo-v4-cloud.XXXXXXXX")"
-trap 'rm -rf -- "$scratch"' EXIT
+resolved=""
+compose=()
+cleanup() {
+  if [[ -n "$resolved" && -f "$resolved" && ${#compose[@]} -gt 0 ]]; then
+    "${compose[@]}" --file "$resolved" down --volumes --remove-orphans >/dev/null 2>&1 || true
+  fi
+  [[ -z "$resolved" ]] || rm -f -- "$resolved"
+  rm -rf -- "$scratch"
+}
+trap cleanup EXIT
 
 export V4_IT_GSC_REGISTRY="${V4_IT_GSC_REGISTRY:-ghcr.io/veogeo}"
-export V4_IT_GSC_BASE_TAG="${V4_IT_GSC_BASE_TAG:-cn-vg-b102b49a5be83411565df76a6ab3aaaaae535aa4}"
+runtime_lock="$workspace/deployments/cloud-run/overlays/geonode-cloud-runtime/environment.lock.json"
+mapfile -t lock_values < <(python3 - "$runtime_lock" <<'PY'
+import json, sys
+lock = json.load(open(sys.argv[1]))
+runtime = lock["geoxt_runtime_image"]
+cloud = lock["geoserver_cloud"]
+print(cloud["compose_tag"])
+print(runtime["artifact_registry"] + "@" + runtime["artifact_registry_digest"])
+print(cloud["cloud_run_acl_image"])
+PY
+)
+export V4_IT_GSC_BASE_TAG="${V4_IT_GSC_BASE_TAG:-${lock_values[0]}}"
 export V4_IT_GSC_TAG="${V4_IT_GSC_TAG:-$V4_IT_GSC_BASE_TAG}"
-acl_image_override="${V4_IT_GSC_ACL_IMAGE:-}"
-export V4_IT_GSC_ACL_IMAGE="${acl_image_override:-${project}-geoserver-cloud-acl:local}"
-export V4_IT_GEONODE_IMAGE="${V4_IT_GEONODE_IMAGE:-us-central1-docker.pkg.dev/geonoxt-dev-1/geonoxt-dev-images/geonoxt:cloudrun-api-v4-mapstore-51ad3c3-bearer-20261130}"
+export V4_IT_GSC_ACL_IMAGE="${V4_IT_GSC_ACL_IMAGE:-${lock_values[2]}}"
+export V4_IT_GEONODE_IMAGE="${V4_IT_GEONODE_IMAGE:-${lock_values[1]}}"
 export V4_IT_GEONODE_CONTEXT="$scratch"
 export V4_IT_IMAGE="$project:local"
 
 printf 'GeoNoXT revision: %s\n' "$(git -C "$repo" rev-parse HEAD)"
 python3 "$workspace/deployments/cloud-run/overlays/geonode-cloud-runtime/prepare_context.py" \
-  --repo-root "$repo" --mapstore-root "$mapstore_repo" --output "$scratch"
+  --repo-root "$repo" --output "$scratch"
 grep -Fq '"django-autocomplete-light==5.0.0"' "$scratch/source/pyproject.toml"
 grep -Fxq 'django-autocomplete-light==5.0.0' "$scratch/requirements.txt"
 grep -Fq 'Group.objects.select_for_update().get(pk=self.group_id)' "$scratch/source/geonode/groups/models.py"
@@ -35,21 +53,6 @@ if [[ "${1:-}" == "--preflight" ]]; then
   exit 0
 fi
 resolved="$(mktemp "${TMPDIR:-/tmp}/$project.XXXXXXXX")"
-if [[ -z "$acl_image_override" ]]; then
-  acl_source="$scratch/acl-source"
-  acl_patch="$workspace/deployments/cloud-run/overlays/geoserver-cloud/acl-pubsub.patch"
-  git clone --depth 1 --branch "${V4_IT_ACL_SOURCE_REF:-3.0.5}" \
-    https://github.com/geoserver/geoserver-acl.git "$acl_source"
-  git -C "$acl_source" apply --check "$acl_patch"
-  git -C "$acl_source" apply "$acl_patch"
-  printf 'GeoServer ACL source revision: %s\n' "$(git -C "$acl_source" rev-parse HEAD)"
-  docker run --rm -v "$acl_source:/workspace" -w /workspace \
-    maven:3.9.11-eclipse-temurin-25 \
-    mvn -ntp -T2 -pl :gs-acl-app -am -DskipTests package
-  docker build -t "$V4_IT_GSC_ACL_IMAGE" \
-    -f "$acl_source/src/infrastructure/app-main/Dockerfile" \
-    "$acl_source/src/infrastructure/app-main"
-fi
 "${compose[@]}" --profile check config > "$resolved"
 printf 'Logs: docker compose -p %q -f %q logs init api worker postgis acl restconfig webui wfs wms wcs wps gwc gateway pubsub redis\n' "$project" "$resolved"
 printf 'Cleanup: docker compose -p %q -f %q down --volumes\n' "$project" "$resolved"

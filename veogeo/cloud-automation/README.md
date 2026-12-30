@@ -1,7 +1,7 @@
 # GeoNoXT cloud delivery
 
 The canonical build inputs for this workflow are the bundled runtime overlays
-and environment.lock.json. Changes go through pull requests into cn-vg.
+and environment.lock.json. Changes go through pull requests into apiv4.
 The push event checks that its SHA belongs to a merged PR before publishing
 or deploying. Direct pushes skip deployment. PRs verify provenance and
 materialize the overlay without cloud credentials.
@@ -15,7 +15,7 @@ materialize the overlay without cloud credentials.
    tag and independently managed ACL image.
 3. Open a GeoNoXT PR updating the lock, Dockerfile wheel checksum and
    deployment-profile.tfvars together. Verify the source overlays and
-   Cloud Run settings. Merging into cn-vg builds GeoNoXT on GitHub,
+   Cloud Run settings. Merging into apiv4 builds GeoNoXT on GitHub,
    promotes changed GeoServer pins, then deploys the GeoNoXT image by
    digest. A GeoServer pin change builds and publishes a fresh GeoNoXT
    image. Unchanged GeoServer pins are left alone.
@@ -44,9 +44,9 @@ GeoNoXT PR before deploying it to Cloud Run.
 
 ## Access and secrets
 
-Google authentication uses Workload Identity Federation restricted to
-this repository, cn-vg, push events and cloud-run-on-merge.yml. The
-deployment identity has Artifact Registry write, Cloud Run developer on
+Google authentication uses Workload Identity Federation from the merged-PR
+workflow. Cloud Run deploys only from `apiv4`; direct pushes and other branches
+do not deploy. The deployment identity has Artifact Registry write, Cloud Run developer on
 the existing services and service-account use on their runtime identities.
 No service account key is stored in GitHub.
 
@@ -60,12 +60,11 @@ retains its existing environment and Secret Manager bindings.
 
 Select all three repositories in the Codex Cloud environment and allow
 GitHub write access. Work in the matching checkout, preserve user changes,
-and use PRs targeting cn-vg. Do not download datasets for menu verification.
+and use PRs targeting apiv4. Do not download datasets for menu verification.
 Use GitHub Actions for builds; avoid local Docker builds and Cloud Build.
 Read the repository's AGENTS.md and this document before changing release
 inputs. Never print .env files or secrets. Track issues through confirmation.
 
-Compose-based legacy tests are temporarily excluded for cn-vg. The cloud
-workflow verifies the pinned overlays and builds the Docker image without
-Compose. Other branches retain their existing tests. Restore the legacy
-workflow when the project explicitly resumes Compose testing.
+The `cn-vg` branch no longer runs this deployment workflow. The `apiv4` cloud
+workflow verifies pinned overlays, runs API v4 contract checks and builds the
+Docker image from the merged pull request before deployment.
