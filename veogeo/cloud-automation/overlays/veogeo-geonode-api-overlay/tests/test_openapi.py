@@ -162,6 +162,16 @@ class OpenAPIDocumentationTests(SimpleTestCase):
             identity_page_size,
             {"type": "integer", "minimum": 1, "maximum": 100, "default": 100},
         )
+        identity_page_number = query("/identity/users/")["page[number]"]["schema"]
+        self.assertEqual(
+            identity_page_number,
+            {"type": "integer", "minimum": 1, "maximum": 1000000, "default": 1},
+        )
+        identity_page_alias = query("/identity/users/")["page"]["schema"]
+        self.assertEqual(
+            identity_page_alias,
+            {"type": "integer", "minimum": 1, "maximum": 1000000, "default": 1},
+        )
 
         resource_query = query("/resources/")
         self.assertEqual(resource_query["filter[approved]"]["schema"]["type"], "boolean")

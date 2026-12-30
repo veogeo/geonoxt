@@ -87,12 +87,15 @@ def filter_parameters(names, descriptions=None):
     return parameters
 
 
-def pagination_parameters(default_size=DEFAULT_PAGE_SIZE, max_size=MAX_PAGE_SIZE):
+def pagination_parameters(default_size=DEFAULT_PAGE_SIZE, max_size=MAX_PAGE_SIZE, max_number=None):
     """Build the common one-based, bounded JSON:API page parameters."""
+    page_number_schema = {"type": "integer", "minimum": 1, "default": 1}
+    if max_number is not None:
+        page_number_schema["maximum"] = max_number
     return [
         OpenApiParameter(
             "page[number]",
-            {"type": "integer", "minimum": 1, "default": 1},
+            page_number_schema,
             default=1,
             description="One-based page number. Defaults to 1.",
         ),

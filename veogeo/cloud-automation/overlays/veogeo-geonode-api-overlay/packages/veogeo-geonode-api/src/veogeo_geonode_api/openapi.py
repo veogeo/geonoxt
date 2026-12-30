@@ -54,7 +54,7 @@ class JSONAPIAutoSchema(AutoSchema):
         for parameter in self.get_override_parameters():
             if not isinstance(parameter, OpenApiParameter) or parameter.default is None:
                 continue
-            if parameter.name not in {"page[number]", "page[size]"}:
+            if parameter.name not in {"page", "page[number]", "page[size]"}:
                 continue
             result = parameters.get((parameter.name, parameter.location))
             if result is not None:
