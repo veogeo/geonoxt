@@ -412,6 +412,64 @@ class ResourceRoutesTests(SimpleTestCase):
         self.assertEqual(serialized["attributes"]["download-url"], "https://catalog.example/api/v4/assets/37/download")
         self.assertFalse(serialized["attributes"]["favorite"])
 
+    def test_document_preview_uses_inline_asset_route_and_keeps_archive_download(self):
+        from uuid import UUID
+
+        instance = MagicMock()
+        instance.pk = 45
+        instance.uuid = UUID("b910c6bb-3169-4b44-a388-5ef9748ac48f")
+        instance.polymorphic_ctype.model = "document"
+        instance.get_real_instance.return_value = SimpleNamespace(
+            resource_type="document", subtype="document", name="Synthetic PDF",
+            mime_type="application/pdf", extension="pdf", href="/documents/45/link",
+        )
+        instance.ll_bbox_polygon = None
+        instance.group_id = None
+        instance.group = None
+        instance.owner_id = None
+        instance.owner = None
+        instance.category_id = None
+        instance.category = None
+        instance.license_id = None
+        instance.license = None
+        instance.restriction_code_type_id = None
+        instance.restriction_code_type = None
+        instance.spatial_representation_type_id = None
+        instance.spatial_representation_type = None
+        instance.thumbnail_url = None
+        instance.thumbnail_path = None
+        instance.keywords.all.return_value = []
+        instance.tkeywords.all.return_value = []
+        instance.regions.all.return_value = []
+        request = SimpleNamespace(
+            user=SimpleNamespace(is_authenticated=False), query_params={},
+            build_absolute_uri=lambda path: f"https://catalog.example{path}",
+        )
+        archive_url = "https://catalog.example/api/v4/assets/37/download"
+        inline_url = "https://catalog.example/api/v4/assets/37/link"
+        with (
+            patch.object(ResourceView, "_download_urls", return_value=[{
+                "url": archive_url, "ajax_safe": False, "default": True,
+            }]),
+            patch("veogeo_geonode_api_resources.api.v4.views.get_default_asset", return_value=SimpleNamespace(pk=37)),
+            patch("veogeo_geonode_api_resources.api.v4.views.permissions_registry.get_perms", return_value=[]),
+            patch("veogeo_geonode_api_resources.api.v4.views.resource_manager_registry") as manager_registry,
+            patch.object(ResourceView, "_links", return_value=[]),
+        ):
+            manager_registry.get_for_instance.return_value.user_can_copy.return_value = False
+            serialized = ResourceView().serialize(request, instance)
+
+        self.assertEqual(serialized["attributes"]["download-url"], inline_url)
+        self.assertEqual(serialized["attributes"]["download-urls"], [{
+            "url": archive_url, "ajax_safe": False, "default": True,
+        }])
+
+    def test_document_preview_without_asset_falls_back_to_document_href(self):
+        request = SimpleNamespace(build_absolute_uri=lambda path: f"https://catalog.example{path}")
+        real = SimpleNamespace(href="/documents/45/link")
+        with patch("veogeo_geonode_api_resources.api.v4.views.get_default_asset", return_value=None):
+            self.assertEqual(ResourceView._document_preview_url(request, real), "/documents/45/link")
+
     def test_resource_flag_requires_its_specific_permission(self):
         request = SimpleNamespace(user=self.user)
         resource = SimpleNamespace(get_self_resource=lambda: "resource")
