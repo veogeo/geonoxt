@@ -5,6 +5,7 @@ from django.apps import apps
 from django.test import SimpleTestCase, override_settings
 from django.urls import resolve, reverse
 from rest_framework.test import APIRequestFactory, force_authenticate
+from veogeo_geonode_api_executions.api.v4 import views as executions
 from veogeo_geonode_api_identity.api.v4 import service
 
 
@@ -54,6 +55,33 @@ class IdentityServiceTests(SimpleTestCase):
             response = resolve(url).func(request)
             self.assertEqual(response.status_code, 200)
             queryset.__getitem__.assert_called_once_with(slice(100, 200))
+
+
+class ExecutionServiceTests(SimpleTestCase):
+    def test_execution_collection_filters_multiple_actions_and_accepts_client_sort(self):
+        url = reverse("veogeo_executions_v4:execution-list")
+        queryset = MagicMock()
+        queryset.order_by.return_value = queryset
+        queryset.filter.return_value = queryset
+        queryset.count.return_value = 0
+        queryset.__getitem__.return_value = []
+        user = SimpleNamespace(is_authenticated=True, pk=7)
+        request = APIRequestFactory().get(url, {
+            "filter[action]": "replace,upsert",
+            "filter[resource]": "42",
+            "sort": "-created",
+        })
+        force_authenticate(request, user=user)
+
+        with patch.object(executions.ExecutionRequest.objects, "filter", return_value=queryset) as base_query:
+            response = executions.ExecutionListView.as_view()(request)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["data"], [])
+        base_query.assert_called_once_with(user=user)
+        queryset.filter.assert_any_call(geonode_resource_id=42)
+        queryset.filter.assert_any_call(action__in=["replace", "upsert"])
+        queryset.order_by.assert_called_once_with("-created", "exec_id")
 
 
 class OperationsTests(SimpleTestCase):

@@ -9,7 +9,17 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from veogeo_geonode_api.http import JSONAPIErrorMixin, JSONAPIRenderer
-from veogeo_geonode_api.parameters import DEFAULT_PAGE_SIZE as PAGE_SIZE, filter_parameters, pagination_parameters, parse_page, validate_query_parameters
+from veogeo_geonode_api.parameters import DEFAULT_PAGE_SIZE as PAGE_SIZE, filter_parameters, pagination_parameters, parse_page, sort_parameter, validate_query_parameters
+from veogeo_geonode_api.query import csv_values, parse_sort_fields
+
+SORT_FIELDS = {
+    "action": "action",
+    "created": "created",
+    "finished": "finished",
+    "function-name": "func_name",
+    "last-updated": "last_updated",
+    "status": "status",
+}
 
 
 def _serialize(instance):
@@ -34,17 +44,18 @@ class ExecutionListView(JSONAPIErrorMixin, APIView):
     @extend_schema(parameters=[
         *filter_parameters({"resource", "action"}, {
             "resource": "Positive numeric GeoNode resource ID.",
-            "action": "Exact GeoNode execution action, such as upload or document_upload.",
+            "action": "Exact GeoNode execution action, such as upload, or a comma-separated list of actions.",
         }),
+        sort_parameter(SORT_FIELDS, default="-created"),
         *pagination_parameters(),
     ])
     def get(self, request):
         validate_query_parameters(
             request.query_params,
-            allowed={"page[number]", "page[size]"},
+            allowed={"page[number]", "page[size]", "sort"},
             filter_names={"resource", "action"},
         )
-        queryset = ExecutionRequest.objects.filter(user=request.user).order_by("created", "exec_id")
+        queryset = ExecutionRequest.objects.filter(user=request.user)
         resource_id = request.query_params.get("filter[resource]")
         if resource_id is not None:
             if not resource_id.isascii() or not resource_id.isdecimal() or not 1 <= len(resource_id) <= 18:
@@ -52,9 +63,17 @@ class ExecutionListView(JSONAPIErrorMixin, APIView):
             queryset = queryset.filter(geonode_resource_id=int(resource_id))
         action = request.query_params.get("filter[action]")
         if action is not None:
-            if not action or len(action) > 128 or "\x00" in action:
-                raise ValidationError({"filter[action]": "Use a nonempty execution action of at most 128 characters."})
-            queryset = queryset.filter(action=action)
+            actions = csv_values(request.query_params, "filter[action]", max_length=128)
+            queryset = queryset.filter(action__in=actions)
+        sort_fields = parse_sort_fields(request.query_params.get("sort"), default="-created")
+        unknown_sort_fields = {field.lstrip("-") for field in sort_fields} - SORT_FIELDS.keys()
+        if unknown_sort_fields:
+            raise ValidationError({"sort": "Use supported execution fields: " + ", ".join(sorted(SORT_FIELDS)) + "."})
+        ordering = [
+            ("-" if field.startswith("-") else "") + SORT_FIELDS[field.lstrip("-")]
+            for field in sort_fields
+        ]
+        queryset = queryset.order_by(*ordering, "exec_id")
         number, size = parse_page(request.query_params, default_size=PAGE_SIZE)
         total = queryset.count()
         items = list(queryset[(number - 1) * size:number * size])

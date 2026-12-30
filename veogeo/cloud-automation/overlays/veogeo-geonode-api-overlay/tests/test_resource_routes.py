@@ -235,6 +235,13 @@ class ResourceRoutesTests(SimpleTestCase):
         self.assertEqual(check_resource.call_args.args[1:], (24, "view_resourcebase"))
         self.assertEqual(check_resource.call_args.kwargs, {"check_site": False})
 
+    def test_thumbnail_write_still_checks_resource_change_permission(self):
+        request = self.factory.put("/api/v4/resources/24/thumbnail/", {}, format="json")
+        with patch.object(ResourceView, "_writable_resource", side_effect=PermissionDenied):
+            response = ResourceThumbnailView.as_view()(request, pk=24)
+
+        self.assertEqual(response.status_code, 403)
+
     def test_resource_execution_include_is_user_scoped_and_uses_v4_status_urls(self):
         from uuid import UUID
 

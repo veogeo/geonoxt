@@ -152,7 +152,10 @@ class OpenAPIDocumentationTests(SimpleTestCase):
         group_query = query("/groups/")
         self.assertEqual(group_query["filter[title]"]["schema"]["type"], "string")
         self.assertNotIn("filter[with-resources]", group_query)
-        self.assertEqual(query("/executions/")["filter[resource]"]["schema"]["type"], "integer")
+        execution_query = query("/executions/")
+        self.assertEqual(execution_query["filter[resource]"]["schema"]["type"], "integer")
+        self.assertIn("comma-separated", execution_query["filter[action]"]["description"])
+        self.assertIn("sort", execution_query)
 
         for path in (
             "/harvesters/{id}/", "/harvesting-sessions/{id}/", "/uploads/limits/parallelism/{id}/",

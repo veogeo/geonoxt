@@ -93,6 +93,16 @@ and `status-url`); `status-url` points to `/api/v4/executions/{id}/status/`.
 Anonymous callers receive an empty executions relationship. Finished requests
 and another user's requests are never exposed through this relationship.
 
+Included catalog projections use fields defined by the installed GeoNode
+models: category includes `identifier`, display `name`, `description`,
+`gn-description`, and `is-choice`; the display name falls back to the
+identifier when `gn_description` is empty. Hierarchical keyword includes
+`name`, `slug`, and `description` (an empty string when the model has no such
+field). A missing optional group logo is represented by `logo-url: null` and
+does not fail the resource response. Public thumbnail GETs are allowed only
+after the same `view_resourcebase` visibility check used by resource detail;
+thumbnail PUT and DELETE still require `change_resourcebase`.
+
 ## Mapping from the old contracts
 
 | Old field/behavior | v4 mapping | State |
