@@ -450,7 +450,8 @@ class ResourceView(JSONAPIErrorMixin, APIView):
                     "profile-url": value.get_absolute_url(),
                 },
                 "categories": lambda value: {
-                    "identifier": value.identifier, "name": value.name, "description": value.description,
+                    "identifier": value.identifier, "name": value.gn_description or value.identifier,
+                    "description": value.description,
                     "gn-description": value.gn_description, "is-choice": value.is_choice,
                 },
                 "groups": lambda value: {
@@ -458,7 +459,9 @@ class ResourceView(JSONAPIErrorMixin, APIView):
                     "email": value.email, "access": value.access,
                     "logo-url": group_logo_url(value),
                 },
-                "keywords": lambda value: {"name": value.name, "slug": value.slug, "description": value.description},
+                "keywords": lambda value: {
+                    "name": value.name, "slug": value.slug, "description": getattr(value, "description", ""),
+                },
                 "thesaurus-keywords": lambda value: {
                     "name": value.alt_label, "slug": value.about, "uri": value.about,
                 },
@@ -937,7 +940,9 @@ class ResourceCopyView(JSONAPIErrorMixin, APIView):
 class ResourceThumbnailView(JSONAPIErrorMixin, APIView):
     """Replace a resource thumbnail from an uploaded image, data URI, or URL."""
 
-    permission_classes = [IsAuthenticated]
+    # GET is guarded by the same public resource visibility check used by the
+    # catalogue projection. PUT/DELETE enforce their own write permissions.
+    permission_classes = [AllowAny]
     parser_classes = [JSONAPIParser, JSONParser, MultiPartParser, FormParser]
     renderer_classes = [JSONAPIRenderer]
     http_method_names = ["get", "head", "put", "delete", "options"]

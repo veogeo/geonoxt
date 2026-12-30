@@ -13,7 +13,7 @@ from geonode.base.models import ResourceBase
 from geonode.groups.models import GroupProfile
 from veogeo_geonode_api_resources import tasks
 from veogeo_geonode_api_resources.api.v4 import actions, grants, imports, subtype
-from veogeo_geonode_api_resources.api.v4.views import ResourceView
+from veogeo_geonode_api_resources.api.v4.views import ResourceThumbnailView, ResourceView
 
 NS = "veogeo_resources_v4"
 
@@ -192,6 +192,48 @@ class ResourceRoutesTests(SimpleTestCase):
 
         self.assertEqual(included[0]["id"], "24")
         self.assertIsNone(included[0]["attributes"]["logo-url"])
+
+    def test_included_category_and_keyword_use_fields_available_on_geonode_models(self):
+        category = SimpleNamespace(
+            pk=7, identifier="elevation", description="Elevation data", gn_description="Altitude",
+            is_choice=True,
+        )
+        keyword = SimpleNamespace(pk=8, name="terrain", slug="terrain")
+        instance = SimpleNamespace(
+            group=None, group_id=None, owner_id=None, category=category, category_id=7,
+            keywords=MagicMock(), tkeywords=MagicMock(), regions=MagicMock(), license_id=None,
+            restriction_code_type_id=None, spatial_representation_type_id=None,
+        )
+        instance.keywords.all.return_value = [keyword]
+        instance.tkeywords.all.return_value = []
+        instance.regions.all.return_value = []
+        request = SimpleNamespace(
+            query_params={"include": "category,keywords"}, build_absolute_uri=lambda value: value,
+        )
+
+        included = ResourceView.included(request, [instance])
+        by_type = {item["type"]: item for item in included}
+
+        self.assertEqual(by_type["categories"]["attributes"]["name"], "Altitude")
+        self.assertEqual(by_type["categories"]["attributes"]["identifier"], "elevation")
+        self.assertEqual(by_type["keywords"]["attributes"], {
+            "name": "terrain", "slug": "terrain", "description": "",
+        })
+
+    def test_public_thumbnail_get_checks_resource_visibility_without_authentication(self):
+        resource = SimpleNamespace(thumbnail_url="https://cdn.example.test/synthetic.png", thumbnail_path=None)
+        request = self.factory.get("/api/v4/resources/24/thumbnail/")
+        view = ResourceThumbnailView.as_view()
+        with patch.object(ResourceView, "_writable_resource", return_value=resource) as check_resource:
+            response = view(request, pk=24)
+
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response["Location"], resource.thumbnail_url)
+        check_resource.assert_called_once()
+        request = check_resource.call_args.args[0]
+        self.assertFalse(request.user.is_authenticated)
+        self.assertEqual(check_resource.call_args.args[1:], (24, "view_resourcebase"))
+        self.assertEqual(check_resource.call_args.kwargs, {"check_site": False})
 
     def test_resource_execution_include_is_user_scoped_and_uses_v4_status_urls(self):
         from uuid import UUID
