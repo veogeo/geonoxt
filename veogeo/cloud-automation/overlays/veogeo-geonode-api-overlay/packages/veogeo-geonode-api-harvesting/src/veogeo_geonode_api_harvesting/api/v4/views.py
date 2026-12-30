@@ -5,6 +5,7 @@ from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import IntegrityError, transaction
 from django.http import Http404
 from django.urls import reverse
+from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import OpenApiParameter, extend_schema
 from geonode.harvesting import models, tasks
 from rest_framework.exceptions import APIException, PermissionDenied, ValidationError
@@ -12,9 +13,10 @@ from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from veogeo_geonode_api.http import JSONAPIErrorMixin, JSONAPIRenderer
+from veogeo_geonode_api.parameters import DEFAULT_PAGE_SIZE, filter_parameters, pagination_parameters, parse_page, sort_parameter, validate_query_parameters
+from veogeo_geonode_api.query import parse_sort_fields
 
-PAGE_SIZE = 25
-MAX_PAGE_SIZE = 100
+PAGE_SIZE = DEFAULT_PAGE_SIZE
 HARVESTER_FIELDS = {
     "name": "name",
     "remote-url": "remote_url",
@@ -55,13 +57,7 @@ class HarvestingBaseView(JSONAPIErrorMixin, APIView):
 
     @staticmethod
     def _page(request, queryset):
-        try:
-            number = int(request.query_params.get("page[number]", "1"))
-            size = int(request.query_params.get("page[size]", str(PAGE_SIZE)))
-        except ValueError as error:
-            raise ValidationError({"page": "page[number] and page[size] must be integers."}) from error
-        if number < 1 or size < 1 or size > MAX_PAGE_SIZE:
-            raise ValidationError({"page": f"page[number] must be positive and page[size] must be 1-{MAX_PAGE_SIZE}."})
+        number, size = parse_page(request.query_params, default_size=PAGE_SIZE)
         total = queryset.count()
         rows = list(queryset[(number - 1) * size:number * size])
         pages = max(1, (total + size - 1) // size)
@@ -156,8 +152,20 @@ class HarvesterView(HarvestingBaseView):
             raise ValidationError({"relationships.default-owner": "Expected a users resource identifier."})
         return attrs, owner_linkage
 
+    @extend_schema(parameters=[
+        *filter_parameters({"name", "status"}, {
+            "name": "Case-insensitive substring of the harvester name.",
+            "status": "Exact harvester status value.",
+        }),
+        *pagination_parameters(),
+    ])
     def get(self, request, pk=None):
         self._admin(request)
+        validate_query_parameters(
+            request.query_params,
+            allowed=() if pk is not None else {"page[number]", "page[size]"},
+            filter_names=() if pk is not None else {"name", "status"},
+        )
         queryset = models.Harvester.objects.select_related("default_owner").all().order_by("name", "pk")
         if pk is not None:
             try:
@@ -295,6 +303,13 @@ class HarvesterView(HarvestingBaseView):
         return Response(status=204)
 
 
+class HarvesterDetailView(HarvesterView):
+    def get(self, request, pk):
+        if request.query_params:
+            raise ValidationError({"query": "Harvester detail does not accept query parameters."})
+        return super().get(request, pk)
+
+
 class HarvestableResourceView(HarvestingBaseView):
     """Paginated discovery results and atomic bulk selection updates."""
 
@@ -304,6 +319,7 @@ class HarvestableResourceView(HarvestingBaseView):
         except models.Harvester.DoesNotExist as error:
             raise Http404 from error
 
+    @extend_schema(parameters=pagination_parameters())
     def get(self, request, pk):
         self._admin(request)
         harvester = self._harvester(pk)
@@ -372,9 +388,7 @@ class HarvestingSessionView(HarvestingBaseView):
         requested = request.query_params.get("sort")
         if requested is None:
             return queryset.order_by("-started", "-pk")
-        names = [part.strip() for part in requested.split(",")]
-        if not all(names) or len(names) != len(set(names)):
-            raise ValidationError({"sort": "Use unique, comma-separated sort fields."})
+        names = parse_sort_fields(requested)
         ordering = []
         for name in names:
             descending = name.startswith("-")
@@ -401,13 +415,12 @@ class HarvestingSessionView(HarvestingBaseView):
             data["relationships"] = {"harvester": {"data": {"type": "harvesters", "id": str(instance.harvester_id)}}}
         return data
 
-    @extend_schema(parameters=[
-        OpenApiParameter("filter[harvester]", int, description="List only: filter by harvester ID."),
-        OpenApiParameter("sort", str, description="List only: comma-separated brief fields; prefix - for descending order."),
-        OpenApiParameter("page[number]", int, description="List only: page number starting at 1."),
-        OpenApiParameter("page[size]", int, description="List only: page size from 1 to 100."),
-    ])
     def get(self, request, pk=None):
+        validate_query_parameters(
+            request.query_params,
+            allowed=() if pk is not None else {"sort", "page[number]", "page[size]"},
+            filter_names=() if pk is not None else {"harvester"},
+        )
         include_admin_details = request.user.is_authenticated and request.user.is_superuser
         queryset = models.AsynchronousHarvestingSession.objects.select_related("harvester")
         if "filter[harvester]" in request.query_params:
@@ -428,3 +441,20 @@ class HarvestingSessionView(HarvestingBaseView):
         rows, links, page = self._page(request, queryset)
         return Response({"jsonapi": {"version": "1.1"}, "links": links,
                          "data": [self._serialize(item, include_admin_details=include_admin_details) for item in rows], "meta": {"page": page}})
+
+
+class HarvestingSessionListView(HarvestingSessionView):
+    @extend_schema(parameters=[
+        OpenApiParameter("filter[harvester]", OpenApiTypes.INT, description="Positive harvester ID."),
+        sort_parameter(HarvestingSessionView.sort_fields, default="-started"),
+        *pagination_parameters(),
+    ])
+    def get(self, request):
+        return super().get(request)
+
+
+class HarvestingSessionDetailView(HarvestingSessionView):
+    def get(self, request, pk):
+        if request.query_params:
+            raise ValidationError({"query": "Harvesting session detail does not accept query parameters."})
+        return super().get(request, pk)

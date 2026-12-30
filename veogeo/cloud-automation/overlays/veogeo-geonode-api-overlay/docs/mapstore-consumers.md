@@ -7,19 +7,19 @@ prefijo de la API en el frontend no migra los contratos de los dos lados.
 
 | Ruta | Registro y función | Qué llevar al trabajo de MapStore |
 | --- | --- | --- |
-| `GET /api/v2/reqrules` | `geonode_mapstore_client.apps.run_setup_hooks` registra `RequestConfigurationView`; usa `RequestConfigurationRulesRegistry.get_rules(request)`. El cliente actual la pide desde `client/js/api/geonode/v2/constants.js` y las epics de seguridad. | Ruta legacy de MapStore. Se conserva mientras el cliente actual siga llamándola. |
-| `GET /api/v2/oidc/config` y `GET /api/v4/oidc/config` (barra opcional) | La **variante instalada** añade `geonode_mapstore_client.noxt.oidc.OIDCClientConfigView`. Lee `NOXT_MAPSTORE_OIDC_*` y las opciones de GeoServer Cloud. Devuelve solamente configuración pública y `Cache-Control: no-store`. El checkout auditado `b924e0b` no registra estas rutas. | Tratar ambas como parte de la variante GeoNoXT de MapStore. No sustituirlas por `/api/v4/userinfo/` ni por `/o/.well-known/openid-configuration/`: esos endpoints tienen otro contrato. Rastrear el consumidor en el bundle de la variante antes de renombrarlas. |
+| `GET /api/v2/reqrules` | `geonode_mapstore_client.apps.run_setup_hooks` registra `RequestConfigurationView`; usa `RequestConfigurationRulesRegistry.get_rules(request)`. | Ruta legacy de MapStore, aún registrada para consumidores externos. El cliente activo pide `/api/v4/reqrules/`. |
+| `GET /api/v2/oidc/config` y `GET /api/v4/oidc/config` (barra opcional) | La **variante instalada** añade `geonode_mapstore_client.noxt.oidc.OIDCClientConfigView`. Lee `NOXT_MAPSTORE_OIDC_*` y las opciones de GeoServer Cloud. Devuelve solamente configuración pública y `Cache-Control: no-store`. El checkout auditado `b924e0b` no registra estas rutas. | El cliente activo usa la ruta v4. La ruta v2 permanece por compatibilidad. No sustituirlas por `/api/v4/userinfo/` ni por `/o/.well-known/openid-configuration/`: esos endpoints tienen otro contrato. |
 | `/client/extensions` | `ExtensionsView`; URL de `extensionsRegistry` en `client/js/utils/AppUtils.js`. | Mantener bajo el namespace del cliente. Fuera del inventario `/api/*`. |
 | `/client/pluginsconfig` | `PluginsConfigView`; lo llama `client/js/api/geonode/config/index.js` al cargar la configuración de plugins. | Mantener bajo el namespace del cliente. Fuera del inventario `/api/*`. |
 | Inclusión de `/api/v2/` | El AppConfig de MapStore vuelve a incluir **el router importado de `geonode.api.urls`**. | Eliminar esa inclusión redundante en el cambio de MapStore cuando sus llamadas ya no dependan de ella. Las rutas duplicadas siguen siendo de GeoNode. |
 
-## Propiedad actual y dirección futura de `reqrules`
+## Propiedad de las rutas y migración de `reqrules`
 
 Las rutas ahora tienen propietarios distintos:
 
 - `/api/v2/reqrules` la registra MapStore en `run_setup_hooks`; la vista y
   `RequestConfigurationRulesRegistry` también pertenecen a
-  `geonode_mapstore_client`. El MapStore desplegado aún consume esta ruta.
+  `geonode_mapstore_client`. Se conserva como ruta de compatibilidad.
 - `/api/v4/reqrules/` usa `RequestRulesView` de
   `veogeo_geonode_api.request_rules`. La crea GeoNoXT con DRF; no importa la
   vista ni el registry de MapStore y sigue disponible si MapStore no está
@@ -29,15 +29,18 @@ Las rutas ahora tienen propietarios distintos:
   peticiones a `/api/v4/reqrules` sin barra redirigen a la ruta canónica con
   barra final; ambas formas llegan al mismo contrato GeoNoXT.
 - `/api/v2/oidc/config` y `/api/v4/oidc/config` usan la vista OIDC de la
-  variante GeoNoXT de MapStore. Sus datos describen la configuración pública
-  del cliente OIDC; no equivalen al perfil `/userinfo` ni al documento de
-  descubrimiento.
+  variante GeoNoXT de MapStore. El cliente activo consume v4. Sus datos
+  describen la configuración pública del cliente OIDC; no equivalen al perfil
+  `/userinfo` ni al documento de descubrimiento.
 
-No cambié las llamadas del frontend MapStore en este trabajo porque todavía
-falta verificar que sus consumidores y recursos sean compatibles con v4. Por
-eso `/api/v2/reqrules` y sus reglas v2 permanecen para el cliente actual. Una
-SPA autónoma u otro cliente puede usar desde ahora el endpoint y las reglas
-v4; la migración del frontend se decide aparte.
+El frontend MapStore de esta rama ya importa el adaptador
+`client/js/api/geonode/v4` en sus apps, epics, rutas y editores de recursos.
+También usa v4 para `reqrules`, OIDC config, userinfo, uploads, assets,
+metadata, groups, executions y recursos. La auditoría estática no encontró
+importaciones activas del módulo `client/js/api/geonode/v2` fuera del propio
+módulo de compatibilidad. Las fixtures de cliente verifican URLs, parámetros,
+JSON:API, relaciones, configuración separada y respuestas 204. La validación
+de runtime contra una instalación desplegada sigue pendiente.
 
 ### Razones
 
@@ -61,8 +64,9 @@ v4; la migración del frontend se decide aparte.
 - Implementar con DRF y documentar en OpenAPI. `reqrules` es configuración de
   solicitudes, no una colección de recursos; no necesita filtros ni un
   envelope JSON:API salvo que se decida un contrato distinto.
-- La llamada del frontend MapStore a v4 se hará después de comprobar qué
-  recursos puede migrar; este cambio de servidor no modifica sus consumidores.
+- La ruta v2 se conserva para clientes externos y versiones antiguas. La
+  migración descrita aquí corresponde al primer cliente MapStore; no autoriza
+  retirar rutas compartidas de GeoNode.
 - Probar v4 con y sin `geonode_mapstore_client` instalado, usuario autenticado
   y anónimo, regla deshabilitada, scopes de URL, expiración/refresh y reglas de
   extensiones. Comparar el comportamiento de v2 y v4; no exigir identidad de
@@ -87,16 +91,30 @@ familias, no presupone que cada constante tenga una llamada activa.
 
 | Familia consumida | Destino y cambio |
 | --- | --- |
-| `resources`, `datasets`, `documents`, `maps`, `geoapps` | Colecciones y detalles v4. Cambiar el adaptador de payload: JSON:API `data[].id`, `attributes` y `relationships`; para mapa/GeoApp, `/{id}/configuration/` entrega el blob separado. |
-| `resource_types`, `favorites`, `approved`, `published`, `featured` | `/resource-types/`, `/favorites/` y filtros explícitos de `/resources/`. Las respuestas y los contadores no conservan el wrapper v2. |
-| `users`, `owners`, `groups`, `categories`, `keywords`, `regions` | Colecciones homónimas, salvo owners: `/users/?filter[owners-only]=true`. Respetar el ID de GroupProfile en las relaciones de grupos; nunca enviar el ID de `auth.Group`. |
-| `facets` | `/facets/` y `/facets/{name}/`; convertir filtros por recurso, flags y paginación. Usar las listas declaradas `ids`, `alternates`, `subtypes`, `resource-types` y `type`. |
-| `executionrequest` y estado de importación | `/executions/` y `/executions/{uuid}/status/`. Leer el identificador y el estado desde `data`. |
-| `uploads` | `POST /uploads/upload/` bajo v4, más `/uploads/limits/`. El cliente también puede consumir rutas HTML y utilidades de subida; revisar el URL concreto antes de sustituir. |
-| `metadata` | Subrutas de schema, instances, sparse y options. Reemplazar `include[]` / `exclude[]` en la consulta de recurso de `metadata.js` por `fields[resources]` donde corresponda. |
-| `assets` | `/assets/` y `/resources/{id}/assets/`; respetar las rutas de descarga y el nuevo envelope. |
-| `userinfo` | `/userinfo/` de v4. Entrega claims y no reenvía el token de acceso; la sesión OIDC del SPA sigue siendo responsabilidad del cliente. |
+| `resources`, `datasets`, `documents`, `maps`, `geoapps` | Migrado a colecciones y detalles v4. El adaptador convierte JSON:API `data[].id`, `attributes` y `relationships`; incluye relaciones de ejecución del usuario autenticado para el seguimiento de operaciones. Mapa/GeoApp carga el blob separado desde `/{id}/configuration/`. |
+| `resource_types`, `favorites`, `approved`, `published`, `featured` | Migrado a `/resource-types/`, `/favorites/` y filtros explícitos de `/resources/`. La UI recibe su forma compatible desde el adaptador. |
+| `users`, `owners`, `groups`, `categories`, `keywords`, `regions` | Migrado a colecciones v4; owners usa `/users/?filter[owners-only]=true`. Las relaciones de grupos conservan el ID de GroupProfile; el adaptador no envía el ID de `auth.Group`. |
+| `facets` | Migrado a `/facets/` y `/facets/{name}/`; el cliente traduce filtros por recurso, flags y paginación a la gramática v4. |
+| `executionrequest` y estado de importación | Migrado a `/executions/` y `/executions/{uuid}/status/`; el adaptador lee identificador y estado desde `data`. Los recursos usan `include=executions` para que Operation y ExecutionTracker reanuden procesos del usuario actual después de navegar o recargar. |
+| `uploads` | `POST /uploads/upload/` y `/uploads/limits/` usan v4; las utilidades HTML del uploader siguen siendo rutas del cliente. |
+| `metadata` | Migrado a schema, instances, sparse y options v4; el editor lee las opciones JSON:API y usa `fields[resources]` en los recursos. |
+| `assets` | Migrado a `/assets/` y `/resources/{id}/assets/`; el cliente usa las rutas v4 de descarga y maneja el 204 de eliminación. |
+| `userinfo`, `reqrules`, OIDC config | El cliente activo usa rutas v4. `userinfo` no reenvía el token de acceso; `reqrules` conserva el contrato para Bearer y OIDC config mantiene su forma pública específica. |
 
-Para cada consumidor, registrar método, query real y campos leídos.
-Ejecutar con un usuario autorizado y otro que no deba ver el recurso.
-Solo entonces marcarlo migrado y retirar el equivalente legacy.
+La revisión profunda encontró un consumidor indirecto que no aparecía en el
+primer escaneo de imports: `MapStore2/web/client/api/GeoNode.js`. El servicio
+de catálogo de MapStore lo usaba para buscar y resolver recursos por tipo; el
+formulario de filtros lo usaba para cargar la configuración de facetas y sus
+temas. Ambos flujos ahora delegan a los adaptadores de v4 del cliente mediante
+`veogeo/patches/mapstore-geonode-api-v4.patch`, y la persistencia obtiene las
+facetas directamente del adaptador v4. Se conserva la forma que MapStore
+consume, se usa el `baseUrl` de cada servicio y se traducen su paginación por
+offset y los filtros seleccionados a la gramática de v4.
+
+Las fixtures del cliente cubren URLs y parámetros de catálogo/facetas,
+paginación, JSON:API, relaciones, configuración separada y valores de faceta
+seleccionados con conteo cero. El escaneo estático actual no encuentra
+solicitudes activas a `/api/v1/` o `/api/v2/` fuera del módulo explícito de
+compatibilidad v2. La validación contra la instalación desplegada sigue
+pendiente; los endpoints legacy se mantienen para consumidores externos hasta
+revisar su uso.

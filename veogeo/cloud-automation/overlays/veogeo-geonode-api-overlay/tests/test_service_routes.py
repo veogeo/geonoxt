@@ -31,6 +31,30 @@ class IdentityServiceTests(SimpleTestCase):
         self.assertEqual(response.data, {"active": False})
         self.assertEqual(response["Cache-Control"], "no-store")
 
+    @override_settings(VEOGEO_API_V4_IDENTITY_SERVICE_KEY="test-service-key")
+    def test_identity_collection_uses_common_page_parameters_and_keeps_page_alias(self):
+        url = reverse("veogeo_identity_v4:service-users")
+        queryset = MagicMock()
+        queryset.__getitem__.return_value = []
+        manager = MagicMock()
+        manager.filter.return_value.order_by.return_value.prefetch_related.return_value = queryset
+        model = SimpleNamespace(objects=manager)
+        with patch.object(service, "get_user_model", return_value=model):
+            request = APIRequestFactory().get(
+                url, {"page[number]": 2, "page[size]": 3}, HTTP_X_GEONODE_IDENTITY_KEY="test-service-key",
+            )
+            response = resolve(url).func(request)
+            self.assertEqual(response.status_code, 200)
+            queryset.__getitem__.assert_called_once_with(slice(3, 6))
+
+            queryset.__getitem__.reset_mock()
+            request = APIRequestFactory().get(
+                url, {"page": 2}, HTTP_X_GEONODE_IDENTITY_KEY="test-service-key",
+            )
+            response = resolve(url).func(request)
+            self.assertEqual(response.status_code, 200)
+            queryset.__getitem__.assert_called_once_with(slice(100, 200))
+
 
 class OperationsTests(SimpleTestCase):
     def setUp(self):

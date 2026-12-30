@@ -2,15 +2,14 @@ from urllib.parse import urlencode
 
 from django.db import transaction
 from django.http import Http404
+from drf_spectacular.utils import extend_schema
 from geonode.resource.models import ExecutionRequest
 from rest_framework.exceptions import APIException, ValidationError
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from veogeo_geonode_api.http import JSONAPIErrorMixin, JSONAPIRenderer
-
-PAGE_SIZE = 25
-MAX_PAGE_SIZE = 100
+from veogeo_geonode_api.parameters import DEFAULT_PAGE_SIZE as PAGE_SIZE, filter_parameters, pagination_parameters, parse_page, validate_query_parameters
 
 
 def _serialize(instance):
@@ -32,20 +31,31 @@ class ExecutionListView(JSONAPIErrorMixin, APIView):
     permission_classes = [IsAuthenticated]
     renderer_classes = [JSONAPIRenderer]
 
+    @extend_schema(parameters=[
+        *filter_parameters({"resource", "action"}, {
+            "resource": "Positive numeric GeoNode resource ID.",
+            "action": "Exact GeoNode execution action, such as upload or document_upload.",
+        }),
+        *pagination_parameters(),
+    ])
     def get(self, request):
+        validate_query_parameters(
+            request.query_params,
+            allowed={"page[number]", "page[size]"},
+            filter_names={"resource", "action"},
+        )
         queryset = ExecutionRequest.objects.filter(user=request.user).order_by("created", "exec_id")
         resource_id = request.query_params.get("filter[resource]")
         if resource_id is not None:
             if not resource_id.isascii() or not resource_id.isdecimal() or not 1 <= len(resource_id) <= 18:
                 raise ValidationError({"filter[resource]": "Use a numeric resource ID."})
             queryset = queryset.filter(geonode_resource_id=int(resource_id))
-        try:
-            number = int(request.query_params.get("page[number]", "1"))
-            size = int(request.query_params.get("page[size]", str(PAGE_SIZE)))
-        except ValueError as error:
-            raise ValidationError({"page": "page[number] and page[size] must be integers."}) from error
-        if number < 1 or size < 1 or size > MAX_PAGE_SIZE:
-            raise ValidationError({"page": f"page[number] must be positive and page[size] must be between 1 and {MAX_PAGE_SIZE}."})
+        action = request.query_params.get("filter[action]")
+        if action is not None:
+            if not action or len(action) > 128 or "\x00" in action:
+                raise ValidationError({"filter[action]": "Use a nonempty execution action of at most 128 characters."})
+            queryset = queryset.filter(action=action)
+        number, size = parse_page(request.query_params, default_size=PAGE_SIZE)
         total = queryset.count()
         items = list(queryset[(number - 1) * size:number * size])
         pages = max(1, (total + size - 1) // size)
@@ -83,6 +93,7 @@ class ExecutionView(JSONAPIErrorMixin, APIView):
             raise Http404 from error
 
     def get(self, request, pk):
+        validate_query_parameters(request.query_params)
         instance = self._get(request, pk)
         return Response({"jsonapi": {"version": "1.1"}, "data": _serialize(instance)})
 

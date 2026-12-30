@@ -9,10 +9,8 @@ from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from veogeo_geonode_api.http import JSONAPIErrorMixin, JSONAPIRenderer
+from veogeo_geonode_api.parameters import DEFAULT_PAGE_SIZE as PAGE_SIZE, parse_page, validate_query_parameters
 from veogeo_geonode_api.query import IDS_FILTER, filter_ids
-
-PAGE_SIZE = 25
-MAX_PAGE_SIZE = 100
 
 
 class StyleView(JSONAPIErrorMixin, APIView):
@@ -20,6 +18,7 @@ class StyleView(JSONAPIErrorMixin, APIView):
 
     permission_classes = [AllowAny]
     renderer_classes = [JSONAPIRenderer]
+    openapi_filter_fields = {"ids", "id", "title", "name", "layer", "dataset"}
 
     def get_queryset(self, request):
         queryset = Style.objects.filter(
@@ -55,6 +54,11 @@ class StyleView(JSONAPIErrorMixin, APIView):
         }
 
     def get(self, request, pk=None):
+        validate_query_parameters(
+            request.query_params,
+            allowed=() if pk is not None else {"page[number]", "page[size]"},
+            filter_names={"id", "ids", "title", "name", "layer", "dataset"},
+        )
         request._api_v4_visible_dataset_ids = set(
             get_resources_with_perms(request.user).filter(
                 polymorphic_ctype__model="dataset"
@@ -90,13 +94,7 @@ class StyleView(JSONAPIErrorMixin, APIView):
                 raise Http404 from error
             return Response({"jsonapi": {"version": "1.1"}, "data": self.serialize(request, style, include_body=True)})
 
-        try:
-            number = int(request.query_params.get("page[number]", "1"))
-            size = int(request.query_params.get("page[size]", str(PAGE_SIZE)))
-        except ValueError as error:
-            raise ValidationError({"page": "page[number] and page[size] must be integers."}) from error
-        if number < 1 or size < 1 or size > MAX_PAGE_SIZE:
-            raise ValidationError({"page": f"page[number] must be positive and page[size] must be 1-{MAX_PAGE_SIZE}."})
+        number, size = parse_page(request.query_params, default_size=PAGE_SIZE)
         total = queryset.count()
         items = list(queryset[(number - 1) * size:number * size])
         pages = max(1, (total + size - 1) // size)

@@ -7,9 +7,10 @@ from unittest.mock import MagicMock, patch
 from django.test import SimpleTestCase
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.urls import resolve, reverse
-from rest_framework.exceptions import ValidationError
+from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.test import APIRequestFactory, force_authenticate
 from geonode.base.models import ResourceBase
+from geonode.groups.models import GroupProfile
 from veogeo_geonode_api_resources import tasks
 from veogeo_geonode_api_resources.api.v4 import actions, grants, imports, subtype
 from veogeo_geonode_api_resources.api.v4.views import ResourceView
@@ -151,6 +152,140 @@ class ResourceRoutesTests(SimpleTestCase):
         excluded = set(full_clean.call_args.kwargs["exclude"])
         self.assertIn("date_type", excluded)
         self.assertIn("csw_type", excluded)
+
+    def test_group_relationship_uses_profile_id_then_maps_to_backing_group_id(self):
+        profile_queryset = MagicMock()
+        profile_queryset.filter.return_value.distinct.return_value = profile_queryset
+        profile_queryset.get.return_value = SimpleNamespace(group_id=91)
+        payload = {"data": {
+            "type": "resources", "id": "21",
+            "relationships": {"group": {"data": {"type": "groups", "id": "24"}}},
+        }}
+        with patch.object(GroupProfile.objects, "all", return_value=profile_queryset):
+            changes = ResourceView._metadata_payload(
+                payload, SimpleNamespace(pk=21), partial=True, user=self.user,
+            )
+        self.assertEqual(changes, {"group_id": 91})
+        profile_queryset.get.assert_called_once_with(pk=24)
+
+    def test_included_group_logo_failure_does_not_break_resource_serialization(self):
+        class BrokenLogo:
+            @property
+            def url(self):
+                raise OSError("synthetic missing storage object")
+
+        group = SimpleNamespace(
+            pk=24, title="Synthetic group", slug="synthetic", description="", email="", access="public",
+            logo=BrokenLogo(),
+        )
+        instance = SimpleNamespace(
+            group=SimpleNamespace(groupprofile=group), group_id=91,
+            owner_id=None, category_id=None, keywords=MagicMock(), tkeywords=MagicMock(), regions=MagicMock(),
+            license_id=None, restriction_code_type_id=None, spatial_representation_type_id=None,
+        )
+        instance.keywords.all.return_value = []
+        instance.tkeywords.all.return_value = []
+        instance.regions.all.return_value = []
+        request = SimpleNamespace(query_params={"include": "group"}, build_absolute_uri=lambda value: value)
+
+        included = ResourceView.included(request, [instance])
+
+        self.assertEqual(included[0]["id"], "24")
+        self.assertIsNone(included[0]["attributes"]["logo-url"])
+
+    def test_resource_execution_include_is_user_scoped_and_uses_v4_status_urls(self):
+        from uuid import UUID
+
+        execution = SimpleNamespace(
+            exec_id=UUID("5b211d5d-1e14-4ff5-9d35-ccf3f08d3178"),
+            user_id=7, user=SimpleNamespace(username="synthetic-user"), status="running",
+            func_name="import_resource", created=None, finished=None, last_updated=None,
+            input_params={"uuid": ""}, output_params={}, geonode_resource_id=24,
+            step="import", log="", name="Synthetic upload", action="upload", tasks={},
+        )
+        instance = SimpleNamespace(
+            pk=24, uuid=UUID("f7118f06-2de1-4bef-83fb-4275ff1b1164"),
+            group=None, group_id=None, owner=None, owner_id=None, category=None, category_id=None,
+            keywords=MagicMock(), tkeywords=MagicMock(), regions=MagicMock(), license=None, license_id=None,
+            restriction_code_type=None, restriction_code_type_id=None,
+            spatial_representation_type=None, spatial_representation_type_id=None,
+        )
+        instance.keywords.all.return_value = []
+        instance.tkeywords.all.return_value = []
+        instance.regions.all.return_value = []
+        request = SimpleNamespace(
+            user=self.user,
+            query_params={"include": "executions"},
+            build_absolute_uri=lambda path: f"https://catalog.example{path}",
+        )
+        status_path = reverse("veogeo_executions_v4:execution-status", kwargs={"pk": execution.exec_id})
+        with patch.object(ResourceView, "_resource_executions", return_value=[execution]) as get_executions:
+            included = ResourceView.included(request, [instance])
+
+        get_executions.assert_called_once_with(request, instance)
+        self.assertEqual(len(included), 1)
+        self.assertEqual(included[0]["type"], "executions")
+        self.assertEqual(included[0]["id"], str(execution.exec_id))
+        self.assertEqual(included[0]["attributes"]["function-name"], "import_resource")
+        self.assertEqual(included[0]["attributes"]["status-url"], f"https://catalog.example{status_path}")
+
+    def test_resource_execution_include_adds_jsonapi_relationship_linkage(self):
+        from uuid import UUID
+
+        execution = SimpleNamespace(exec_id=UUID("5b211d5d-1e14-4ff5-9d35-ccf3f08d3178"))
+        instance = MagicMock()
+        instance.pk = 24
+        instance.uuid = UUID("f7118f06-2de1-4bef-83fb-4275ff1b1164")
+        instance.polymorphic_ctype.model = "dataset"
+        instance.get_real_instance.return_value = SimpleNamespace(
+            subtype=None, resource_type="dataset", name="synthetic", alternate="synthetic", has_time=False,
+        )
+        instance.ll_bbox_polygon = None
+        instance.group_id = None
+        instance.group = None
+        instance.owner_id = None
+        instance.owner = None
+        instance.category_id = None
+        instance.category = None
+        instance.license_id = None
+        instance.license = None
+        instance.restriction_code_type_id = None
+        instance.restriction_code_type = None
+        instance.spatial_representation_type_id = None
+        instance.spatial_representation_type = None
+        instance.thumbnail_url = None
+        instance.thumbnail_path = None
+        instance.keywords.all.return_value = []
+        instance.tkeywords.all.return_value = []
+        instance.regions.all.return_value = []
+        request = SimpleNamespace(
+            user=SimpleNamespace(is_authenticated=False),
+            query_params={"include": "executions"},
+            build_absolute_uri=lambda path: f"https://catalog.example{path}",
+        )
+        with (
+            patch.object(ResourceView, "_resource_executions", return_value=[execution]) as get_executions,
+            patch.object(ResourceView, "_download_urls", return_value=[]),
+            patch.object(ResourceView, "_links", return_value=[]),
+            patch("veogeo_geonode_api_resources.api.v4.views.resource_manager_registry") as manager_registry,
+        ):
+            manager_registry.get_for_instance.return_value.user_can_copy.return_value = False
+            serialized = ResourceView().serialize(request, instance)
+
+        get_executions.assert_called_once_with(request, instance)
+        self.assertEqual(serialized["relationships"]["executions"]["data"], [{
+            "type": "executions", "id": str(execution.exec_id),
+        }])
+
+    def test_resource_flag_requires_its_specific_permission(self):
+        request = SimpleNamespace(user=self.user)
+        resource = SimpleNamespace(get_self_resource=lambda: "resource")
+        with patch.object(actions.permissions_registry, "user_has_perm", return_value=False) as has_perm:
+            with self.assertRaises(PermissionDenied):
+                ResourceView._check_metadata_permissions(request, resource, {"is_published": True})
+        has_perm.assert_called_once_with(
+            self.user, "resource", "publish_resourcebase", include_virtual=True,
+        )
 
     def test_iso_download_has_xml_media_type(self):
         url, handler, kwargs = self.endpoint("resource-iso-metadata", pk=21)

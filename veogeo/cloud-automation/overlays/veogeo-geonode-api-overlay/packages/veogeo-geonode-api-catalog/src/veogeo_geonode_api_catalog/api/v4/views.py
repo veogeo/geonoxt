@@ -23,10 +23,8 @@ from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from veogeo_geonode_api.http import JSONAPIErrorMixin, JSONAPIRenderer
-from veogeo_geonode_api.query import IDS_FILTER, filter_ids
-
-DEFAULT_PAGE_SIZE = 50
-MAX_PAGE_SIZE = 200
+from veogeo_geonode_api.parameters import DEFAULT_PAGE_SIZE, parse_boolean, parse_page, validate_query_parameters
+from veogeo_geonode_api.query import IDS_FILTER, filter_ids, parse_sort_fields
 
 
 class CatalogReadView(JSONAPIErrorMixin, APIView):
@@ -42,6 +40,19 @@ class CatalogReadView(JSONAPIErrorMixin, APIView):
 
     def get_queryset(self):
         return self.model.objects.all()
+
+    def get_openapi_query_parameters(self):
+        from veogeo_geonode_api.parameters import filter_parameters, sort_parameter
+
+        filters = {"ids", *self.filter_fields}
+        if self.search_fields:
+            filters.add("search")
+        if self.count_relation:
+            filters.update({"resource-type", "resource-title", "with-resources"})
+        parameters = filter_parameters(filters)
+        if self.ordering_fields:
+            parameters.append(sort_parameter(self.ordering_fields, default=",".join(self.default_ordering)))
+        return parameters
 
     def resource_counts(self, request, object_ids):
         if not self.count_relation or not object_ids:
@@ -59,6 +70,16 @@ class CatalogReadView(JSONAPIErrorMixin, APIView):
         return {row[self.count_relation]: row["total"] for row in counts}
 
     def filtered_queryset(self, request):
+        filter_names = {"ids", *self.filter_fields}
+        if self.search_fields:
+            filter_names.add("search")
+        if self.count_relation:
+            filter_names.update({"resource-type", "resource-title", "with-resources"})
+        validate_query_parameters(
+            request.query_params,
+            allowed={"sort", "page[number]", "page[size]"},
+            filter_names=filter_names,
+        )
         queryset = self.get_queryset()
         filters = {}
         resource_filters = {"filter[resource-type]", "filter[resource-title]"}
@@ -67,7 +88,11 @@ class CatalogReadView(JSONAPIErrorMixin, APIView):
                 if key.startswith("filter"):
                     raise ValidationError({key: "Use filter[field]=value."})
                 continue
-            if key in resource_filters or key == IDS_FILTER:
+            if key in resource_filters:
+                if not self.count_relation:
+                    raise ValidationError({key: "Resource association filters are not supported for this collection."})
+                continue
+            if key == IDS_FILTER:
                 continue
             name = key[7:-1]
             if name == "search":
@@ -96,8 +121,7 @@ class CatalogReadView(JSONAPIErrorMixin, APIView):
 
         with_resources = request.query_params.get("filter[with-resources]")
         if with_resources is not None:
-            if with_resources.lower() not in {"true", "false"}:
-                raise ValidationError({"filter[with-resources]": "Use true or false."})
+            with_resources = parse_boolean(with_resources, key="filter[with-resources]")
             if not self.count_relation:
                 raise ValidationError({"filter[with-resources]": "This resource does not have resource counts."})
             resource_filter_options = {
@@ -110,10 +134,10 @@ class CatalogReadView(JSONAPIErrorMixin, APIView):
                 .values(self.count_relation)
                 .distinct()
             )
-            queryset = queryset.filter(pk__in=related_ids) if with_resources.lower() == "true" else queryset.exclude(pk__in=related_ids)
+            queryset = queryset.filter(pk__in=related_ids) if with_resources else queryset.exclude(pk__in=related_ids)
 
         ordering = request.query_params.get("sort")
-        fields = ordering.split(",") if ordering else list(self.default_ordering)
+        fields = parse_sort_fields(ordering, default=",".join(self.default_ordering))
         if not fields:
             fields = ["pk"]
         validated = []
@@ -138,13 +162,7 @@ class CatalogReadView(JSONAPIErrorMixin, APIView):
             counts = self.resource_counts(request, [instance.pk])
             return Response({"jsonapi": {"version": "1.1"}, "data": self.serialize_resource(instance, counts.get(instance.pk, 0))})
 
-        try:
-            page = int(request.query_params.get("page[number]", "1"))
-            page_size = int(request.query_params.get("page[size]", str(DEFAULT_PAGE_SIZE)))
-        except ValueError as error:
-            raise ValidationError({"page": "page[number] and page[size] must be integers."}) from error
-        if page < 1 or page_size < 1 or page_size > MAX_PAGE_SIZE:
-            raise ValidationError({"page": f"page[number] must be positive and page[size] must be between 1 and {MAX_PAGE_SIZE}."})
+        page, page_size = parse_page(request.query_params, default_size=DEFAULT_PAGE_SIZE)
 
         total = queryset.count()
         start = (page - 1) * page_size
