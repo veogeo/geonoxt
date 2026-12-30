@@ -40,7 +40,17 @@ metadata, groups, executions y recursos. La auditoría estática no encontró
 importaciones activas del módulo `client/js/api/geonode/v2` fuera del propio
 módulo de compatibilidad. Las fixtures de cliente verifican URLs, parámetros,
 JSON:API, relaciones, configuración separada y respuestas 204. La validación
-de runtime contra una instalación desplegada sigue pendiente.
+de runtime pasó después del despliegue. Chrome abrió mapas, GeoStories,
+dashboards y el catálogo; el visor de `/catalogue/#/document/62` dibujó un PDF
+con píxeles visibles y el dataset 54 abrió el diálogo de exportación con
+GeoPackage, GeoParquet, FlatGeobuf, JSON-FG, KMZ, Shapefile, CSV y Excel.
+
+Una traza de red de Chromium en esa página de documento observó
+`/api/v4/oidc/config/`, `/api/v4/`, `/api/v4/reqrules/`,
+`/api/v4/documents/62/`, `/api/v4/resources/62/configuration/`,
+`/api/v4/assets/37/link` y `/api/v4/resources/62/thumbnail/`; no observó
+solicitudes a `/api/v2/`. El `download-url` apunta al recurso inline v4; sus
+1,215 bytes coinciden con el PDF del único miembro de `/api/v4/assets/37/download`.
 
 La migración de primera parte se fusionó en GeoNoXT MapStore `cn-vg` como
 PR #45, merge `c1dcd1316cc17731827ff3aca2b0f64c9252039d`. El workflow de
@@ -48,9 +58,13 @@ publicación de la wheel está alineado con `cn-vg` y terminó correctamente en
 Actions run `52735041143`. La wheel
 `mapstore-client-5.1.0.dev0-c1dcd1316cc1` (SHA-256
 `1e2f7f037569cff4051343d7fe91eeaaf965222a4c7c6f4302915a10eff4388c`) ya está
-fijada en `environment.lock.json` y en el Dockerfile de Cloud Run. Falta que
-el PR de GeoNoXT pase su build con ese artefacto, se despliegue y se valide en
-runtime; la revisión activa todavía no acredita el nuevo cliente.
+fijada en `environment.lock.json` y en el Dockerfile. GeoNoXT PR #459 pasó
+118 pruebas contractuales y se desplegó en Actions run `52761346311`, revisión
+`geonoxt-dev-geonode-00179-l4c`, con la imagen
+`sha256:bbf04711abf8ff6e57a4d5119777b7286891c75b6194b54aeaabb9381ae7ce77`.
+El runtime check de Chrome pasó. El código v2 permanece para compatibilidad
+con consumidores externos; este check cubre el flujo de primera parte y no
+prueba que no existan consumidores externos.
 
 ### Razones
 
@@ -82,9 +96,10 @@ runtime; la revisión activa todavía no acredita el nuevo cliente.
   extensiones. Comparar el comportamiento de v2 y v4; no exigir identidad de
   clase una vez que v4 tenga implementación propia.
 
-La implementación del servidor está en este cambio y el seguimiento del
-contrato permanece en el issue #435. La revisión del resto de APIs propias de
-MapStore está separada de esta implementación.
+La implementación del servidor está en este cambio. Los issues #433 y #435 se
+cerraron después de verificar el contrato v4 desplegado; las rutas legacy se
+conservan para compatibilidad externa. La revisión del resto de APIs propias
+de MapStore está separada de esta implementación.
 
 Las páginas `/catalogue/`, `/metadata/{id}`, `/metadata/{id}/embed`,
 `/datasets`, `/maps`, `/documents`, `/geostories` y `/dashboards`
@@ -123,8 +138,8 @@ offset y los filtros seleccionados a la gramática de v4.
 
 Las fixtures del cliente cubren URLs y parámetros de catálogo/facetas,
 paginación, JSON:API, relaciones, configuración separada y valores de faceta
-seleccionados con conteo cero. El escaneo estático actual no encuentra
-solicitudes activas a `/api/v1/` o `/api/v2/` fuera del módulo explícito de
-compatibilidad v2. La validación contra la instalación desplegada sigue
-pendiente; los endpoints legacy se mantienen para consumidores externos hasta
-revisar su uso.
+seleccionados con conteo cero. El escaneo estático no encuentra solicitudes
+activas a `/api/v1/` o `/api/v2/` fuera del módulo explícito de compatibilidad
+v2. El flujo desplegado de primera parte se verificó en Chrome y en una traza
+CDP posterior al despliegue; eso no prueba que no haya consumidores externos.
+Los endpoints legacy siguen disponibles hasta revisar su uso.
