@@ -1,7 +1,7 @@
 # Cloud delivery instructions
 
 - Read README.md and environment.lock.json before changing release inputs.
-- Work through PRs targeting cn-vg in the three VeoGeo repositories.
+- Work through PRs targeting apiv4 in the three VeoGeo repositories.
 - Use GitHub Actions for builds and deployment. Do not run Compose or Cloud Build.
 - Preserve upstream source and user changes. Put product changes in maintained
   overlays and ordered patches. Check materialized source and source cleanliness.

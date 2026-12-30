@@ -1,0 +1,324 @@
+diff --git a/geonode/groups/templates/groups/category_list.html b/geonode/groups/templates/groups/category_list.html
+--- a/geonode/groups/templates/groups/category_list.html
++++ b/geonode/groups/templates/groups/category_list.html
+@@ -24,7 +24,7 @@
+ {% block extra_script %}
+ {{ block.super }}
+   <script type="text/javascript">
+-  SEARCH_URL = '{% url 'api_dispatch_list' api_name='api' resource_name='groupcategory' %}'
++  SEARCH_URL = '/api/v4/group-categories/'
+   </script>
+   {% with include_spatial='false' %}
+   {% include 'search/search_scripts.html' %}
+diff --git a/geonode/groups/templates/groups/group_list.html b/geonode/groups/templates/groups/group_list.html
+--- a/geonode/groups/templates/groups/group_list.html
++++ b/geonode/groups/templates/groups/group_list.html
+@@ -24,7 +24,7 @@
+ {% block extra_script %}
+ {{ block.super }}
+   <script type="text/javascript">
+-  SEARCH_URL = '{% url 'api_dispatch_list' api_name='api' resource_name='group_profile' %}'
++  SEARCH_URL = '/api/v4/groups/'
+   </script>
+   {% with include_spatial='false' %}
+   {% include 'search/search_scripts.html' %}
+diff --git a/geonode/groups/models.py b/geonode/groups/models.py
+--- a/geonode/groups/models.py
++++ b/geonode/groups/models.py
+@@ -241,5 +241,15 @@
+     @property
+     def logo_url(self):
+-        _default_group_logo_url = static(settings.GROUP_LOGO_URL)
++        _configured_group_logo_url = settings.GROUP_LOGO_URL
++        try:
++            if not _configured_group_logo_url.startswith(("http://", "https://", "//")):
++                _configured_group_logo_url = _configured_group_logo_url.removeprefix(settings.STATIC_URL).lstrip("/")
++            _default_group_logo_url = static(_configured_group_logo_url)
++        except Exception as e:
++            logger.debug(e)
++            if _configured_group_logo_url.startswith(("http://", "https://", "//")):
++                _default_group_logo_url = _configured_group_logo_url
++            else:
++                _default_group_logo_url = f"{settings.STATIC_URL.rstrip('/')}/{_configured_group_logo_url.lstrip('/')}"
+         try:
+             _base_path = os.path.split(self.logo.path)[0]
+diff --git a/geonode/groups/templates/groups/groupcategory_detail.html b/geonode/groups/templates/groups/groupcategory_detail.html
+--- a/geonode/groups/templates/groups/groupcategory_detail.html
++++ b/geonode/groups/templates/groups/groupcategory_detail.html
+@@ -41,7 +41,7 @@
+ {% block extra_script %}
+ {{ block.super.super }}
+   <script type="text/javascript">
+-  SEARCH_URL = '{% url 'api_dispatch_list' api_name='api' resource_name='groups' %}'+ '?group_profile__categories__slug='+ '{{ object.slug }}';
++  SEARCH_URL = '/api/v4/groups/?filter[category]=' + encodeURIComponent('{{ object.slug|escapejs }}');
+   </script>
+   {% with include_spatial='false' %}
+   {% include 'search/search_scripts.html' %}
+diff --git a/geonode/static/geonode/js/search/search.js b/geonode/static/geonode/js/search/search.js
+--- a/geonode/static/geonode/js/search/search.js
++++ b/geonode/static/geonode/js/search/search.js
+@@ -14,6 +14,125 @@
+         }
+     });
+-
++
++    function v4GroupCollection(url) {
++        if (url.indexOf('/api/v4/group-categories/') !== -1) {
++            return 'group-categories';
++        }
++        if (url.indexOf('/api/v4/groups/') !== -1) {
++            return 'groups';
++        }
++        return null;
++    }
++
++    function v4GroupParams(params, collection) {
++        var source = angular.copy(params || {});
++        var maximum = collection === 'groups' ? 100 : 200;
++        var pageSize = parseInt(source['page[size]'] || source.limit || CLIENT_RESULTS_LIMIT, 10);
++        if (isNaN(pageSize) || pageSize < 1) {
++            pageSize = collection === 'groups' ? 20 : 50;
++        }
++        pageSize = Math.min(pageSize, maximum);
++        var offset = parseInt(source.offset || 0, 10);
++        if (isNaN(offset) || offset < 0) {
++            offset = 0;
++        }
++
++        var result = {
++            'page[size]': pageSize,
++            'page[number]': source['page[number]'] || Math.floor(offset / pageSize) + 1
++        };
++        angular.forEach(source, function (value, key) {
++            if (key === 'page[number]' || key === 'page[size]' || key === 'limit' || key === 'offset') {
++                return;
++            }
++            if (key === 'order_by') {
++                result.sort = value;
++                return;
++            }
++            if (key === 'type' && collection === 'group-categories') {
++                result['filter[resource-type]'] = value;
++                return;
++            }
++            if ((key === 'name__icontains' || key === 'title__icontains') && collection === 'groups') {
++                result['filter[search]'] = value;
++                return;
++            }
++            if (key === 'name__icontains' && collection === 'group-categories') {
++                result['filter[name]'] = value;
++                return;
++            }
++            if (key === 'title__icontains' && collection === 'group-categories') {
++                result['filter[resource-title]'] = value;
++                return;
++            }
++            if (collection === 'groups' && key === 'name') {
++                result['filter[slug]'] = value;
++                return;
++            }
++            if (collection === 'groups' && key === 'title') {
++                result['filter[title]'] = value;
++                return;
++            }
++            if (collection === 'group-categories' && key === 'name') {
++                result['filter[name]'] = value;
++                return;
++            }
++            if (collection === 'groups' &&
++                (key === 'group_profile__categories__slug' || key === 'categories__slug__in')) {
++                var categorySlugs = angular.isArray(value) ? value : String(value).split(',');
++                result['filter[category-slugs]'] = categorySlugs.join(',');
++                return;
++            }
++            if (key === 'slug') {
++                result['filter[slug]'] = value;
++                return;
++            }
++            if (key.indexOf('filter[') === 0 || key === 'sort') {
++                result[key] = value;
++            }
++        });
++        return result;
++    }
++
++    function normalizeV4GroupResource(resource, collection) {
++        var attributes = resource.attributes || {};
++        if (collection === 'group-categories') {
++            return {
++                id: resource.id,
++                name: attributes.name,
++                slug: attributes.slug,
++                description: attributes.description,
++                member_count: attributes['group-count'],
++                resource_counts: attributes['resource-counts'],
++                detail_url: attributes['detail-url']
++            };
++        }
++
++        var profile = {
++            id: resource.id,
++            title: attributes.title,
++            slug: attributes.slug,
++            description: attributes.description,
++            email: attributes.email,
++            access: attributes.access,
++            member_count: attributes['member-count'],
++            manager_count: attributes['manager-count'],
++            logo_url: attributes['logo-url'],
++            detail_url: attributes['detail-url']
++        };
++        return {
++            id: resource.id,
++            name: profile.slug,
++            title: profile.title,
++            description: profile.description,
++            email: profile.email,
++            member_count: profile.member_count,
++            manager_count: profile.manager_count,
++            logo_url: profile.logo_url,
++            detail_url: profile.detail_url,
++            group_profile: profile
++        };
++    }
++
+     // Used to set the class of the filters based on the url parameters
+     module.set_initial_filters_from_query = function (data, url_query, filter_param) {
+         for (var i = 0; i < data.length; i++) {
+@@ -51,11 +170,39 @@
+     // Load group categories
+     module.load_group_categories = function ($http, $rootScope, $location) {
+         var params = typeof FILTER_TYPE == 'undefined' ? {} : {'type': FILTER_TYPE};
+-        $http.get(GROUP_CATEGORIES_ENDPOINT, {params: params}).then(successCallback, errorCallback);
++        var collection = v4GroupCollection(GROUP_CATEGORIES_ENDPOINT);
++        if (collection) {
++            var requestParams = v4GroupParams(params, collection);
++            requestParams['page[size]'] = 100;
++            requestParams['page[number]'] = 1;
++            loadV4Page(requestParams, []);
++        } else {
++            $http.get(GROUP_CATEGORIES_ENDPOINT, {params: params}).then(successCallback, errorCallback);
++        }
+-
++
++        function loadV4Page(requestParams, resources) {
++            $http.get(GROUP_CATEGORIES_ENDPOINT, {params: requestParams}).then(function (response) {
++                var body = response.data || {};
++                var page = body.meta && body.meta.page ? body.meta.page : {};
++                var rows = (body.data || []).map(function (resource) {
++                    return normalizeV4GroupResource(resource, collection);
++                });
++                resources = resources.concat(rows);
++                var pageNumber = parseInt(page.number || requestParams['page[number]'], 10);
++                var pageCount = parseInt(page.pages || 1, 10);
++                if (pageNumber < pageCount) {
++                    var nextParams = angular.extend({}, requestParams, {'page[number]': pageNumber + 1});
++                    loadV4Page(nextParams, resources);
++                    return;
++                }
++                $rootScope.groupCategories = resources;
++            }, errorCallback);
++        }
++
+-        function successCallback(data) {
++        function successCallback(response) {
+             //success code
+-            $rootScope.groupCategories = data.data.objects;
++            $rootScope.groupCategories = response.data.objects;
+         };
+-
++
+         function errorCallback(error) {
+@@ -171,11 +295,16 @@
+-
++
+     module.load_groups = function ($http, $rootScope, $location) {
+         var params = typeof FILTER_TYPE == 'undefined' ? {} : {'type': FILTER_TYPE};
+-        $http.get(GROUPS_ENDPOINT, {params: params}).then(successCallback, errorCallback);
++        var collection = v4GroupCollection(GROUPS_ENDPOINT);
++        var requestParams = collection ? v4GroupParams(params, collection) : params;
++        $http.get(GROUPS_ENDPOINT, {params: requestParams}).then(successCallback, errorCallback);
+-
++
+-        function successCallback(data) {
++        function successCallback(response) {
+             //success code
+-            $rootScope.groups = data.data.objects;
++            var body = response.data || {};
++            $rootScope.groups = collection ? (body.data || []).map(function (resource) {
++                return normalizeV4GroupResource(resource, collection);
++            }) : body.objects;
+         };
+-
++
+         function errorCallback(error) {
+@@ -273,16 +402,28 @@
+-
++
+         //Get data from apis and make them available to the page
+         function query_api(data) {
+-            $http.get(Configs.url, {params: data || {}}).then(successCallback, errorCallback);
++            var collection = v4GroupCollection(Configs.url);
++            var requestParams = collection ? v4GroupParams(data || {}, collection) : (data || {});
++            $http.get(Configs.url, {params: requestParams}).then(successCallback, errorCallback);
+-
++
+-            function successCallback(data) {
++            function successCallback(response) {
+                 //success code
+                 setTimeout(function () {
+                     $('[ng-controller="CartList"] [data-toggle="tooltip"]').tooltip();
+                 }, 0);
+-                $scope.results = data.data.objects;
+-                $scope.total_counts = data.data.meta.total_count;
+-                $scope.$root.query_data = data.data;
++                if (collection) {
++                    var body = response.data || {};
++                    var page = body.meta && body.meta.page ? body.meta.page : {};
++                    $scope.results = (body.data || []).map(function (resource) {
++                        return normalizeV4GroupResource(resource, collection);
++                    });
++                    $scope.total_counts = page.total || 0;
++                    $scope.$root.query_data = body;
++                } else {
++                    $scope.results = response.data.objects;
++                    $scope.total_counts = response.data.meta.total_count;
++                    $scope.$root.query_data = response.data;
++                }
+-
++
+                 if ($location.search().hasOwnProperty('title__icontains')) {
+                     $scope.text_query = $location.search()['title__icontains'].replace(/\+/g, " ");
+diff --git a/geonode/templates/search/_groupcategory_snippet.html b/geonode/templates/search/_groupcategory_snippet.html
+--- a/geonode/templates/search/_groupcategory_snippet.html
++++ b/geonode/templates/search/_groupcategory_snippet.html
+@@ -10,7 +10,7 @@
+                 <li>
+                     <a href="{{ groupcategory.detail_url }}">
+                       <strong>{{ groupcategory.member_count }}</strong>
+-                      <ng-pluralize count="groupcategory.member_count" when="{'1': 'Member', 'other': 'Members'}"></ng-pluralize>
++                      <ng-pluralize count="groupcategory.member_count" when="{'1': 'Group', 'other': 'Groups'}"></ng-pluralize>
+                     </a>
+                 </li>
+               </ul>
+diff --git a/geonode/templates/search/search_scripts.html b/geonode/templates/search/search_scripts.html
+--- a/geonode/templates/search/search_scripts.html
++++ b/geonode/templates/search/search_scripts.html
+@@ -21,7 +21,7 @@
+   $("body").attr('ng-controller', 'geonode_search_controller');
+   {% block search_scripts_endpoints %}
+   CATEGORIES_ENDPOINT = '{% url 'api_dispatch_list' api_name='api' resource_name='categories' %}';
+-  GROUP_CATEGORIES_ENDPOINT = '{% url 'api_dispatch_list' api_name='api' resource_name='groupcategory' %}';
++  GROUP_CATEGORIES_ENDPOINT = '/api/v4/group-categories/';
+   KEYWORDS_ENDPOINT = '{% url 'api_dispatch_list' api_name='api' resource_name='keywords' %}';
+   H_KEYWORDS_ENDPOINT = '{% url 'h_keywords_api' %}';
+   var enable_thesauri = false;
+@@ -31,7 +31,7 @@
+   {% endif %}
+   REGIONS_ENDPOINT = '{% url 'api_dispatch_list' api_name='api' resource_name='regions' %}';
+   OWNERS_ENDPOINT = '{% url 'api_dispatch_list' api_name='api' resource_name='owners' %}';
+-  GROUPS_ENDPOINT = '{% url 'api_dispatch_list' api_name='api' resource_name='groups' %}';
++  GROUPS_ENDPOINT = '/api/v4/groups/';
+   CLIENT_RESULTS_LIMIT = {{ CLIENT_RESULTS_LIMIT }};
+  {% endblock %}
+   // Register autocomplete for text filters

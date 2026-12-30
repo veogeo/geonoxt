@@ -105,6 +105,15 @@ response no longer contains a minted JWT. Set
 `NOXT_MAPSTORE_GEOSERVER_BEARER_ENABLED=false` to disable that rule in either
 profile.
 
+The ordered `api-v4-group-consumers.patch` switches the GeoNode group-category
+list and category-detail group listing to `/api/v4/group-categories/` and
+`/api/v4/groups/`. Its search adapter converts Tastypie query and pagination
+parameters and normalizes JSON:API responses for the existing templates. The
+groups API's `filter[search]` covers legacy title/name substring searches, and
+the adapter uses the canonical GroupProfile ID returned by v4. The category
+sidebar follows every v4 page, and the group detail keeps working if static
+storage cannot resolve the optional default logo.
+
 PR #429 moved the remaining API v4 settings wiring into the injected settings
 extension. Its image build and 64 API v4 contract tests passed. PR #431 corrected
 two stale expectations in the dependency gate: the canonical schema is public
@@ -117,7 +126,20 @@ updates that assertion and adds `geonoxt.tests.test_dependency_contracts` to
 the pre-merge image suite; candidate acceptance and deployed route verification
 remain pending.
 
-Current Cloud Run deployment (2026-12-14): GeoNoXT source
+Selected APIV4 MapStore wheel for the next GeoNoXT image (2026-12-30): client
+PR #46 merged on `apiv4` as `bd89437c03a782ce29e4fc8c2d6c69cb1c94ee1a`.
+Actions run `52814047575` published release
+`mapstore-client-5.1.0.dev0-bd89437c03a7`, SHA-256
+`2b526b0270814819695332e94c7a0e4fe9170feae58be5a64ad3dc0c2254d725`. The
+wheel was downloaded and independently hashed; both GeoNoXT locks and the
+Dockerfile now pin the exact same commit and checksum. GeoServer Cloud's
+`apiv4` commit `9948204e1e3c9db1c3e12b316611e5b219b7db70` passed Actions run
+`52195949483`; all eight service image digests are in the runtime lock. The
+GeoNoXT APIV4 PR, candidate image build, Cloud Run deployment and post-deploy
+acceptance are still pending. The previous MapStore wheel from `cn-vg` was
+reverted from that branch and is no longer selected by this lock.
+
+Previous Cloud Run deployment (2026-12-14): GeoNoXT source
 `e78e8e5c16d439194415bc30dfc1463e7d350fee` was rebuilt locally and deployed as
 `thumbnail-persist-from-location-e78e8e5c-20261214`. The Artifact Registry OCI
 index digest is `sha256:121e97f7f288c40a8f705fae789c3bd19b919a163ec2c43439760f9989e46a59`;

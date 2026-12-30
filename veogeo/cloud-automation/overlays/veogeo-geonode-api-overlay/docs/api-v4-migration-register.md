@@ -8,6 +8,101 @@ cutover status are recorded here.
 
 ## Latest audit and handoff
 
+**Estado actual (2026-12-30):** el destino de esta migración es `apiv4` en
+GeoNoXT, MapStore y GeoServer Cloud. MapStore PR
+[#46](https://github.com/veogeo/geonoxt-mapstore-client/pull/46) quedó mergeado
+en `bd89437c03a782ce29e4fc8c2d6c69cb1c94ee1a`; Actions run
+[`52814047575`](https://github.com/veogeo/geonoxt-mapstore-client/actions/runs/52814047575)
+publicó la wheel `mapstore-client-5.1.0.dev0-bd89437c03a7`, SHA-256
+`2b526b0270814819695332e94c7a0e4fe9170feae58be5a64ad3dc0c2254d725`. GeoServer
+Cloud `apiv4` commit `9948204e1e3c9db1c3e12b316611e5b219b7db70` pasó el run
+[`52195949483`](https://github.com/veogeo/geoserver-cloud/actions/runs/52195949483);
+sus ocho imágenes de servicio están fijadas por digest en el lock.
+
+El candidato GeoNoXT se basa en `apiv4` y fija esos dos orígenes. El PR de
+GeoNoXT y la validación de Cloud Run contra ese candidato siguen pendientes;
+no se afirma que el wheel nuevo ya esté desplegado. Los PRs GeoNoXT #466 y
+MapStore #47 revirtieron el código funcional de la migración en `cn-vg`. La
+única diferencia que queda en esa rama de GeoServer Cloud es la guarda que
+deshabilita publicaciones desde `cn-vg`.
+
+La implementación mantiene una gramática común para filtros `filter[...]`,
+orden `sort`, paginación `page[number]`/`page[size]`, validación estricta y
+errores. Los nombres y tipos de filtro dependen de cada recurso; las listas de
+catálogo acotadas, rutas de protocolo y servicios no paginados conservan las
+excepciones descritas en `api-v4-contract-conventions.md`.
+
+### Evidencia histórica anterior al retarget
+
+La traza CDP y la aceptación descritas a continuación corresponden a revisiones
+anteriores de Cloud Run y no sustituyen la aceptación del nuevo wheel de
+`apiv4`.
+
+Verificación: API PR [#457](https://github.com/veogeo/geonoxt/pull/457),
+permisos/miniaturas PR [#458](https://github.com/veogeo/geonoxt/pull/458),
+preview inline PR [#459](https://github.com/veogeo/geonoxt/pull/459),
+documentación de consumidores PR #460 y corrección de métodos de usuario PR
+[#461](https://github.com/veogeo/geonoxt/pull/461) están fusionados. El PR
+#459 ejecutó **118 pruebas** y en ese momento OpenAPI tenía **109 rutas / 177
+operaciones**. El PR #461 añadió una prueba de regresión y aisló métodos de
+colección/detalle de `/users/`, retirando tres verbos anunciados por error.
+La suite de ese PR ejecutó **119 pruebas** y pasó los chequeos de sistema.
+El despliegue y la aceptación de Cloud Run de #461 están registrados en el
+run [`52780861176`](https://github.com/veogeo/geonoxt/actions/runs/52780861176).
+El run #461 sí desplegó la revisión `geonoxt-dev-geonode-00181-cj5`, al 100 %
+del tráfico, con imagen
+`sha256:1ddd1db2631cd9ccb01c108c95e7119e431073b1b4309f808453821ee573959e`.
+La sonda de contenido `wfs-transaction` falló en el primer run y dejó el
+workflow en rojo antes de que se ejecutaran sus pruebas de Chrome. El run de
+seguimiento #52790440152 desplegó la revisión `geonoxt-dev-geonode-00182-6xz`
+con la imagen `sha256:f8c302c0e844edf827b277a2abd9e2a2ca8f58830db6ca8bf617f467707f3089`
+y corrió las 11 sondas. WFS-T pasó; también pasaron `wfs-startup`, `print`,
+`resource-sequence`, `webui`, `editing`, `acl-parity` y `3d-placement`. Fallaron
+`geoserver-cache`, `raster` y `exports`. Chrome pasó exportaciones y catálogo;
+la prueba WMS falló porque solo 14 de 16 teselas repetidas se reutilizaron en
+fase 2. El resumen de ejecución no encontró trazas ni códigos de tarea; el
+siguiente cambio amplía la recopilación para todas las sondas fallidas y añade
+el estado de cada tesela no reutilizada.
+
+La matriz HTTP independiente contra esa revisión recorrió **109 rutas / 174
+operaciones**: cero 5xx, cero errores de transporte y ninguna mutación aceptada
+con cuerpo vacío. Las respuestas 401/403 corresponden a rutas protegidas; los
+404 se enviaron con IDs o slugs sintéticos inexistentes. `PATCH /users/`,
+`DELETE /users/` y `POST /users/1/` devolvieron 405 JSON:API; OpenAPI anuncia
+solo GET/POST para colección y GET/PATCH/DELETE para detalle.
+En los **30 GET paginados**, `page[number]=1&page[size]=1` produjo 22 respuestas
+200, 7 respuestas protegidas 401 y un 404 por la relación sintética inexistente.
+`page[size]=0` y `page[size]=101` produjeron 22 respuestas 400, las mismas 7
+respuestas 401 y ese 404; no hubo estados inesperados.
+
+El navegador confirmó mapas, GeoStories, dashboards, catálogo, PDF visible y
+la UI de exportación. Una traza de 25 rutas únicas de API registró solo
+`/api/v4/` (cero `/api/v2/`). El catálogo frío y la navegación móvil también
+pasaron. En el run #52790440152, el menú y contenido de exportación pasó; el
+chequeo WMS registró 18/34 teselas locales en la carga fría y 14/16 en la
+segunda navegación. El chequeo se ajusta para aceptar un 304 como
+revalidación correcta y para reportar el motivo de cada tesela que no se
+reutilice.
+
+El despliegue anterior pasó en
+[`52761346311`](https://github.com/veogeo/geonoxt/actions/runs/52761346311):
+revisión `geonoxt-dev-geonode-00179-l4c`, al 100 % del tráfico, imagen
+`sha256:bbf04711abf8ff6e57a4d5119777b7286891c75b6194b54aeaabb9381ae7ce77`.
+Chrome verificó el canvas PDF con píxeles visibles, el diálogo y formatos de
+exportación, catálogo, mapas, GeoStories y dashboards. Una traza CDP de
+`/catalogue/#/document/62` registró llamadas a `/api/v4/documents/62/`,
+`/api/v4/assets/37/link` y demás rutas v4 de la página, sin solicitudes
+`/api/v2/`. La respuesta inline de 1,215 bytes coincide byte por byte con el
+único PDF dentro del ZIP de descarga.
+
+El OpenAPI live actual tiene **109 rutas / 174 operaciones**; 30 GET ofrecen
+paginación y sus 583 declaraciones de filtros tienen tipo OpenAPI. Las reglas
+comunes no fuerzan que todos los endpoints tengan los mismos filtros. Se
+conservan rutas legacy para otros clientes: no se retiró ninguna y la paridad
+general de las 306 operaciones legacy no está declarada ni es necesaria para
+el corte del cliente MapStore de primera parte. El issue #189 sigue abierto
+para auditar el uso externo y completar decisiones de retiro por endpoint.
+
 - [Endpoint crosswalk and gaps](endpoint-crosswalk.md): legacy action to v4 destination.
 - [Filter and query mapping](v4-query-mapping.md): names, values and semantics by collection.
 - [MapStore ownership and consumers](mapstore-consumers.md): separate work for the client.
@@ -76,6 +171,11 @@ Each API area follows this sequence:
 
 | Date | Step | Finding or change | Evidence / status |
 | --- | --- | --- | --- |
+| 2026-12-30 | Retarget API and client migration to `apiv4` | Moved the MapStore v4 consumers to the `apiv4` branch, pinned the resulting wheel, and retained the latest GeoServer Cloud `apiv4` images. Reverted the functional client/API migration from `cn-vg`. | MapStore PR #46 merged at `bd89437c03a782ce29e4fc8c2d6c69cb1c94ee1a`; wheel run 52814047575 passed and its SHA-256 is recorded above. GeoServer run 52195949483 passed. GeoNoXT candidate lock and Dockerfile now agree; lock verification, materialization, and 8 build-context guard tests passed. Local disposable integration preflight passed, but the full Compose run could not pull the private ACL Artifact Registry image because this runner has no Artifact Registry credentials. Cloud Run candidate tests and browser acceptance are pending. |
+| 2026-12-30 | User collection/detail method isolation and live smoke | Separated GET/POST collection behavior from GET/PATCH/DELETE detail behavior so `/users/` no longer advertises or dispatches detail-only mutations, and `/users/{id}/` no longer advertises POST. OpenAPI exposes 109 routes / 174 operations. | API PR #461 merged as `031a2a0f94525d6d27c64f7142019b08c80eb51f`; run 52780194443 passed 119 tests and system checks. Deployed revision `geonoxt-dev-geonode-00181-cj5`. Live 174-operation matrix had no 5xx/transports or accepted empty mutations; all three invalid user verbs return 405. The 30 paginated GETs were checked with real collection IDs: page 1/size 1 gave 22×200, 7×401 and 1×404; size 0 and 101 gave 22×400, 7×401 and 1×404; repeated size gave 23×400 and 7×401. No unexpected outcomes occurred. The browser API trace recorded 25 unique v4 routes and zero v2 routes. |
+| 2026-12-30 | Machine-readable pagination constraints | Added OpenAPI minimum, maximum and default values for shared pagination. Identity service declares its 100-row page default, 1–100 size bound, 1–1,000,000 page-number bound, and deprecated `page` alias. The public schema keeps only these safe pagination defaults while still redacting filter and schema defaults. | Live OpenAPI audit found 732 typed query parameters, including 583 typed filters (467 string, 90 boolean, 26 integer), with no duplicate query names or missing types. The earlier public schema omitted machine-readable pagination bounds/defaults. PR #463 passes the 119-test API contract suite; its deployed schema verification is pending. |
+| 2026-12-30 | Continue deployed acceptance after probe failures | Keep the Cloud Run job red when any probe fails, but run every content probe and all Chrome checks so a content error cannot hide client regressions. Collect diagnostics for every failing execution and show per-tile WMS reuse state; accept HTTP 304 as successful cache revalidation. | Run #52790440152 deployed revision `geonoxt-dev-geonode-00182-6xz`. Eight of 11 Cloud Run probes passed, including WFS-T; `geoserver-cache`, `raster`, and `exports` failed, but the old summary had no Cloud Logging test lines or task exit codes. Chrome export and catalogue passed; WMS reuse failed at 14/16 repeated tiles. PR #464 passes its summary, YAML/shell, and Node checks; a combined deploy with the new diagnostics is pending. |
+| 2026-12-30 | Query contract normalization and MapStore v4 migration | Centralized JSON:API pagination parsing (default 25, max 100), strict booleans, query/filter validation and OpenAPI parameter types. Applied these rules across paginated v4 collections while retaining documented protocol exceptions and endpoint-specific filter catalogues. Migrated first-party MapStore calls to a JSON:API v4 adapter, including resource, group, metadata, facet, execution, asset, upload and identity flows. Fixed facet forwarding, included-resource serializers, public thumbnail reads, execution filter/sort support, OIDC account propagation, audience permission round-trips, and nested download URL normalization. | API PR #457: overlay materialization/image build passed; run 52733514301 and GeoNode Test Suites run 52733514290 are green. Contract suite: 109 tests; public/full OpenAPI parity: 109 paths / 177 operations. Client PR #45 merged as `c1dcd1316cc17731827ff3aca2b0f64c9252039d`; Actions run 52735041143 passed lint, 408 tests, production compile, wheel build, dependency audit and catalogue-overlay checks. Wheel release and SHA are recorded in the Cloud Run lock/Dockerfile in PR #457. Cloud Run post-merge deploy and runtime probes are pending. API/client routes remain additive; no legacy route has been removed. |
 | 2026-12-24 | DRF JSON response audit and OIDC discovery | The installed first-party API v4 packages already use DRF `Response`; the Cloud Run OIDC discovery adapter was the remaining first-party view using Django `JsonResponse`. It now uses `APIView`, `JSONRenderer`, and a documented OpenAPI response while preserving the standard OIDC JSON document. Its v4 route has one slash-terminated form. The discovery document is not JSON:API and has no collection filters; resource collections retain their existing JSON:API filters. | Tests cover the DRF response, OIDC fields, CORS header, OpenAPI media type, slash redirect, and the absence of `JsonResponse` in installed v4 package modules. Related tracking: #189 and discovery issue #416. |
 | 2026-12-24 | Overlay-owned URL and settings composition | The Cloud Run build injects an API v4 settings extension and a project-owned URLConf. Cloud Run selects the settings extension through `DJANGO_SETTINGS_MODULE`; it imports the shared GeoNoXT settings and adds only v4 apps, DRF configuration, and the injected URLConf. The v4 host mounts ahead of existing GeoNoXT routes; NetCDF and OIDC routes also live in the injected module. API v4 no longer patches existing settings, views, or URL modules. | PR `#428` passed build and all 64 API v4 contract tests. Its post-merge Cloud Run acceptance execution `geonoxt-content-lab-n5d77` failed before the service update; the service did not receive the candidate image. |
 | 2026-12-24 | Injected API v4 settings validation | Removed the remaining patch against shared GeoNoXT settings. The build and deployment workflow select the injected settings module for contract checks, candidate acceptance and the planned service update; the preflight verifies its 14 plugin AppConfig paths. API v4 wiring now consists of installable plugin packages plus injected settings and URLConf files, without patching existing settings, views, or URLs. | PR `#429` merged as `dc82a8a2552d7cb8358a76fd6c44f7ced8008e16`. Actions run `51515925821` passed image build, Django URL check, and all 64 API v4 contract tests. Post-merge candidate image `sha256:38c951ee7f99bebb7046d3f835c1f9251e455dd309a5a51df171fc3c753df8dc` failed Cloud Run acceptance in execution `geonoxt-content-lab-xr9nf` (`failedCount=1`, `NonZeroExitCode`). The workflow identity could not read Cloud Logging, so the failing test and traceback are unknown. Service update did not run; deployed route behavior and functional parity remain unverified. |
@@ -116,14 +216,14 @@ Each API area follows this sequence:
 | 2026-11-28 | Resource contract and initial implementation | Added a common permission-filtered read API for polymorphic resources and explicit dataset/map/document/GeoApp collection paths; documented field, filter, and legacy action gaps. | `veogeo-geonode-api-resources`; `resource-contracts.md`; AST parse and pinned routing patch check passed; Django integration runtime unavailable. |
 | 2026-11-29 | Group categories and resource blobs | Added visibility-aware group/resource counts and exact category filters; added generic permission-checked resource configuration reads/writes for dataset/document blobs through their resource managers. | Catalog and resource configuration routes; verify aggregate queries and manager side effects with the isolated stack. |
 | 2026-11-29 | Protected remote import credentials | Accepts only registered remote-handler auth envelopes over HTTPS, bounds payload size, persists credentials through GeoNode's encrypted AuthConfig inside the execution transaction, and keeps secrets out of queued task payloads and exception logs. | Import route and remote handler integration; validate Basic Auth against a protected test source in the isolated stack. |
-| 2026-11-28 | Reference catalog expansion | Added group-category, license, restriction-code, and spatial-representation read collections with shared filtering, ordering, pagination, and JSON:API errors. | Catalog plugin URLs and views; autocomplete consumer parity still needs client verification. |
+| 2026-11-28 | Reference catalog expansion | Added group-category, license, restriction-code, and spatial-representation read collections with shared filtering, ordering, pagination, and JSON:API errors. | Catalog plugin URLs and views; MapStore autocomplete migration is recorded in the 2026-12-30 entry; database-backed count parity remains pending. |
 | 2026-11-27 | Group, user, and favorite actions | Added group member/manager/resource reads; user resource/group reads; favorites collection and idempotent add/remove; corrected resource group filtering and JSON:API group/relationship IDs. | `groups-contract.md`, `people-contracts.md`, `resource-contracts.md`; AST parse and pinned routing patch check passed; integration runtime unavailable. |
 | 2026-11-27 | Execution and upload-configuration reads | Added owner-scoped execution list/detail/status/delete and public upload size/parallelism reads. | `execution-contracts.md`, upload-settings package; full stack not installed in the venv. |
 | 2026-11-28 | Upload-limit creation | Ported the effective upstream POST-create operations for size and parallelism limits, restricted to staff/superusers, with field validation and duplicate conflict handling. | `upload-settings-contracts.md`; model/storage side effects and permissions require full GeoNode integration verification. |
 | 2026-11-27 | Asset reads and delivery | Added permission-checked asset list/detail plus handler-backed download and inline-link responses. | `veogeo-geonode-api-assets`, `asset-contracts.md`; CRUD and storage integration tests remain pending. |
 | 2026-11-28 | Style metadata reads | Added the old `/api/styles/` projection under `/api/v4/styles/`, preserving detail-only SLD bodies, explicit dataset filters, and permission inheritance from visible datasets. | `veogeo-geonode-api-styles`, `styles-contract.md`; full-stack permission and GeoServer integration tests pending. |
 | 2026-11-28 | Metadata schema and sparse values | Added schema discovery, permission-filtered instance reads, full/partial manager-backed updates with CSW refresh, and bounded sparse metadata get/upsert/delete operations. | `veogeo-geonode-api-metadata`, `metadata-contracts.md`; full handler side effects need full-stack integration verification. |
-| 2026-11-28 | Metadata autocomplete consolidation | Added one JSON:API option collection for users, resources, regions, hierarchical keywords, groups, categories, licenses, and localized thesaurus keywords; retained visibility and canonical GroupProfile IDs. | `metadata-contracts.md`; first-party clients must switch from Select2 `results` to `data[].id` / `attributes.label`; full GeoNode request/permission integration remains to verify. |
+| 2026-11-28 | Metadata autocomplete consolidation | Added one JSON:API option collection for users, resources, regions, hierarchical keywords, groups, categories, licenses, and localized thesaurus keywords; retained visibility and canonical GroupProfile IDs. | `metadata-contracts.md`; the MapStore adapter now reads `data[].id` / `attributes.label`; full GeoNode request/permission integration remains to verify. |
 | 2026-11-28 | Facets adapter | Added list/detail routes for configured GeoNode facet providers, using canonical v4 resource filters and a JSON:API envelope without invoking the old Dynamic REST viewset. | `veogeo-geonode-api-facets`, `facets-contract.md`; configured provider and full-stack permission parity verification pending. |
 | 2026-11-28 | Local verification environment | Created `.venv-api-v4-py312` with Python 3.12.15; installed GeoNode's 92 non-native requirements, the 14 v4 packages editable, GeoNode editable, psycopg2 2.9.13 (compiled against the existing libpq), PDOK validator, uWSGI 2.0.30, and Ruff. Reused QGIS's bundled GDAL 3.13.3/GEOS for local Django initialization. With a temporary v4 URLConf that preserves upstream routes and adds the overlay include, Django 5.2.19 system checks reported no issues (7 silenced); all 12 URL plugins loaded and route-collision validation passed. Ruff, Python compilation, and the additive routing-patch applicability check pass. | The only remaining declared dependency mismatch is GeoNode/PDOK's pinned GDAL distribution (GeoNode requires 3.12.2); local URL checks used QGIS's GDAL 3.13.3. This does not validate PostGIS, GeoServer, Celery execution, storage I/O, or request-level permissions. |
 | 2026-11-29 | Correct-version v4 verification and integration harness | Added an isolated Python 3.12.15 runtime with Django 6.1.3, DAL 5.0.0, and Taskferry-Celery 0.2.0. Enabled `django.contrib.postgres` in the integration settings. Updated the disposable build context to retain the production Cloud Tasks requirements while supplying a separate Celery profile for the local worker stack. | All 30 API v4 route/contract tests pass under Django 6.1.3/DAL 5.0.0; system checks pass with 7 upstream silenced checks. Compose preflight passes against GeoNoXT `c7cde4d21f84ab4b5bb9761d2d127d5942424fb3`. Real PostGIS, GeoServer Cloud, worker, storage, import, publication, and ACL integration remain unverified because the sandbox denies Docker socket access. |
@@ -141,9 +241,9 @@ otherwise. The old `resource_name` paths are listed as clients address them.
 
 | Old path | Old resource / model | Canonical v4 destination | v4 status / contract note |
 | --- | --- | --- | --- |
-| `/api/groups/` | `GroupResource`, Django `auth.Group` plus `group_profile` relation | `/api/v4/groups/` | **Partial projection, canonical identity implemented.** V4 exposes GroupProfile PKs; `filter[auth-group-ids]={id}` resolves a legacy ID through the stored relation. Never pass a Django Group ID as the v4 resource ID. |
-| `/api/group_profile/` | `GroupProfileResource` | `/api/v4/groups/` | **Partial projection.** GroupProfile PK remains canonical; `filter[category]={slug}` and `filter[category-ids]=1,2` are implemented. Field parity and database-backed counts remain to verify in the disposable stack. |
-| `/api/groupcategory/` | `GroupCategoryResource` | `/api/v4/group-categories/` | Read collection/detail and visibility-aware group/resource counts implemented. V4 reports `group-count` (visible GroupProfile rows) and per-type `resource-counts`; query shape has a contract test, SQL behavior still needs the disposable stack. |
+| `/api/groups/` | `GroupResource`, Django `auth.Group` plus `group_profile` relation | `/api/v4/groups/` | **Partial projection, canonical identity implemented.** V4 exposes GroupProfile PKs; `filter[auth-group-ids]={id}` resolves a legacy ID through the stored relation. The category-detail UI moves through the Cloud Run client overlay. Legacy `resource_counts` is not exposed by this group resource. Never pass a Django Group ID as the v4 resource ID. |
+| `/api/group_profile/` | `GroupProfileResource` | `/api/v4/groups/` | **Partial projection.** GroupProfile PK remains canonical; `filter[category]={slug}` and `filter[category-ids]=1,2` are implemented. Field parity and database-backed counts remain to verify in the disposable stack. The group listing page uses this endpoint through the Cloud Run client overlay; group details tolerate a missing default-logo static asset. |
+| `/api/groupcategory/` | `GroupCategoryResource` | `/api/v4/group-categories/` | Read collection/detail and visibility-aware group/resource counts implemented. V4 reports `group-count` (visible GroupProfile rows) and per-type `resource-counts`, rolling GeoApp subtypes into `geoapp`; Cloud Run group-category UI uses a JSON:API adapter that fetches every page for its filter sidebar. |
 | `/api/owners/` | `OwnersResource`, privacy-limited user projection | `/api/v4/users/?filter[owners-only]=true` | Initial read-only mapping implemented. Old path still active; verify clients and URL-prefix handling before cutover. |
 | `/api/profiles/` | `ProfileResource`, `Profile` / user profile | `/api/v4/users/` | Initial read-only mapping implemented. Anonymous behavior and email privacy intentionally follow the documented unified v4 policy. |
 | `/api/regions/` | `RegionResource` | `/api/v4/regions/` | Initial read-only replacement implemented. Type/title filters constrain visible-resource counts. |
@@ -201,7 +301,7 @@ below; they are not all Dynamic REST endpoints.
 | Old path | Current surface | Target decision | Status |
 | --- | --- | --- | --- |
 | `/api/v2/userinfo/` | DRF `UserInfoView`, returns identity, groups, access token, and permissions | `/api/v4/userinfo/` | Implemented as authenticated claims with no-store caching and without bearer-token echo; client migration and permission-claim parity remain. |
-| `/api/v2/facets/` and facet detail | DRF facet views, configured `FACET_PROVIDERS`, cross-facet filters, topic pagination | `/api/v4/facets/` and `/api/v4/facets/{name}/` | Provider adapter and topic pagination implemented; first-party clients must switch from `filter{field.in}`, zero-based `page`, and snake-case flags to v4 `filter[field]`, one-based `page[number]`, and hyphenated flags. Full provider parity pending. |
+| `/api/v2/facets/` and facet detail | DRF facet views, configured `FACET_PROVIDERS`, cross-facet filters, topic pagination | `/api/v4/facets/` and `/api/v4/facets/{name}/` | Provider adapter and topic pagination are implemented; MapStore now sends v4 `filter[field]`, one-based `page[number]`, and hyphenated flags. Full provider parity remains pending. |
 | `/api/v2/resource-service/execution-status/{id}` | Resource service status view | `/api/v4/executions/{id}/status/` | Implemented owner/superuser-scoped alias; verify exact old response shape and status codes. |
 | `/uploads/upload` | Registered importer handles upload, replacement, attachments and remote resources | `POST /api/v4/uploads/upload/` | Implemented for configured handlers; verified request dispatch with stubs. Protected remote credentials and live worker verification remain. |
 | `/api/v2/resources/{id}/copy` | Separate PUT importer route | `POST /api/v4/resources/{id}/copy/` | Implemented for both importer and resource managers; workers need live verification. |
@@ -297,10 +397,11 @@ it. Keep API v3 untouched throughout.
 | Dataset `attribute_set` | `GET /api/v4/datasets/{id}/attributes/` | Attribute descriptors implemented. Hidden attributes require metadata edit access. Raw distribution statistics are not in the projection. |
 | Dataset `styles` | `GET /api/v4/styles/?filter[dataset]={id}` | Use the style catalog with the dataset filter. |
 | Dataset `metadata` XML upload | `POST /api/v4/uploads/upload/` | `action=resource_metadata_upload`, `base_file`, `resource_pk`. |
+| MapStore document media preview | `resources.attributes.download-url` plus `resources.attributes.download-urls` | Deployed and verified. The preview URL uses the inline v4 asset link; the attachment ZIP remains in `download-urls`. Serializer regression tests passed in #459; post-merge Chrome confirmed visible PDF canvas and dataset export dialog in run `52761346311`. |
 | Resource `extra_metadata` | `/api/v4/metadata/` schema, instance, and sparse-field endpoints | Uses the metadata manager; migrate client payloads by schema field rather than copying obsolete wrappers. |
 | Resource create/update/delete service actions | Resource collection creation, import actions, or detail writes by operation | V4 uses async creation/import with progress when needed. Ordinary metadata writes and delete on the resource detail run synchronously. |
 | Dynamic REST `api_preset=bare/basic` | `preset=bare/basic` or `fields[resources]` | Configurable named fieldsets. MapStore viewer presets that included the blob use the configuration routes. |
-| MapStore `GET /api/v2/reqrules`; GeoNoXT `GET /api/v4/reqrules/` | Keep `/api/v2/reqrules` as the legacy MapStore route while the current client uses it. GeoNoXT exclusively owns the v4 route, with a trailing slash; the no-slash form redirects to it. | The v4 route uses GeoNoXT's `RequestRulesView` and emits a `/api/v4` rule with `${securityToken}`, GeoServer host scope and expiry refresh. The MapStore v4 plugin no longer registers a competing request-rules route. Extensions use `GEONODE_API_V4_REQUEST_RULE_HANDLERS`. See [MapStore consumers](mapstore-consumers.md#propiedad-actual-y-dirección-futura-de-reqrules) and issue #435. |
+| MapStore `GET /api/v2/reqrules`; GeoNoXT `GET /api/v4/reqrules/` | The active MapStore client now calls `/api/v4/reqrules/`. Keep the v2 route for external or older clients. GeoNoXT owns the v4 route, with a trailing slash; the no-slash form redirects to it. | The v4 route uses GeoNoXT's `RequestRulesView` and emits a `/api/v4` rule with `${securityToken}`, GeoServer host scope and expiry refresh. The MapStore v4 plugin no longer registers a competing request-rules route. Extensions use `GEONODE_API_V4_REQUEST_RULE_HANDLERS`. See [MapStore consumers](mapstore-consumers.md#propiedad-de-las-rutas-y-migración-de-reqrules) and issue #435. |
 | Dynamic REST collection writes | `/resources/bulk/`, `/maps/bulk/`, `/geoapps/bulk/`, `/groups/bulk/`, `/users/bulk/`, `/assets/bulk/` | POST by supported creation type. PATCH and DELETE require explicit IDs and authorization per object. See [batch contracts](v4-query-mapping.md#mutaciones-por-lote). |
 
 ## Reproduce the route inventory

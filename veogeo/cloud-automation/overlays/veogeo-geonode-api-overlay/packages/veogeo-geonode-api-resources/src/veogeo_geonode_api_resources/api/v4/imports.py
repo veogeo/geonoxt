@@ -30,7 +30,7 @@ from .views import ResourceView
 
 logger = logging.getLogger(__name__)
 IMPORT_ACTIONS = {
-    "upload", "document_upload", "replace", "upsert", "document_replace",
+    "upload", "create", "document_upload", "replace", "upsert", "document_replace",
     "resource_metadata_upload", "resource_style_upload",
 }
 TARGET_ACTIONS = {
@@ -122,6 +122,11 @@ class ImportView(JSONAPIErrorMixin, APIView):
         serializer.is_valid(raise_exception=True)
         payload = dict(serializer.validated_data)
         payload["action"] = action
+        if action == "create":
+            # EmptyDatasetSerializer marks this handler selector read-only, so
+            # DRF does not echo its default into validated_data. V4 needs the
+            # same explicit discriminator the legacy importer saw.
+            payload["is_empty"] = True
 
         # The upload handler indexes MIME validation by the legacy URL's local name.
         # Only forward files declared and validated by the selected serializer.

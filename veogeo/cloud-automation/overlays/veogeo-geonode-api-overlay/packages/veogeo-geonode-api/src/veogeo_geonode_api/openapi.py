@@ -11,6 +11,7 @@ from rest_framework import serializers
 from rest_framework.permissions import AllowAny
 
 from .http import V4ExceptionMixin
+from .parameters import filter_parameters, pagination_parameters, sort_parameter
 
 JSONAPI_MEDIA_TYPE = "application/vnd.api+json"
 
@@ -48,11 +49,36 @@ class JSONAPIRequestDocumentSerializer(serializers.Serializer):
 class JSONAPIAutoSchema(AutoSchema):
     """Keep DRF route inspection while describing the shared JSON:API envelope."""
 
+    def get_operation(self, path, path_regex, path_prefix, method, registry):
+        operation = super().get_operation(path, path_regex, path_prefix, method, registry)
+        if operation is None:
+            return None
+        defaults = {}
+        for parameter in self.get_override_parameters():
+            if not isinstance(parameter, OpenApiParameter) or parameter.default is None:
+                continue
+            if parameter.name not in {"page", "page[number]", "page[size]"}:
+                continue
+            defaults[parameter.name] = parameter.default
+        for parameter in operation.get("parameters", []):
+            if parameter.get("in") == "query" and parameter.get("name") in defaults:
+                parameter.setdefault("schema", {})["default"] = defaults[parameter["name"]]
+        return operation
+
     def _uses_jsonapi(self):
         return JSONAPI_MEDIA_TYPE in self.map_renderers("media_type")
 
     def get_override_parameters(self):
         parameters = list(super().get_override_parameters())
+        if self.method == "GET":
+            provider = getattr(self.view, "get_openapi_query_parameters", None)
+            if provider is not None:
+                parameters.extend(provider())
+            filter_fields = getattr(self.view, "openapi_filter_fields", ())
+            parameters.extend(filter_parameters(filter_fields))
+            sort_fields = getattr(self.view, "openapi_sort_fields", ())
+            if sort_fields:
+                parameters.append(sort_parameter(sort_fields, default=getattr(self.view, "openapi_sort_default", None)))
         # These APIViews use the declared plugin filter grammar rather than
         # DRF generic-view filter backends. Preserve the same static query
         # contract in OpenAPI for installed collection roots.
@@ -66,15 +92,30 @@ class JSONAPIAutoSchema(AutoSchema):
         existing = {parameter.name for parameter in parameters if isinstance(parameter, OpenApiParameter)}
         for name in contract.get("filters", []):
             if name not in existing:
-                parameters.append(OpenApiParameter(name, str, description="JSON:API collection filter."))
+                parameters.append(OpenApiParameter(
+                    name,
+                    str,
+                    description="Collection-specific JSON:API filter. See this collection's schema for its semantics.",
+                ))
         if contract.get("sort") and "sort" not in existing:
-            parameters.append(OpenApiParameter("sort", str, description="Ordering fields: " + ", ".join(contract["sort"])))
+            parameters.append(OpenApiParameter(
+                "sort",
+                str,
+                description=(
+                    "Comma-separated fields; prefix each field with - for descending order. Supported fields: "
+                    + ", ".join(contract["sort"])
+                ),
+            ))
         pagination = contract.get("pagination")
         if pagination:
-            if "page[number]" not in existing:
-                parameters.append(OpenApiParameter("page[number]", int, description="Page number, starting at 1."))
-            if "page[size]" not in existing:
-                parameters.append(OpenApiParameter("page[size]", int, description=f"Page size, up to {pagination['max-size']}."))
+            parameters.extend(
+                parameter
+                for parameter in pagination_parameters(
+                    default_size=pagination["default-size"],
+                    max_size=pagination["max-size"],
+                )
+                if parameter.name not in existing
+            )
         return parameters
 
     def get_request_serializer(self):

@@ -24,7 +24,7 @@ Aplicar cada fila al listado y al detalle. El detalle de v4 usa el ID en
 | `featured` | `resources/?filter[featured]=true` | Colección de recursos, no un recurso Featured separado. |
 | `groups` | `groups` | **El ID cambia:** el ID antiguo es Django Group. Resolver con `GET /groups/?filter[auth-group-ids]={legacy_id}`. La respuesta incluye el ID canónico de GroupProfile. |
 | `group_profile` | `groups` | Conserva el PK de GroupProfile. Usa `filter[category]=slug` o `filter[category-ids]=1,2`; los conteos de categorías siguen la visibilidad de grupos y recursos. |
-| `groupcategory` | `group-categories` | Sin conteos legacy de miembros/recursos. |
+| `groupcategory` | `group-categories` | Conserva IDs; `member_count` se presenta como `group-count` (cuenta grupos visibles, no personas) y `resource_counts` como `resource-counts`. La UI GeoNode migra mediante adaptador JSON:API del overlay Cloud Run. |
 | `owners` | `users/?filter[owners-only]=true` | Detalle por ID de usuario, no por nombre mostrado. |
 | `profiles` | `users` | Proyección de usuario disponible; scope y privacidad difieren. |
 | `categories`, `regions`, `keywords` | Familias homónimas | IDs de los modelos correspondientes. Ver filtros y conteos. |
@@ -102,7 +102,7 @@ el serializer, los permisos o el handler pueden restringirla más.
 | `GET /api/ows_endpoints/` | GeoNode core, `geonode.proxy.OWSListView` | `GET /api/v4/ows-endpoints/`. En el procesador WMS, leer `data[].attributes.service` y `data[].attributes.url`. Las URLs se publican sin credenciales. Enviar Bearer por cabecera al servicio protegido. |
 | `/api/roles`, `/api/adminRole`, `/api/users`, `/api/o/v4/tokeninfo` | Integración GeoServer | Adaptadores bajo `/api/v4/identity/`; deben probarse con el cliente correspondiente. |
 | `/o/` (authorize/token/JWKS/introspect/userinfo/logout según instalación) | Proveedor OAuth/OIDC | Protocolo que permanece con su URL y no se elimina al retirar Tastypie. |
-| `/api/v2/reqrules`, `/api/v2/oidc/config` | MapStore y variante GeoNoXT instalada | `/api/v4/reqrules/` es la ruta única de `RequestRulesView` nativa de GeoNoXT y apunta sus reglas a `/api/v4`; la forma sin barra redirige a ella. El plugin v4 de MapStore ya no registra una ruta reqrules; v2 queda intacta para el cliente actual. `/api/v4/oidc/config` continúa usando la vista de la variante MapStore. Ver [inventario de consumidores](mapstore-consumers.md). |
+| `/api/v2/reqrules`, `/api/v2/oidc/config` | MapStore y variante GeoNoXT instalada | El cliente MapStore activo usa `/api/v4/reqrules/` y `/api/v4/oidc/config/`. `RequestRulesView` es nativa de GeoNoXT y apunta sus reglas a `/api/v4`; la forma sin barra redirige a la ruta canónica. Las rutas v2 quedan intactas para consumidores externos. `/api/v4/oidc/config` continúa usando la vista de la variante MapStore. Ver [inventario de consumidores](mapstore-consumers.md). |
 
 Las diferencias contractuales intencionales son acotadas: la creación acepta
 sólo tipos con manager/plugin v4 registrado; no ofrece creación polimórfica

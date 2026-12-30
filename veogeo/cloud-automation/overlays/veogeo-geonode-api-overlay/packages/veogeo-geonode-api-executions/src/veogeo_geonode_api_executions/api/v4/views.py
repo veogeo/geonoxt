@@ -2,15 +2,24 @@ from urllib.parse import urlencode
 
 from django.db import transaction
 from django.http import Http404
+from drf_spectacular.utils import extend_schema
 from geonode.resource.models import ExecutionRequest
 from rest_framework.exceptions import APIException, ValidationError
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from veogeo_geonode_api.http import JSONAPIErrorMixin, JSONAPIRenderer
+from veogeo_geonode_api.parameters import DEFAULT_PAGE_SIZE as PAGE_SIZE, filter_parameters, pagination_parameters, parse_page, sort_parameter, validate_query_parameters
+from veogeo_geonode_api.query import csv_values, parse_sort_fields, positive_id
 
-PAGE_SIZE = 25
-MAX_PAGE_SIZE = 100
+SORT_FIELDS = {
+    "action": "action",
+    "created": "created",
+    "finished": "finished",
+    "function-name": "func_name",
+    "last-updated": "last_updated",
+    "status": "status",
+}
 
 
 def _serialize(instance):
@@ -32,20 +41,44 @@ class ExecutionListView(JSONAPIErrorMixin, APIView):
     permission_classes = [IsAuthenticated]
     renderer_classes = [JSONAPIRenderer]
 
+    @extend_schema(parameters=[
+        *filter_parameters({"resource", "action"}, {
+            "resource": "Positive numeric GeoNode resource ID.",
+            "action": "Exact GeoNode execution action, such as upload, or a comma-separated list of actions.",
+        }),
+        sort_parameter(SORT_FIELDS, default="-created"),
+        *pagination_parameters(),
+    ])
     def get(self, request):
-        queryset = ExecutionRequest.objects.filter(user=request.user).order_by("created", "exec_id")
+        validate_query_parameters(
+            request.query_params,
+            allowed={"page[number]", "page[size]", "sort"},
+            filter_names={"resource", "action"},
+        )
         resource_id = request.query_params.get("filter[resource]")
         if resource_id is not None:
-            if not resource_id.isascii() or not resource_id.isdecimal() or not 1 <= len(resource_id) <= 18:
-                raise ValidationError({"filter[resource]": "Use a numeric resource ID."})
-            queryset = queryset.filter(geonode_resource_id=int(resource_id))
-        try:
-            number = int(request.query_params.get("page[number]", "1"))
-            size = int(request.query_params.get("page[size]", str(PAGE_SIZE)))
-        except ValueError as error:
-            raise ValidationError({"page": "page[number] and page[size] must be integers."}) from error
-        if number < 1 or size < 1 or size > MAX_PAGE_SIZE:
-            raise ValidationError({"page": f"page[number] must be positive and page[size] must be between 1 and {MAX_PAGE_SIZE}."})
+            try:
+                resource_id = positive_id(resource_id)
+            except ValueError as error:
+                raise ValidationError({"filter[resource]": "Use a positive numeric resource ID."}) from error
+
+        queryset = ExecutionRequest.objects.filter(user=request.user)
+        if resource_id is not None:
+            queryset = queryset.filter(geonode_resource_id=resource_id)
+        action = request.query_params.get("filter[action]")
+        if action is not None:
+            actions = csv_values(request.query_params, "filter[action]", max_length=128)
+            queryset = queryset.filter(action__in=actions)
+        sort_fields = parse_sort_fields(request.query_params.get("sort"), default="-created")
+        unknown_sort_fields = {field.lstrip("-") for field in sort_fields} - SORT_FIELDS.keys()
+        if unknown_sort_fields:
+            raise ValidationError({"sort": "Use supported execution fields: " + ", ".join(sorted(SORT_FIELDS)) + "."})
+        ordering = [
+            ("-" if field.startswith("-") else "") + SORT_FIELDS[field.lstrip("-")]
+            for field in sort_fields
+        ]
+        queryset = queryset.order_by(*ordering, "exec_id")
+        number, size = parse_page(request.query_params, default_size=PAGE_SIZE)
         total = queryset.count()
         items = list(queryset[(number - 1) * size:number * size])
         pages = max(1, (total + size - 1) // size)
@@ -83,6 +116,7 @@ class ExecutionView(JSONAPIErrorMixin, APIView):
             raise Http404 from error
 
     def get(self, request, pk):
+        validate_query_parameters(request.query_params)
         instance = self._get(request, pk)
         return Response({"jsonapi": {"version": "1.1"}, "data": _serialize(instance)})
 

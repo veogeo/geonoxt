@@ -6,6 +6,7 @@ from __future__ import annotations
 import argparse
 import ast
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -73,6 +74,54 @@ def validate_api_v4_composition(tree: Path, api_v4_overlay: Path) -> None:
     legacy_urlconf = (tree / "geonoxt" / "urls_gsxt_overlay.py").read_text()
     if "veogeo_geonode_api.urls" in legacy_urlconf:
         raise RuntimeError("API v4 routes must be mounted by the injected URLConf.")
+
+
+def validate_v4_group_consumers(tree: Path) -> None:
+    expected = {
+        "geonode/templates/search/search_scripts.html": (
+            "GROUP_CATEGORIES_ENDPOINT = '/api/v4/group-categories/'",
+            "GROUPS_ENDPOINT = '/api/v4/groups/'",
+        ),
+        "geonode/groups/templates/groups/category_list.html": (
+            "SEARCH_URL = '/api/v4/group-categories/'",
+        ),
+        "geonode/groups/templates/groups/group_list.html": (
+            "SEARCH_URL = '/api/v4/groups/'",
+        ),
+        "geonode/groups/models.py": (
+            "def logo_url(self):",
+            "_configured_group_logo_url = settings.GROUP_LOGO_URL",
+            "_configured_group_logo_url = _configured_group_logo_url.removeprefix(settings.STATIC_URL).lstrip(\"/\")",
+            "_default_group_logo_url = static(_configured_group_logo_url)",
+            "settings.STATIC_URL.rstrip('/')",
+        ),
+        "geonode/groups/templates/groups/groupcategory_detail.html": (
+            "'/api/v4/groups/?filter[category]='",
+        ),
+        "geonode/static/geonode/js/search/search.js": (
+            "function v4GroupParams",
+            "function loadV4Page",
+            "requestParams['page[size]'] = 100;",
+            "if (pageNumber < pageCount)",
+            "result['filter[category-slugs]'] = categorySlugs.join(',');",
+            "function normalizeV4GroupResource",
+            "member_count: profile.member_count",
+            "logo_url: profile.logo_url",
+            "$scope.total_counts = page.total || 0;",
+        ),
+    }
+    for relative, markers in expected.items():
+        path = tree / relative
+        if not path.is_file():
+            raise RuntimeError(f"Missing v4 group consumer file: {relative}")
+        content = path.read_text()
+        if relative == "geonode/groups/models.py" and "_default_group_logo_url = static(settings.GROUP_LOGO_URL)" in content:
+            raise RuntimeError("Group logo URL must normalize its static path before rendering group details.")
+        if relative == "geonode/groups/models.py" and "_default_group_logo_url = static(_configured_group_logo_url)" not in content:
+            raise RuntimeError("Group logo URL must guard static storage resolution before returning its fallback.")
+        missing = [marker for marker in markers if marker not in content]
+        if missing:
+            raise RuntimeError(f"V4 group consumer overlay is incomplete in {relative}: {missing}")
 
 
 def validate_api_v4_settings_selection(repo_root: Path, overlay_dir: Path) -> None:
@@ -203,8 +252,10 @@ def main() -> None:
         apply_patch(staging, overlay_dir / "tileset-content-staging.patch")
         apply_patch(staging, overlay_dir / "acl-test-compat.patch")
         apply_patch(staging, overlay_dir / "anonymous-permission-cache.patch")
+        apply_patch(staging, overlay_dir / "api-v4-group-consumers.patch")
 
         validate_api_v4_composition(staging, api_v4_overlay)
+        validate_v4_group_consumers(staging)
         validate_api_v4_settings_selection(root, overlay_dir)
 
         shutil.rmtree(staging / "docker" / "geoserver-cloud-config", ignore_errors=True)

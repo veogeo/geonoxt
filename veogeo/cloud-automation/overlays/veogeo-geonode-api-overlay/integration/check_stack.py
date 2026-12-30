@@ -7,7 +7,14 @@ services = json.load(sys.stdin)["services"]
 cloud = ("restconfig", "webui", "wfs", "wms", "wcs", "wps", "gwc")
 required = {"api", "worker", "init", "verify", "postgis", "redis", "pubsub", "acl", "gateway", *cloud}
 assert set(services) == required, set(services)
-assert all(not svc.get("ports") for svc in services.values()), "The fixture must not publish ports"
+api_ports = services["api"].get("ports", [])
+assert len(api_ports) == 1, "The browser fixture must have one API port mapping"
+assert api_ports[0].get("host_ip") == "127.0.0.1" and str(api_ports[0].get("target")) == "8000", (
+    "The browser fixture must bind only the API to localhost:8000"
+)
+assert all(not spec.get("ports") for name, spec in services.items() if name != "api"), (
+    "Only the API may publish a port, and only on localhost"
+)
 assert "api_overlay" in services["api"]["build"].get("additional_contexts", {})
 postgis_healthcheck = " ".join(services["postgis"]["healthcheck"]["test"])
 assert "postgis_version()" in postgis_healthcheck

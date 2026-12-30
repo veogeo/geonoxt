@@ -14,6 +14,8 @@ size limits; `slug`, `description`, and `max-number` for parallelism limits.
 The server maps kebab-case v4 fields to Django model names and validates with
 `full_clean()`. Duplicate slugs return 409. Responses use the shared JSON:API
 resource envelope and return the detail URL in both `Location` and `links.self`.
+Collections use one-based `page[number]` and `page[size]` (default 25,
+maximum 100); detail routes accept no query parameters.
 
 The pinned upstream viewsets permit GET and POST only. V4 intentionally does not
 add update or delete operations. Model defaults apply when the numeric limit is

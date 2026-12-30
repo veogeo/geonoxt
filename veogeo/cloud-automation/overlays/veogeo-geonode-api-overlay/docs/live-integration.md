@@ -27,22 +27,23 @@ son independientes de las credenciales del entorno de ejecución.
 
 ## Ejecución
 
-Desde la raíz del workspace:
+Desde la raíz del repositorio GeoNoXT:
 
 ```sh
-bash overlays/veogeo-geonode-api-overlay/integration/run.sh --preflight
-bash overlays/veogeo-geonode-api-overlay/integration/run.sh
+bash veogeo/cloud-automation/overlays/veogeo-geonode-api-overlay/integration/run.sh --preflight
+bash veogeo/cloud-automation/overlays/veogeo-geonode-api-overlay/integration/run.sh
 ```
 
 El primer comando materializa el contexto y valida el Compose resuelto sin
 crear contenedores. El segundo necesita acceso al socket Docker y permisos de
-lectura del registro de imágenes. Las referencias por defecto salen del
-despliegue mantenido en el workspace, no de un manifiesto genérico. Si se está
-probando otra publicación de GeoNoXT/GeoServer Cloud, fijar
-`V4_IT_GEONODE_IMAGE`, `V4_IT_GSC_REGISTRY`, `V4_IT_GSC_TAG` y
-`V4_IT_GSC_BASE_TAG` antes de correr. El script imprime los comandos de logs
-y limpieza para **su** proyecto. Para repetir exactamente una corrida, registrar
-los digests de imágenes además de las revisiones y parches activos.
+lectura de los registros fijados, incluidos Artifact Registry para GeoNoXT y
+ACL. Las referencias por defecto salen de `environment.lock.json`; los tags
+de GeoServer Cloud apuntan a `apiv4`. Si se está probando otra publicación,
+fijar `V4_IT_GEONODE_IMAGE`, `V4_IT_GSC_REGISTRY`, `V4_IT_GSC_TAG` y
+`V4_IT_GSC_BASE_TAG` antes de correr. El script elimina sus contenedores y
+volúmenes con un `EXIT` trap; el nombre del proyecto permite inspeccionar logs
+mientras corre. Para repetir exactamente una corrida, registrar los digests de
+imágenes además de las revisiones y parches activos.
 
 ## Qué comprueba el verificador
 
@@ -122,3 +123,21 @@ los digests de imágenes además de las revisiones y parches activos.
   GeoNoXT desde Artifact Registry y se reutilizó una imagen local de ACL.
   El proyecto desechable y sus volúmenes se eliminaron al conservar esta
   evidencia.
+
+## Retarget a `apiv4` (2026-12-30)
+
+- MapStore PR #46 dejó el cliente de primera parte en `apiv4`. Actions run
+  `52814047575` publicó la wheel de commit `bd89437c03a782ce29e4fc8c2d6c69cb1c94ee1a`,
+  SHA-256 `2b526b0270814819695332e94c7a0e4fe9170feae58be5a64ad3dc0c2254d725`.
+  El script de integración ya lee la etiqueta APIV4 y el digest de GeoNoXT
+  directamente del lock.
+- GeoServer Cloud commit `9948204e1e3c9db1c3e12b316611e5b219b7db70` pasó
+  Actions run `52195949483`; las imágenes de sus ocho servicios están fijadas
+  por digest en el lock.
+- La validación de lock, la materialización del contexto y la prevalidación de
+  Compose pasaron con esos pines. La ejecución completa no arrancó servicios:
+  este runner carece de permiso para descargar el ACL privado de Artifact
+  Registry (`Unauthenticated request`, `downloadArtifacts`). No quedó ningún
+  contenedor ni volumen del proyecto. La validación integral sintética queda
+  para el workflow APIV4 autenticado, que construye el candidato y corre las
+  pruebas de Cloud Run/Chrome después del merge.

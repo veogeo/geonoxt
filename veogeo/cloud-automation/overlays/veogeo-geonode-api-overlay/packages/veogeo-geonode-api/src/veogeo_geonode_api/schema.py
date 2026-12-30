@@ -11,6 +11,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from .http import V4ExceptionMixin
+from .parameters import MAX_PAGE_SIZE
 
 
 def _routes(patterns, prefix):
@@ -44,7 +45,17 @@ def describe_collections(plugins):
     return collections
 
 
-def resource_contract(resource_type, attributes, *, filters=(), sort=(), relationships=(), writable=(), page_size=None, max_page_size=100):
+def resource_contract(
+    resource_type,
+    attributes,
+    *,
+    filters=(),
+    sort=(),
+    relationships=(),
+    writable=(),
+    page_size=None,
+    max_page_size=MAX_PAGE_SIZE,
+):
     """Declare the public fields without guessing value types from internal models."""
     return {
         "resource": {

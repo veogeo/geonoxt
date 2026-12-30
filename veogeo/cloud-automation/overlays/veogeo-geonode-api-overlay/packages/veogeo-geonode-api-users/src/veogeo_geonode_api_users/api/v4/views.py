@@ -10,6 +10,7 @@ from django.db import IntegrityError, transaction
 from django.db.models import Count, Q, Subquery
 from django.http import Http404
 from django.urls import reverse
+from drf_spectacular.utils import extend_schema
 from geonode.base.models import ResourceBase
 from geonode.groups.models import GroupMember, GroupProfile
 from geonode.people.utils import (
@@ -35,10 +36,8 @@ from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from veogeo_geonode_api.http import JSONAPIErrorMixin, JSONAPIRenderer
-from veogeo_geonode_api.query import IDS_FILTER, filter_ids
-
-DEFAULT_PAGE_SIZE = 25
-MAX_PAGE_SIZE = 100
+from veogeo_geonode_api.parameters import DEFAULT_PAGE_SIZE, pagination_parameters, parse_page, validate_query_parameters
+from veogeo_geonode_api.query import IDS_FILTER, csv_values, filter_ids, parse_sort_fields, positive_id
 
 
 def _is_admin(user):
@@ -62,6 +61,12 @@ class UserView(JSONAPIErrorMixin, APIView):
     renderer_classes = [JSONAPIRenderer]
     search_fields = ("username", "first_name", "last_name")
     ordering_fields = ("username", "date_joined")
+    openapi_filter_fields = {
+        "ids", "exclude-ids", "owners-only", "is-superuser", "resource-type", "resource-title",
+        "group", "username", "search",
+    }
+    openapi_sort_fields = ordering_fields
+    openapi_sort_default = "username"
 
     def visible_resources(self, request):
         options = {
@@ -95,6 +100,17 @@ class UserView(JSONAPIErrorMixin, APIView):
 
         filters = request.query_params
         queryset = filter_ids(queryset, filters)
+        if "filter[exclude-ids]" in filters:
+            try:
+                excluded_ids = [positive_id(item) for item in csv_values(filters, "filter[exclude-ids]", max_length=19)]
+            except ValueError as error:
+                raise ValidationError({"filter[exclude-ids]": str(error)}) from error
+            queryset = queryset.exclude(pk__in=excluded_ids)
+        if "filter[is-superuser]" in filters:
+            is_superuser = filters["filter[is-superuser]"].lower()
+            if is_superuser not in {"true", "false"}:
+                raise ValidationError({"filter[is-superuser]": "Use true or false."})
+            queryset = queryset.filter(is_superuser=is_superuser == "true")
         username = filters.get("filter[username]")
         if username:
             queryset = queryset.filter(username=username)
@@ -107,7 +123,9 @@ class UserView(JSONAPIErrorMixin, APIView):
 
         allowed_filters = {
             IDS_FILTER,
+            "filter[exclude-ids]",
             "filter[owners-only]",
+            "filter[is-superuser]",
             "filter[resource-type]",
             "filter[resource-title]",
             "filter[group]",
@@ -169,13 +187,23 @@ class UserView(JSONAPIErrorMixin, APIView):
         return data
 
     def get(self, request, pk=None):
+        validate_query_parameters(
+            request.query_params,
+            allowed={"sort", "page[number]", "page[size]"},
+            filter_names=self.openapi_filter_fields,
+        )
         queryset = self.get_queryset(request)
-        ordering = request.query_params.get("sort", "username")
-        descending = ordering.startswith("-")
-        order_field = ordering[1:] if descending else ordering
-        if order_field not in self.ordering_fields:
-            raise ValidationError({"sort": f"Supported values: {', '.join(self.ordering_fields)} (prefix with - for descending)."})
-        queryset = queryset.order_by(("-" if descending else "") + order_field, "pk")
+        sort_fields = parse_sort_fields(request.query_params.get("sort"), default="username")
+        order_by = []
+        for requested in sort_fields:
+            descending = requested.startswith("-")
+            order_field = requested[1:] if descending else requested
+            if order_field not in self.ordering_fields:
+                raise ValidationError({
+                    "sort": f"Supported fields: {', '.join(self.ordering_fields)} (prefix fields with - for descending)."
+                })
+            order_by.append(("-" if descending else "") + order_field)
+        queryset = queryset.order_by(*order_by, "pk")
 
         if pk is not None:
             try:
@@ -185,13 +213,7 @@ class UserView(JSONAPIErrorMixin, APIView):
             counts = self.counts_by_user(request, [user])
             return Response({"jsonapi": {"version": "1.1"}, "data": self.serialize_user(request, user, counts)})
 
-        try:
-            page = int(request.query_params.get("page[number]", "1"))
-            page_size = int(request.query_params.get("page[size]", str(DEFAULT_PAGE_SIZE)))
-        except ValueError as error:
-            raise ValidationError({"page": "page[number] and page[size] must be integers."}) from error
-        if page < 1 or page_size < 1 or page_size > MAX_PAGE_SIZE:
-            raise ValidationError({"page": f"page[number] must be positive and page[size] must be between 1 and {MAX_PAGE_SIZE}."})
+        page, page_size = parse_page(request.query_params, default_size=DEFAULT_PAGE_SIZE)
 
         total = queryset.count()
         start = (page - 1) * page_size
@@ -366,6 +388,18 @@ class UserView(JSONAPIErrorMixin, APIView):
         return Response(status=204)
 
 
+class UserCollectionView(UserView):
+    """Collection routes support reads and account creation only."""
+
+    http_method_names = ["get", "post", "head", "options"]
+
+
+class UserDetailView(UserView):
+    """Detail routes support reads and authorized account edits/deletes."""
+
+    http_method_names = ["get", "patch", "delete", "head", "options"]
+
+
 class UserRelationshipView(JSONAPIErrorMixin, APIView):
     """Read-only user detail actions for resources and groups."""
 
@@ -380,13 +414,7 @@ class UserRelationshipView(JSONAPIErrorMixin, APIView):
 
     @staticmethod
     def _page(request, queryset):
-        try:
-            number = int(request.query_params.get("page[number]", "1"))
-            size = int(request.query_params.get("page[size]", str(DEFAULT_PAGE_SIZE)))
-        except ValueError as error:
-            raise ValidationError({"page": "page[number] and page[size] must be integers."}) from error
-        if number < 1 or size < 1 or size > MAX_PAGE_SIZE:
-            raise ValidationError({"page": f"page[number] must be positive and page[size] must be between 1 and {MAX_PAGE_SIZE}."})
+        number, size = parse_page(request.query_params, default_size=DEFAULT_PAGE_SIZE)
         total = queryset.count()
         items = list(queryset[(number - 1) * size:number * size])
         pages = max(1, (total + size - 1) // size)
@@ -402,7 +430,9 @@ class UserRelationshipView(JSONAPIErrorMixin, APIView):
         }
         return items, links, {"number": number, "size": size, "total": total, "pages": pages}
 
+    @extend_schema(parameters=pagination_parameters())
     def get(self, request, pk, relation):
+        validate_query_parameters(request.query_params, allowed={"page[number]", "page[size]"})
         if relation not in {"resources", "groups"}:
             raise Http404
         target = self._target(request, pk)

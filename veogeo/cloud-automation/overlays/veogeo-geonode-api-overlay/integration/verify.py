@@ -2,6 +2,7 @@
 
 import io
 import json
+import os
 import re
 import time
 from types import SimpleNamespace
@@ -20,7 +21,7 @@ django.setup()
 from django.contrib.auth import get_user_model  # noqa: E402
 from django.contrib.auth.models import Group  # noqa: E402
 from django.db import IntegrityError, connections  # noqa: E402
-from geonode.groups.models import GroupProfile  # noqa: E402
+from geonode.groups.models import GroupCategory, GroupProfile  # noqa: E402
 from geonode.resource.models import ExecutionRequest  # noqa: E402
 from dynamic_models.models import ModelSchema  # noqa: E402
 from geonoxt.oauth import geonode_cloud_access_token_generator  # noqa: E402
@@ -106,7 +107,7 @@ def grants(actor, pk, group_profile, level):
     wait_for_worker(actor, execution_id)
 
 
-token = uuid4().hex[:10]
+token = os.environ.get("V4_IT_TOKEN") or uuid4().hex[:10]
 configure_datastore()
 slug = "private_readers"  # Maps to ROLE_PRIVATE_READERS in the Cloud Run JWT configuration.
 # Move the authorization-group sequence independently, so a false ID join cannot pass accidentally.
@@ -169,6 +170,86 @@ for key, group_id in (("ids", group_profile.pk), ("auth-group-ids", group_profil
     params = {f"filter[{key}]": group_id}
     assert [g["id"] for g in request(owner, "GET", "/groups/", 200, params=params).json()["data"]] == [detail["id"]]
     assert request(outsider, "GET", "/groups/", 200, params=params).json()["data"] == []
+
+browser_category = GroupCategory.objects.create(
+    name=f"V4 Browser Category {token}",
+    slug=f"v4-browser-category-{token}",
+)
+browser_group_title = f"V4 Browser Group {token}"
+browser_group_payload = {"data": {
+    "type": "groups",
+    "attributes": {
+        "title": browser_group_title,
+        "description": "Disposable API v4 browser fixture",
+        "access": "public",
+    },
+    "relationships": {"categories": {"data": [
+        {"type": "group-categories", "id": str(browser_category.pk)},
+    ]}},
+}}
+browser_group_data = request(owner, "POST", "/groups/", 201, json=browser_group_payload).json()["data"]
+browser_group = GroupProfile.objects.get(pk=browser_group_data["id"])
+browser_member = get_user_model().objects.get(username=MEMBER)
+browser_group.join(browser_member, role="member")
+assert browser_group_data["attributes"]["member-count"] == 1
+assert browser_group_data["relationships"]["categories"]["data"] == [
+    {"type": "group-categories", "id": str(browser_category.pk)},
+]
+category_params = {
+    "filter[slug]": browser_category.slug,
+    "page[number]": 1,
+    "page[size]": 1,
+}
+category_page = request(owner, "GET", "/group-categories/", 200, params=category_params).json()
+assert category_page["meta"]["page"] == {"number": 1, "size": 1, "total": 1, "pages": 1}
+category = category_page["data"][0]
+assert category["id"] == str(browser_category.pk)
+assert category["attributes"]["group-count"] == 1
+assert category["attributes"]["slug"] == browser_category.slug
+category_detail = request(owner, "GET", f"/group-categories/{browser_category.pk}/", 200).json()["data"]
+assert category_detail == category
+for filter_name, filter_value in (
+    ("category", browser_category.slug),
+    ("category-slugs", browser_category.slug),
+    ("category-ids", str(browser_category.pk)),
+):
+    query = {f"filter[{filter_name}]": filter_value}
+    result = request(owner, "GET", "/groups/", 200, params=query).json()["data"]
+    assert [item["id"] for item in result] == [str(browser_group.pk)]
+    assert request(outsider, "GET", "/groups/", 200, params=query).json()["data"] == [result[0]]
+group_detail = request(owner, "GET", f"/groups/{browser_group.pk}/", 200).json()["data"]
+assert group_detail["id"] == str(browser_group.pk)
+assert group_detail["attributes"]["member-count"] == 2
+assert request(outsider, "GET", f"/groups/{browser_group.pk}/", 200).json()["data"]["id"] == group_detail["id"]
+request(outsider, "GET", f"/groups/{browser_group.pk}/members/", 403)
+managers = request(owner, "GET", f"/groups/{browser_group.pk}/managers/", 200).json()["data"]
+assert [item["attributes"]["username"] for item in managers] == [ADMIN]
+members = request(member, "GET", f"/groups/{browser_group.pk}/members/", 200).json()["data"]
+assert [item["attributes"]["username"] for item in members] == [MEMBER]
+assert request(member, "GET", f"/groups/{browser_group.pk}/resources/", 200).json()["data"] == []
+member_groups = request(member, "GET", f"/users/{browser_member.pk}/groups/", 200).json()["data"]
+assert {item["id"] for item in member_groups} == {str(group_profile.pk), str(browser_group.pk)}
+
+write_group_payload = {"data": {
+    "type": "groups",
+    "attributes": {"title": f"V4 CRUD Group {token}", "description": "Before patch", "access": "private"},
+}}
+write_group = request(owner, "POST", "/groups/", 201, json=write_group_payload).json()["data"]
+write_group_id = write_group["id"]
+patched = request(owner, "PATCH", f"/groups/{write_group_id}/", 200, json={"data": {
+    "type": "groups", "id": write_group_id,
+    "attributes": {"description": "After patch"},
+}}).json()["data"]
+assert patched["attributes"]["description"] == "After patch"
+replaced = request(owner, "PUT", f"/groups/{write_group_id}/", 200, json={"data": {
+    "type": "groups", "id": write_group_id,
+    "attributes": {"title": f"V4 CRUD Group {token}", "description": "After put", "access": "private"},
+}}).json()["data"]
+assert replaced["attributes"]["description"] == "After put"
+request(owner, "DELETE", f"/groups/{write_group_id}/", 204)
+assert not GroupProfile.objects.filter(pk=write_group_id).exists()
+request(owner, "GET", "/group-categories/?filter[unsupported]=x", 400)
+print("PASS synthetic group/category collections, detail, CRUD, filters, relations and ID translation", flush=True)
 
 ows = request(owner, "GET", "/ows-endpoints/", 200).json()["data"]
 ows_by_service = {item["attributes"]["service"]: item["attributes"]["url"] for item in ows}

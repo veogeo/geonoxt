@@ -3,17 +3,21 @@ from unittest.mock import MagicMock, patch
 from urllib.parse import urlsplit
 
 from django.contrib.auth.models import AnonymousUser
+from django.db.models import Q
 from django.http import QueryDict
 from django.test import SimpleTestCase, override_settings
-from django.urls import Resolver404, resolve
+from django.urls import Resolver404, resolve, reverse
 from geonode.base.models import ResourceBase
+from geonode.groups import models as group_models
 from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.test import APIRequestFactory, force_authenticate
 from veogeo_geonode_api.query import filter_ids
 from veogeo_geonode_api_catalog.api.v4 import views as catalog
+from veogeo_geonode_api_facets.api.v4.views import FacetViewBase
 from veogeo_geonode_api_groups.api.v4 import views as groups
 from veogeo_geonode_api_harvesting.api.v4.views import HarvestingSessionView
 from veogeo_geonode_api_metadata.api.v4 import views as metadata
+from veogeo_geonode_api_metadata.api.v4.views import MetadataOptionsView
 from veogeo_geonode_api_resources.api.v4.bulk import ResourceBulkView
 from veogeo_geonode_api_resources.api.v4.views import ResourceView
 from veogeo_geonode_api_styles.api.v4 import views as styles
@@ -137,6 +141,26 @@ class V4EquivalencesTests(SimpleTestCase):
         service = SimpleNamespace(polymorphic_ctype=SimpleNamespace(model="service"), resource_type="service")
         self.assertEqual(ResourceView._kind(service), "service")
 
+    def test_facet_queries_forward_only_shared_resource_parameters(self):
+        request = SimpleNamespace(
+            user=AnonymousUser(),
+            query_params=QueryDict(
+                "page%5Bnumber%5D=2&lang=es&key=synthetic&topic-contains=rain&include-config=true&"
+                "filter%5Bsearch%5D=synthetic"
+            ),
+        )
+        filtered = object()
+        visible = object()
+        with patch.object(ResourceView, "filter_queryset", return_value=filtered) as resource_filter, patch(
+            "veogeo_geonode_api_facets.api.v4.views.get_visible_resources", return_value=visible
+        ) as visibility:
+            self.assertIs(FacetViewBase._queryset(request), visible)
+
+        forwarded = resource_filter.call_args.args[0]
+        self.assertEqual(set(forwarded.query_params), {"page[number]", "filter[search]"})
+        self.assertEqual(forwarded.query_params["filter[search]"], "synthetic")
+        visibility.assert_called_once_with(queryset=filtered, user=request.user)
+
     @override_settings(API_LOCKDOWN=True)
     def test_public_catalog_reads_are_not_silently_emptied(self):
         request = SimpleNamespace(user=AnonymousUser(), query_params=QueryDict())
@@ -145,6 +169,43 @@ class V4EquivalencesTests(SimpleTestCase):
         with patch.object(catalog.CategoryView, "get_queryset", return_value=queryset):
             catalog.CategoryView().filtered_queryset(request)
         queryset.none.assert_not_called()
+
+    def test_catalog_boolean_filter_uses_the_shared_strict_parser(self):
+        queryset = MagicMock()
+        request = SimpleNamespace(query_params=QueryDict("filter%5Bis-choice%5D=TRUE"))
+        with patch.object(catalog.CategoryView, "get_queryset", return_value=queryset):
+            catalog.CategoryView().filtered_queryset(request)
+        queryset.filter.assert_called_once_with(is_choice=True)
+
+        for value in ("yes", "1", ""):
+            request = SimpleNamespace(query_params=QueryDict(f"filter%5Bis-choice%5D={value}"))
+            with self.subTest(value=value), patch.object(catalog.CategoryView, "get_queryset", return_value=queryset):
+                with self.assertRaises(ValidationError):
+                    catalog.CategoryView().filtered_queryset(request)
+
+    def test_catalog_numeric_ids_reject_zero_and_non_ascii_values(self):
+        cases = (
+            (catalog.ThesaurusKeywordView, "filter%5Bid%5D=0"),
+            (catalog.ThesaurusKeywordView, "filter%5Bid%5D=%EF%BC%91"),
+            (catalog.RegionView, "filter%5Bparent%5D=-1"),
+        )
+        for view, query in cases:
+            request = SimpleNamespace(query_params=QueryDict(query))
+            with self.subTest(query=query), patch.object(
+                view, "get_queryset", return_value=MagicMock()
+            ):
+                with self.assertRaises(ValidationError):
+                    view().filtered_queryset(request)
+
+    def test_style_numeric_filter_rejects_zero(self):
+        url = reverse("veogeo_styles_v4:style-list")
+        request = self.factory.get(url, {"filter[id]": "0"})
+        with patch.object(styles, "get_resources_with_perms") as visible, patch.object(
+            styles.StyleView, "get_queryset", return_value=MagicMock()
+        ):
+            visible.return_value.filter.return_value.values_list.return_value = []
+            response = styles.StyleView.as_view()(request)
+        self.assertEqual(response.status_code, 400)
 
     def test_public_keywords_follow_visible_resource_tree(self):
         view = catalog.HierarchicalKeywordView()
@@ -181,15 +242,91 @@ class V4EquivalencesTests(SimpleTestCase):
         visible.return_value.filter.assert_called_once_with(pk__in=[4])
         visible.return_value.filter.return_value.filter.assert_called_once_with(group_id__in=[9])
 
+    @override_settings(
+        SITEURL="https://catalog.example/",
+        STATIC_URL="/static/",
+        GROUP_LOGO_URL="/geonode/img/group_logo.png",
+    )
+    def test_group_reads_fall_back_to_static_url_when_manifest_cannot_resolve_default_logo(self):
+        group = SimpleNamespace(logo=None)
+        with patch.object(groups, "static", side_effect=ValueError("static storage unavailable")):
+            self.assertEqual(
+                groups._group_logo_url(group),
+                "https://catalog.example/static/geonode/img/group_logo.png",
+            )
+
+    @override_settings(
+        SITEURL="https://catalog.example/",
+        STATIC_URL="/static/",
+        GROUP_LOGO_URL="/geonode/img/group_logo.png",
+    )
+    def test_group_reads_normalize_root_relative_default_logo_before_static(self):
+        group = SimpleNamespace(logo=None)
+        with patch.object(groups, "static", side_effect=lambda path: f"/static/{path}") as static_url:
+            self.assertEqual(
+                groups._group_logo_url(group),
+                "https://catalog.example/static/geonode/img/group_logo.png",
+            )
+        static_url.assert_called_once_with("geonode/img/group_logo.png")
+
+    @override_settings(
+        SITEURL="https://catalog.example/",
+        STATIC_URL="/static/",
+        GROUP_LOGO_URL="/static/custom/group_logo.png",
+    )
+    def test_group_reads_keep_already_prefixed_logo_when_manifest_cannot_resolve_it(self):
+        group = SimpleNamespace(logo=None)
+        with patch.object(groups, "static", side_effect=ValueError("static storage unavailable")):
+            self.assertEqual(
+                groups._group_logo_url(group),
+                "https://catalog.example/static/custom/group_logo.png",
+            )
+
+    @override_settings(
+        SITEURL="https://catalog.example/",
+        STATIC_URL="/static/",
+        GROUP_LOGO_URL="/geonode/img/group_logo.png",
+    )
+    def test_legacy_group_logo_property_survives_static_storage_failure(self):
+        group = SimpleNamespace(logo=None)
+        with patch.object(group_models, "static", side_effect=ValueError("static storage unavailable")):
+            self.assertEqual(
+                group_models.GroupProfile.logo_url.fget(group),
+                "https://catalog.example/static/geonode/img/group_logo.png",
+            )
+
+    @override_settings(
+        SITEURL="https://catalog.example/",
+        STATIC_URL="/static/",
+        GROUP_LOGO_URL="/geonode/img/group_logo.png",
+    )
+    def test_legacy_group_logo_property_normalizes_root_relative_default_logo(self):
+        group = SimpleNamespace(logo=None)
+        with patch.object(group_models, "static", side_effect=lambda path: f"/static/{path}") as static_url:
+            self.assertEqual(
+                group_models.GroupProfile.logo_url.fget(group),
+                "https://catalog.example/static/geonode/img/group_logo.png",
+            )
+        static_url.assert_called_once_with("geonode/img/group_logo.png")
+
     def test_group_category_filters_use_canonical_category_identifiers(self):
         for query, expected in (
             ("filter[category]=research", {"categories__slug": "research"}),
             ("filter[category-ids]=3,8", {"categories__pk__in": [3, 8]}),
+            ("filter[category-slugs]=research,climate", {"categories__slug__in": ["research", "climate"]}),
         ):
             with self.subTest(query=query), patch.object(groups, "_visible_groups") as visible:
                 request = SimpleNamespace(query_params=QueryDict(query))
                 groups._filtered_groups(request)
                 visible.return_value.filter.assert_called_once_with(**expected)
+
+    def test_group_search_matches_legacy_name_and_title_searches(self):
+        request = SimpleNamespace(query_params=QueryDict("filter[search]=water"))
+        with patch.object(groups, "_visible_groups") as visible:
+            groups._filtered_groups(request)
+        visible.return_value.filter.assert_called_once_with(
+            Q(title__icontains="water") | Q(slug__icontains="water")
+        )
 
     @override_settings(
         API_LOCKDOWN=False,
@@ -225,6 +362,44 @@ class V4EquivalencesTests(SimpleTestCase):
         counts = result[4]["resource-counts"]
         self.assertEqual(counts["all"], {"total": 3, "visible": 3, "approved": 3, "published": 3})
         self.assertEqual(counts["dataset"], counts["all"])
+
+    @override_settings(
+        API_LOCKDOWN=False,
+        ADMIN_MODERATE_UPLOADS=False,
+        RESOURCE_PUBLISHING=False,
+        GROUP_PRIVATE_RESOURCES=False,
+    )
+    def test_group_category_counts_roll_geoapp_subtypes_into_geoapp(self):
+        request = SimpleNamespace(
+            query_params=QueryDict("filter[resource-type]=geoapp"),
+            user=SimpleNamespace(is_authenticated=True, is_superuser=True),
+        )
+        group_queryset = MagicMock()
+        group_queryset.filter.return_value.values_list.return_value.annotate.return_value = [(4, 1)]
+        resource_queryset = MagicMock()
+        resource_queryset.filter.return_value = resource_queryset
+        resource_queryset.values.return_value.annotate.return_value = [{
+            "group__groupprofile__categories__pk": 4,
+            "polymorphic_ctype__model": "geostory",
+            "is_approved": True,
+            "is_published": True,
+            "count": 2,
+        }]
+        with (
+            patch.object(catalog.GroupCategoryView, "geoapp_subtype_names", return_value={"dashboard", "geostory"}),
+            patch.object(catalog.GroupProfile, "objects") as groups_manager,
+            patch.object(catalog.ResourceBase, "objects") as resources_manager,
+            patch.object(catalog, "get_visible_resources", return_value=resource_queryset),
+        ):
+            groups_manager.exclude.return_value = group_queryset
+            resources_manager.filter.return_value = resource_queryset
+            result = catalog.GroupCategoryView().resource_counts(request, [4])
+        resource_queryset.filter.assert_called_once_with(
+            polymorphic_ctype__model__in={"geoapp", "dashboard", "geostory"}
+        )
+        counts = result[4]["resource-counts"]
+        self.assertEqual(counts["geoapp"], {"total": 2, "visible": 2, "approved": 2, "published": 2})
+        self.assertEqual(counts["geostory"], {"total": 0, "visible": 0, "approved": 0, "published": 0})
 
     def test_contextual_schema_checks_visibility_before_loading_schema(self):
         resource = SimpleNamespace(pk=7, metadata_only=True, polymorphic_ctype=SimpleNamespace(model="dataset"))
@@ -333,3 +508,18 @@ class V4EquivalencesTests(SimpleTestCase):
             force_authenticate(request, user=self.user)
             result = match.func(request, **match.kwargs)
             self.assertEqual(result.data["data"][0]["attributes"]["statistics"]["count"], 10)
+
+    def test_metadata_options_accept_canonical_search_and_select2_alias(self):
+        with patch.object(MetadataOptionsView, "_options", return_value=(0, [])) as options:
+            canonical = self.call(
+                "get", "/api/v4/metadata/options/users/?filter%5Bsearch%5D=ana", authenticated=False,
+            )
+            self.assertEqual(canonical.status_code, 200)
+            self.assertEqual(options.call_args.args[2], "ana")
+            alias = self.call("get", "/api/v4/metadata/options/users/?q=ana", authenticated=False)
+            self.assertEqual(alias.status_code, 200)
+            self.assertEqual(options.call_args.args[2], "ana")
+            conflict = self.call(
+                "get", "/api/v4/metadata/options/users/?q=ana&filter%5Bsearch%5D=map", authenticated=False,
+            )
+        self.assertEqual(conflict.status_code, 400)

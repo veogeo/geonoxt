@@ -23,10 +23,15 @@ Categories are a JSON:API relationship with IDs linking to
 the v4 group contract keeps them as an attribute list of names instead of
 pretending they are the hierarchical resource keywords.
 
-The collection accepts `filter[category]=slug` and
-`filter[category-ids]=1,2` for category relationship filtering. The former is
-an exact slug match; the latter is a bounded union of category IDs. Both are
-ANDed with other filters and applied after the group-visibility boundary.
+The collection accepts `filter[category]=slug`, `filter[category-ids]=1,2`,
+and `filter[category-slugs]=research,climate` for category relationship
+filtering. The first is an exact slug match; the other two are bounded unions
+of IDs or slugs. All are ANDed with other filters and applied after the
+group-visibility boundary. The Cloud Run UI overlay maps the legacy
+multi-select `categories__slug__in` filter to `filter[category-slugs]`.
+`filter[search]` performs a case-insensitive substring search over group title
+and slug; it replaces the legacy UI's `title__icontains` and
+`name__icontains` filters.
 
 ## Identity and writes
 

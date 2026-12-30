@@ -5,6 +5,7 @@ from django.apps import apps
 from django.test import SimpleTestCase, override_settings
 from django.urls import resolve, reverse
 from rest_framework.test import APIRequestFactory, force_authenticate
+from veogeo_geonode_api_executions.api.v4 import views as executions
 from veogeo_geonode_api_identity.api.v4 import service
 
 
@@ -30,6 +31,69 @@ class IdentityServiceTests(SimpleTestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.data, {"active": False})
         self.assertEqual(response["Cache-Control"], "no-store")
+
+    @override_settings(VEOGEO_API_V4_IDENTITY_SERVICE_KEY="test-service-key")
+    def test_identity_collection_uses_common_page_parameters_and_keeps_page_alias(self):
+        url = reverse("veogeo_identity_v4:service-users")
+        queryset = MagicMock()
+        queryset.__getitem__.return_value = []
+        manager = MagicMock()
+        manager.filter.return_value.order_by.return_value.prefetch_related.return_value = queryset
+        model = SimpleNamespace(objects=manager)
+        with patch.object(service, "get_user_model", return_value=model):
+            request = APIRequestFactory().get(
+                url, {"page[number]": 2, "page[size]": 3}, HTTP_X_GEONODE_IDENTITY_KEY="test-service-key",
+            )
+            response = resolve(url).func(request)
+            self.assertEqual(response.status_code, 200)
+            queryset.__getitem__.assert_called_once_with(slice(3, 6))
+
+            queryset.__getitem__.reset_mock()
+            request = APIRequestFactory().get(
+                url, {"page": 2}, HTTP_X_GEONODE_IDENTITY_KEY="test-service-key",
+            )
+            response = resolve(url).func(request)
+            self.assertEqual(response.status_code, 200)
+            queryset.__getitem__.assert_called_once_with(slice(100, 200))
+
+
+class ExecutionServiceTests(SimpleTestCase):
+    def test_execution_collection_filters_multiple_actions_and_accepts_client_sort(self):
+        url = reverse("veogeo_executions_v4:execution-list")
+        queryset = MagicMock()
+        queryset.order_by.return_value = queryset
+        queryset.filter.return_value = queryset
+        queryset.count.return_value = 0
+        queryset.__getitem__.return_value = []
+        user = SimpleNamespace(is_authenticated=True, pk=7)
+        request = APIRequestFactory().get(url, {
+            "filter[action]": "replace,upsert",
+            "filter[resource]": "42",
+            "sort": "-created",
+        })
+        force_authenticate(request, user=user)
+
+        with patch.object(executions.ExecutionRequest.objects, "filter", return_value=queryset) as base_query:
+            response = executions.ExecutionListView.as_view()(request)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["data"], [])
+        base_query.assert_called_once_with(user=user)
+        queryset.filter.assert_any_call(geonode_resource_id=42)
+        queryset.filter.assert_any_call(action__in=["replace", "upsert"])
+        queryset.order_by.assert_called_once_with("-created", "exec_id")
+
+    def test_execution_resource_filter_requires_a_positive_ascii_id(self):
+        url = reverse("veogeo_executions_v4:execution-list")
+        user = SimpleNamespace(is_authenticated=True, pk=7)
+        for value in ("0", "-1", "１２"):
+            request = APIRequestFactory().get(url, {"filter[resource]": value})
+            force_authenticate(request, user=user)
+            with self.subTest(value=value):
+                with patch.object(executions.ExecutionRequest.objects, "filter") as base_query:
+                    response = executions.ExecutionListView.as_view()(request)
+                self.assertEqual(response.status_code, 400)
+                base_query.assert_not_called()
 
 
 class OperationsTests(SimpleTestCase):
