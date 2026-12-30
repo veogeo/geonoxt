@@ -6,7 +6,7 @@ from django.contrib.auth.models import AnonymousUser
 from django.db.models import Q
 from django.http import QueryDict
 from django.test import SimpleTestCase, override_settings
-from django.urls import Resolver404, resolve
+from django.urls import Resolver404, resolve, reverse
 from geonode.base.models import ResourceBase
 from geonode.groups import models as group_models
 from rest_framework.exceptions import PermissionDenied, ValidationError

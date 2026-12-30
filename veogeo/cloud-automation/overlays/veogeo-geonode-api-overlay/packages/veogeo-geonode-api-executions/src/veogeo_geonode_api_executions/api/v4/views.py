@@ -55,13 +55,15 @@ class ExecutionListView(JSONAPIErrorMixin, APIView):
             allowed={"page[number]", "page[size]", "sort"},
             filter_names={"resource", "action"},
         )
-        queryset = ExecutionRequest.objects.filter(user=request.user)
         resource_id = request.query_params.get("filter[resource]")
         if resource_id is not None:
             try:
                 resource_id = positive_id(resource_id)
             except ValueError as error:
                 raise ValidationError({"filter[resource]": "Use a positive numeric resource ID."}) from error
+
+        queryset = ExecutionRequest.objects.filter(user=request.user)
+        if resource_id is not None:
             queryset = queryset.filter(geonode_resource_id=resource_id)
         action = request.query_params.get("filter[action]")
         if action is not None:

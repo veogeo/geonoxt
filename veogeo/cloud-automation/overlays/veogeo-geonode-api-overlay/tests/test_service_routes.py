@@ -90,8 +90,10 @@ class ExecutionServiceTests(SimpleTestCase):
             request = APIRequestFactory().get(url, {"filter[resource]": value})
             force_authenticate(request, user=user)
             with self.subTest(value=value):
-                response = executions.ExecutionListView.as_view()(request)
+                with patch.object(executions.ExecutionRequest.objects, "filter") as base_query:
+                    response = executions.ExecutionListView.as_view()(request)
                 self.assertEqual(response.status_code, 400)
+                base_query.assert_not_called()
 
 
 class OperationsTests(SimpleTestCase):
