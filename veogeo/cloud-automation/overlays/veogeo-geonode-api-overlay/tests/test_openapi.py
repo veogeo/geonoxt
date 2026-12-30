@@ -296,6 +296,10 @@ class OpenAPIDocumentationTests(SimpleTestCase):
             "servers": [{"url": "https://internal.example"}],
             "paths": {"/items/": {"post": {
                 "example": {"secret": "FIXTURE-SENSITIVE"},
+                "parameters": [
+                    {"in": "query", "name": "page[size]", "schema": {"type": "integer", "default": 25}},
+                    {"in": "query", "name": "filter[secret]", "schema": {"type": "string", "default": "FIXTURE-SENSITIVE"}},
+                ],
                 "responses": {"default": {"description": "Fallback response"}},
             }}},
             "components": {"schemas": {"Item": {
@@ -308,6 +312,9 @@ class OpenAPIDocumentationTests(SimpleTestCase):
         public = _public_contract(schema)
         self.assertEqual(public["servers"], [{"url": "/api/v4"}])
         self.assertNotIn("FIXTURE-SENSITIVE", str(public))
+        parameters = public["paths"]["/items/"]["post"]["parameters"]
+        self.assertEqual(parameters[0]["schema"]["default"], 25)
+        self.assertNotIn("default", parameters[1]["schema"])
         self.assertIn("default", public["paths"]["/items/"]["post"]["responses"])
         self.assertEqual(set(public["components"]["schemas"]["Item"]["properties"]), {"default", "examples"})
 
