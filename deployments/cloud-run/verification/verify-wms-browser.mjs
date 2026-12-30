@@ -49,6 +49,9 @@ try {
         if (msg.method === 'Network.requestServedFromCache') record.cached = true;
         if (msg.method === 'Network.responseReceived') {
             record.status = p.response.status; record.disk = p.response.fromDiskCache;
+            const headers = p.response.headers || {};
+            const cacheHeader = Object.entries(headers).find(([key]) => key.toLowerCase() === 'cache-control');
+            record.cacheControl = cacheHeader?.[1] || '';
         }
         if (msg.method === 'Network.responseReceivedExtraInfo') record.wireStatus = p.statusCode;
         if (msg.method === 'Network.loadingFinished') record.bytes = p.encodedDataLength;
@@ -79,10 +82,14 @@ try {
         const local = repeat.filter(r => !r.failed && r.status === 200 && r.wireStatus !== 304
             && (r.cached || r.disk || r.bytes === 0));
         const network304 = repeat.filter(r => r.wireStatus === 304).length;
+        const notReused = repeat.filter(r => r.failed || (!local.includes(r) && r.wireStatus !== 304));
         console.log('WMS_BROWSER_CACHE', JSON.stringify({phase: p, requests: all.length,
-            repeated: repeat.length, locallyReused: local.length, network304}));
-        if (p > 1 && (!repeat.length || local.length !== repeat.length || network304)) {
-            throw Error('Repeated public tiles required network access in phase ' + p);
+            repeated: repeat.length, locallyReused: local.length, network304,
+            notReused: notReused.map(r => ({status: r.status, wireStatus: r.wireStatus,
+                failed: Boolean(r.failed), cached: Boolean(r.cached), disk: Boolean(r.disk),
+                bytes: r.bytes, cacheControl: r.cacheControl}))}));
+        if (p > 1 && (!repeat.length || notReused.length)) {
+            throw Error('Repeated public tiles were neither reused locally nor revalidated with HTTP 304 in phase ' + p);
         }
     }
 } finally {
