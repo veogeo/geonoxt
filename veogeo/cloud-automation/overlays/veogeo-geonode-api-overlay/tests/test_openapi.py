@@ -190,6 +190,22 @@ class OpenAPIDocumentationTests(SimpleTestCase):
             with self.subTest(invalid=invalid), self.assertRaises(ValidationError):
                 parse_sort_fields(invalid)
 
+    def test_user_collection_and_detail_methods_match_dispatch(self):
+        schema = self.get_api("/api/v4/openapi.json").json()["paths"]
+        methods = {"get", "post", "put", "patch", "delete"}
+        self.assertEqual(methods & set(schema["/users/"]), {"get", "post"})
+        self.assertEqual(methods & set(schema["/users/{id}/"]), {"get", "patch", "delete"})
+
+        unsupported = (
+            (self.client.patch, "/api/v4/users/"),
+            (self.client.delete, "/api/v4/users/"),
+            (self.client.post, "/api/v4/users/1/"),
+        )
+        for request, path in unsupported:
+            with self.subTest(path=path, method=request.__name__):
+                response = request(path, data="{}", content_type="application/json", HTTP_HOST="api")
+                self.assertEqual(response.status_code, 405)
+
     @override_settings(ROOT_URLCONF="geonoxt.urls_gsxt_api_v4_overlay")
     def test_injected_root_urlconf_composes_v4_with_existing_routes(self):
         self.assertEqual(resolve("/api/v4/openapi.json").url_name, "api-v4-openapi")

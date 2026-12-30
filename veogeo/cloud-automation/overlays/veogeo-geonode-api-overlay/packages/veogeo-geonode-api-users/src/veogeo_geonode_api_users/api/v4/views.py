@@ -388,6 +388,18 @@ class UserView(JSONAPIErrorMixin, APIView):
         return Response(status=204)
 
 
+class UserCollectionView(UserView):
+    """Collection routes support reads and account creation only."""
+
+    http_method_names = ["get", "post", "head", "options"]
+
+
+class UserDetailView(UserView):
+    """Detail routes support reads and authorized account edits/deletes."""
+
+    http_method_names = ["get", "patch", "delete", "head", "options"]
+
+
 class UserRelationshipView(JSONAPIErrorMixin, APIView):
     """Read-only user detail actions for resources and groups."""
 
