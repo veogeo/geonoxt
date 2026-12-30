@@ -175,13 +175,26 @@ browser_category = GroupCategory.objects.create(
     name=f"V4 Browser Category {token}",
     slug=f"v4-browser-category-{token}",
 )
-browser_group = GroupProfile.objects.create(
-    title=f"V4 Browser Group {token}",
-    slug=f"v4-browser-{token}",
-    access="public",
-    description="Disposable API v4 browser fixture",
-)
-browser_group.categories.add(browser_category)
+browser_group_title = f"V4 Browser Group {token}"
+browser_group_payload = {"data": {
+    "type": "groups",
+    "attributes": {
+        "title": browser_group_title,
+        "description": "Disposable API v4 browser fixture",
+        "access": "public",
+    },
+    "relationships": {"categories": {"data": [
+        {"type": "group-categories", "id": str(browser_category.pk)},
+    ]}},
+}}
+browser_group_data = request(owner, "POST", "/groups/", 201, json=browser_group_payload).json()["data"]
+browser_group = GroupProfile.objects.get(pk=browser_group_data["id"])
+browser_member = get_user_model().objects.get(username=MEMBER)
+browser_group.join(browser_member, role="member")
+assert browser_group_data["attributes"]["member-count"] == 1
+assert browser_group_data["relationships"]["categories"]["data"] == [
+    {"type": "group-categories", "id": str(browser_category.pk)},
+]
 category_params = {
     "filter[slug]": browser_category.slug,
     "page[number]": 1,
@@ -204,8 +217,39 @@ for filter_name, filter_value in (
     result = request(owner, "GET", "/groups/", 200, params=query).json()["data"]
     assert [item["id"] for item in result] == [str(browser_group.pk)]
     assert request(outsider, "GET", "/groups/", 200, params=query).json()["data"] == [result[0]]
+group_detail = request(owner, "GET", f"/groups/{browser_group.pk}/", 200).json()["data"]
+assert group_detail["id"] == str(browser_group.pk)
+assert group_detail["attributes"]["member-count"] == 2
+assert request(outsider, "GET", f"/groups/{browser_group.pk}/", 200).json()["data"]["id"] == group_detail["id"]
+request(outsider, "GET", f"/groups/{browser_group.pk}/members/", 403)
+managers = request(owner, "GET", f"/groups/{browser_group.pk}/managers/", 200).json()["data"]
+assert [item["attributes"]["username"] for item in managers] == [ADMIN]
+members = request(member, "GET", f"/groups/{browser_group.pk}/members/", 200).json()["data"]
+assert [item["attributes"]["username"] for item in members] == [MEMBER]
+assert request(member, "GET", f"/groups/{browser_group.pk}/resources/", 200).json()["data"] == []
+member_groups = request(member, "GET", f"/users/{browser_member.pk}/groups/", 200).json()["data"]
+assert {item["id"] for item in member_groups} == {str(group_profile.pk), str(browser_group.pk)}
+
+write_group_payload = {"data": {
+    "type": "groups",
+    "attributes": {"title": f"V4 CRUD Group {token}", "description": "Before patch", "access": "private"},
+}}
+write_group = request(owner, "POST", "/groups/", 201, json=write_group_payload).json()["data"]
+write_group_id = write_group["id"]
+patched = request(owner, "PATCH", f"/groups/{write_group_id}/", 200, json={"data": {
+    "type": "groups", "id": write_group_id,
+    "attributes": {"description": "After patch"},
+}}).json()["data"]
+assert patched["attributes"]["description"] == "After patch"
+replaced = request(owner, "PUT", f"/groups/{write_group_id}/", 200, json={"data": {
+    "type": "groups", "id": write_group_id,
+    "attributes": {"title": f"V4 CRUD Group {token}", "description": "After put", "access": "private"},
+}}).json()["data"]
+assert replaced["attributes"]["description"] == "After put"
+request(owner, "DELETE", f"/groups/{write_group_id}/", 204)
+assert not GroupProfile.objects.filter(pk=write_group_id).exists()
 request(owner, "GET", "/group-categories/?filter[unsupported]=x", 400)
-print("PASS synthetic group category collection, detail, counts and group filters", flush=True)
+print("PASS synthetic group/category collections, detail, CRUD, filters, relations and ID translation", flush=True)
 
 ows = request(owner, "GET", "/ows-endpoints/", 200).json()["data"]
 ows_by_service = {item["attributes"]["service"]: item["attributes"]["url"] for item in ows}
