@@ -46,6 +46,8 @@ reject unknown names with a JSON:API `400`.
 Paginated JSON:API collections use the shared page parser and pagination
 schema: one-based page number, default size 25, maximum size 100, positive
 ASCII decimal values, and a 400 for duplicate or malformed page parameters.
+The generated OpenAPI schema publishes the page number minimum and the page
+size minimum, maximum, and default as machine-readable constraints.
 Each paginated list response carries the same `links`, `meta.page.number`,
 `meta.page.size`, `meta.page.total`, and `meta.page.pages` fields. Fixed-order
 collections document their default ordering. Collections exposing `sort`
