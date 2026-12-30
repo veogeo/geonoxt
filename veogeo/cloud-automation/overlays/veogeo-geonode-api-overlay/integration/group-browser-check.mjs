@@ -1,0 +1,126 @@
+import { spawn } from 'node:child_process';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+const base = process.env.V4_IT_API_BASE;
+const groupSlug = process.env.V4_IT_GROUP_SLUG;
+const groupTitle = process.env.V4_IT_GROUP_TITLE;
+const categorySlug = process.env.V4_IT_CATEGORY_SLUG;
+const categoryName = process.env.V4_IT_CATEGORY_NAME;
+if (![base, groupSlug, groupTitle, categorySlug, categoryName].every(Boolean)) {
+  throw new Error('The disposable group browser fixture is not configured');
+}
+
+const dir = await mkdtemp(join(tmpdir(), 'v4-group-browser-'));
+const chrome = spawn('google-chrome', [
+  '--headless=new', '--no-sandbox', '--disable-dev-shm-usage', '--window-size=1440,1000',
+  '--remote-debugging-port=9222', `--user-data-dir=${dir}`, 'about:blank',
+], { stdio: 'ignore' });
+const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+let ws;
+
+try {
+  let tab;
+  for (let attempt = 0; attempt < 60; attempt += 1) {
+    try {
+      tab = await (await fetch('http://127.0.0.1:9222/json/new?about:blank', { method: 'PUT' })).json();
+      break;
+    } catch {
+      await sleep(1000);
+    }
+  }
+  if (!tab) throw new Error('Chrome did not start');
+  ws = new WebSocket(tab.webSocketDebuggerUrl);
+  await new Promise((resolve, reject) => { ws.onopen = resolve; ws.onerror = reject; });
+
+  let id = 0;
+  const pending = new Map();
+  const requests = new Map();
+  const oldApiCalls = [];
+  ws.onmessage = event => {
+    const message = JSON.parse(event.data);
+    if (message.method === 'Network.requestWillBeSent') {
+      const url = new URL(message.params.request.url);
+      const request = { path: url.pathname, search: url.search, status: null };
+      requests.set(message.params.requestId, request);
+      if (/^\/api(?:\/v2)?\/(?:groups|group_profile|groupcategory)(?:\/|$)/.test(url.pathname)) {
+        oldApiCalls.push(`${url.pathname}${url.search}`);
+      }
+    }
+    if (message.method === 'Network.responseReceived' && requests.has(message.params.requestId)) {
+      requests.get(message.params.requestId).status = message.params.response.status;
+    }
+    if (message.method === 'Network.loadingFailed' && requests.has(message.params.requestId)) {
+      requests.get(message.params.requestId).status = 'failed';
+    }
+    if (message.id && pending.has(message.id)) {
+      const [resolve, reject] = pending.get(message.id);
+      pending.delete(message.id);
+      message.error ? reject(new Error(message.error.message)) : resolve(message.result);
+    }
+  };
+  const call = (method, params = {}) => new Promise((resolve, reject) => {
+    const requestId = ++id;
+    pending.set(requestId, [resolve, reject]);
+    ws.send(JSON.stringify({ id: requestId, method, params }));
+  });
+  const evaluate = async expression => (await call('Runtime.evaluate', {
+    expression, returnByValue: true,
+  })).result?.value;
+  await call('Page.enable');
+  await call('Runtime.enable');
+  await call('Network.enable');
+  await call('Network.setCacheDisabled', { cacheDisabled: true });
+
+  const visit = async (path, expectedText, label, expectedRequest) => {
+    requests.clear();
+    await call('Page.navigate', { url: new URL(path, base).toString() });
+    let body = '';
+    for (let attempt = 0; attempt < 45; attempt += 1) {
+      await sleep(1000);
+      body = await evaluate('document.body?.innerText || ""') || '';
+      const matched = [...requests.values()].some(expectedRequest);
+      if (body.includes(expectedText) && matched) break;
+    }
+    const matched = [...requests.values()].filter(expectedRequest);
+    const ok = body.includes(expectedText) && matched.some(request => request.status === 200);
+    console.log('BROWSER', label, ok ? 'OK' : 'FAIL', JSON.stringify({
+      visibleText: body.includes(expectedText),
+      api: matched.map(request => `${request.path}${request.search} ${request.status}`),
+    }));
+    if (!ok) throw new Error(`${label} did not render its synthetic fixture through API v4`);
+  };
+
+  await visit('/groups/', groupTitle, 'group list', request => request.path === '/api/v4/groups/');
+  await visit(
+    '/groups/categories/',
+    categoryName,
+    'group category list',
+    request => request.path === '/api/v4/group-categories/',
+  );
+  await visit(
+    `/groups/categories/${categorySlug}/`,
+    groupTitle,
+    'group category detail',
+    request => request.path === '/api/v4/groups/' && request.search.includes(categorySlug),
+  );
+  await call('Page.navigate', { url: new URL(`/groups/group/${groupSlug}/`, base).toString() });
+  let groupDetail = '';
+  for (let attempt = 0; attempt < 30; attempt += 1) {
+    await sleep(500);
+    groupDetail = await evaluate('document.body?.innerText || ""') || '';
+    if (groupDetail.includes(groupTitle) && groupDetail.includes(categoryName)) break;
+  }
+  const groupDetailOk = groupDetail.includes(groupTitle) && groupDetail.includes(categoryName);
+  console.log('BROWSER group detail', groupDetailOk ? 'OK' : 'FAIL', JSON.stringify({
+    group: groupDetail.includes(groupTitle), category: groupDetail.includes(categoryName),
+  }));
+  if (!groupDetailOk) throw new Error('The synthetic group detail page did not render its category');
+  if (oldApiCalls.length) throw new Error(`Legacy group API calls remain in the browser: ${oldApiCalls.join(', ')}`);
+  console.log('BROWSER legacy group API calls', '0');
+} finally {
+  ws?.close();
+  chrome.kill();
+  await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 500 });
+}

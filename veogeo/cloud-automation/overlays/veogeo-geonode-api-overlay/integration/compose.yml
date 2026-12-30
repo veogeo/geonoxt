@@ -13,6 +13,7 @@ x-app: &app
       api_overlay: ..
   environment:
     V4_IT_DISPOSABLE: "1"
+    V4_IT_TOKEN: ${V4_IT_TOKEN:-}
     SITEURL: http://api:8000/
     OAUTH2_API_KEY: fixture-v4-service-only
     NOXT_GEONODE_OIDC_PRIVATE_KEY_FILE: /suite/oidc/private.pem
@@ -327,6 +328,8 @@ services:
   api:
     <<: *app
     entrypoint: [python, -m, django, runserver, "0.0.0.0:8000", --noreload]
+    ports:
+      - "127.0.0.1:${V4_IT_API_PORT:-18000}:8000"
     depends_on:
       init: {condition: service_completed_successfully}
     healthcheck:

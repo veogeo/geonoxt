@@ -136,6 +136,25 @@ jobs:
       - name: Set up gcloud
         if: needs.gate.outputs.deploy == 'true'
         uses: google-github-actions/setup-gcloud@v3
+      - name: Run disposable API v4 integration with synthetic fixtures
+        if: needs.gate.outputs.deploy == 'true'
+        shell: bash
+        env:
+          PREBUILT: ${{ steps.release.outputs.prebuilt }}
+          PREBUILT_SOURCE: ${{ steps.release.outputs.source }}
+          PREBUILT_DIGEST: ${{ steps.release.outputs.digest }}
+        run: |
+          set -euo pipefail
+          REG=us-central1-docker.pkg.dev
+          gcloud auth configure-docker "$REG" --quiet
+          if [[ "$PREBUILT" == true ]]; then
+            GEONODE_IMAGE="$REG/geonoxt-dev-1/geonoxt-dev-images/geonoxt:git-$PREBUILT_SOURCE@$PREBUILT_DIGEST"
+          else
+            GEONODE_IMAGE="geonoxt-local:git-$GITHUB_SHA"
+          fi
+          V4_IT_GEONODE_REPO="$GITHUB_WORKSPACE" \
+          V4_IT_GEONODE_IMAGE="$GEONODE_IMAGE" \
+            bash "$BUNDLE/overlays/veogeo-geonode-api-overlay/integration/run.sh"
       - name: Check GeoServer role synchronization plan
         if: needs.gate.outputs.deploy == 'true'
         run: python3 "$BUNDLE/sync-geoserver-roles.py" --check-only

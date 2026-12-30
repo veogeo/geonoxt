@@ -34,6 +34,12 @@ export V4_IT_GSC_ACL_IMAGE="${V4_IT_GSC_ACL_IMAGE:-${lock_values[2]}}"
 export V4_IT_GEONODE_IMAGE="${V4_IT_GEONODE_IMAGE:-${lock_values[1]}}"
 export V4_IT_GEONODE_CONTEXT="$scratch"
 export V4_IT_IMAGE="$project:local"
+export V4_IT_TOKEN="${V4_IT_TOKEN:-${project#veogeo-v4-it-}}"
+export V4_IT_API_PORT="${V4_IT_API_PORT:-18000}"
+export V4_IT_GROUP_SLUG="v4-browser-$V4_IT_TOKEN"
+export V4_IT_GROUP_TITLE="V4 Browser Group $V4_IT_TOKEN"
+export V4_IT_CATEGORY_SLUG="v4-browser-category-$V4_IT_TOKEN"
+export V4_IT_CATEGORY_NAME="V4 Browser Category $V4_IT_TOKEN"
 
 printf 'GeoNoXT revision: %s\n' "$(git -C "$repo" rev-parse HEAD)"
 python3 "$workspace/deployments/cloud-run/overlays/geonode-cloud-runtime/prepare_context.py" \
@@ -58,3 +64,5 @@ printf 'Logs: docker compose -p %q -f %q logs init api worker postgis acl restco
 printf 'Cleanup: docker compose -p %q -f %q down --volumes\n' "$project" "$resolved"
 "${compose[@]}" up -d --build --wait --wait-timeout 420 api worker gateway
 "${compose[@]}" --profile check run --rm --no-deps verify
+V4_IT_API_BASE="http://127.0.0.1:$V4_IT_API_PORT" \
+  node "$here/group-browser-check.mjs"

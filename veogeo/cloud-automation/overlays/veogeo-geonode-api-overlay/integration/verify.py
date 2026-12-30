@@ -2,6 +2,7 @@
 
 import io
 import json
+import os
 import re
 import time
 from types import SimpleNamespace
@@ -20,7 +21,7 @@ django.setup()
 from django.contrib.auth import get_user_model  # noqa: E402
 from django.contrib.auth.models import Group  # noqa: E402
 from django.db import IntegrityError, connections  # noqa: E402
-from geonode.groups.models import GroupProfile  # noqa: E402
+from geonode.groups.models import GroupCategory, GroupProfile  # noqa: E402
 from geonode.resource.models import ExecutionRequest  # noqa: E402
 from dynamic_models.models import ModelSchema  # noqa: E402
 from geonoxt.oauth import geonode_cloud_access_token_generator  # noqa: E402
@@ -106,7 +107,7 @@ def grants(actor, pk, group_profile, level):
     wait_for_worker(actor, execution_id)
 
 
-token = uuid4().hex[:10]
+token = os.environ.get("V4_IT_TOKEN") or uuid4().hex[:10]
 configure_datastore()
 slug = "private_readers"  # Maps to ROLE_PRIVATE_READERS in the Cloud Run JWT configuration.
 # Move the authorization-group sequence independently, so a false ID join cannot pass accidentally.
@@ -169,6 +170,42 @@ for key, group_id in (("ids", group_profile.pk), ("auth-group-ids", group_profil
     params = {f"filter[{key}]": group_id}
     assert [g["id"] for g in request(owner, "GET", "/groups/", 200, params=params).json()["data"]] == [detail["id"]]
     assert request(outsider, "GET", "/groups/", 200, params=params).json()["data"] == []
+
+browser_category = GroupCategory.objects.create(
+    name=f"V4 Browser Category {token}",
+    slug=f"v4-browser-category-{token}",
+)
+browser_group = GroupProfile.objects.create(
+    title=f"V4 Browser Group {token}",
+    slug=f"v4-browser-{token}",
+    access="public",
+    description="Disposable API v4 browser fixture",
+)
+browser_group.categories.add(browser_category)
+category_params = {
+    "filter[slug]": browser_category.slug,
+    "page[number]": 1,
+    "page[size]": 1,
+}
+category_page = request(owner, "GET", "/group-categories/", 200, params=category_params).json()
+assert category_page["meta"]["page"] == {"number": 1, "size": 1, "total": 1, "pages": 1}
+category = category_page["data"][0]
+assert category["id"] == str(browser_category.pk)
+assert category["attributes"]["group-count"] == 1
+assert category["attributes"]["slug"] == browser_category.slug
+category_detail = request(owner, "GET", f"/group-categories/{browser_category.pk}/", 200).json()["data"]
+assert category_detail == category
+for filter_name, filter_value in (
+    ("category", browser_category.slug),
+    ("category-slugs", browser_category.slug),
+    ("category-ids", str(browser_category.pk)),
+):
+    query = {f"filter[{filter_name}]": filter_value}
+    result = request(owner, "GET", "/groups/", 200, params=query).json()["data"]
+    assert [item["id"] for item in result] == [str(browser_group.pk)]
+    assert request(outsider, "GET", "/groups/", 200, params=query).json()["data"] == [result[0]]
+request(owner, "GET", "/group-categories/?filter[unsupported]=x", 400)
+print("PASS synthetic group category collection, detail, counts and group filters", flush=True)
 
 ows = request(owner, "GET", "/ows-endpoints/", 200).json()["data"]
 ows_by_service = {item["attributes"]["service"]: item["attributes"]["url"] for item in ows}
