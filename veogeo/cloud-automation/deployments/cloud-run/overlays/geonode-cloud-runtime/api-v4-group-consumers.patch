@@ -10,6 +10,32 @@ diff --git a/geonode/groups/templates/groups/category_list.html b/geonode/groups
    </script>
    {% with include_spatial='false' %}
    {% include 'search/search_scripts.html' %}
+diff --git a/geonode/groups/templates/groups/group_list.html b/geonode/groups/templates/groups/group_list.html
+--- a/geonode/groups/templates/groups/group_list.html
++++ b/geonode/groups/templates/groups/group_list.html
+@@ -24,7 +24,7 @@
+ {% block extra_script %}
+ {{ block.super }}
+   <script type="text/javascript">
+-  SEARCH_URL = '{% url 'api_dispatch_list' api_name='api' resource_name='group_profile' %}'
++  SEARCH_URL = '/api/v4/groups/'
+   </script>
+   {% with include_spatial='false' %}
+   {% include 'search/search_scripts.html' %}
+diff --git a/geonode/groups/models.py b/geonode/groups/models.py
+--- a/geonode/groups/models.py
++++ b/geonode/groups/models.py
+@@ -241,5 +241,9 @@
+     @property
+     def logo_url(self):
+-        _default_group_logo_url = static(settings.GROUP_LOGO_URL)
++        try:
++            _default_group_logo_url = static(settings.GROUP_LOGO_URL)
++        except Exception as e:
++            logger.debug(e)
++            _default_group_logo_url = settings.GROUP_LOGO_URL
+         try:
+             _base_path = os.path.split(self.logo.path)[0]
 diff --git a/geonode/groups/templates/groups/groupcategory_detail.html b/geonode/groups/templates/groups/groupcategory_detail.html
 --- a/geonode/groups/templates/groups/groupcategory_detail.html
 +++ b/geonode/groups/templates/groups/groupcategory_detail.html
@@ -152,24 +178,46 @@ diff --git a/geonode/static/geonode/js/search/search.js b/geonode/static/geonode
      // Used to set the class of the filters based on the url parameters
      module.set_initial_filters_from_query = function (data, url_query, filter_param) {
          for (var i = 0; i < data.length; i++) {
-@@ -51,11 +170,16 @@
+@@ -51,11 +170,39 @@
      // Load group categories
      module.load_group_categories = function ($http, $rootScope, $location) {
          var params = typeof FILTER_TYPE == 'undefined' ? {} : {'type': FILTER_TYPE};
 -        $http.get(GROUP_CATEGORIES_ENDPOINT, {params: params}).then(successCallback, errorCallback);
 +        var collection = v4GroupCollection(GROUP_CATEGORIES_ENDPOINT);
-+        var requestParams = collection ? v4GroupParams(params, collection) : params;
-+        $http.get(GROUP_CATEGORIES_ENDPOINT, {params: requestParams}).then(successCallback, errorCallback);
++        if (collection) {
++            var requestParams = v4GroupParams(params, collection);
++            requestParams['page[size]'] = 200;
++            requestParams['page[number]'] = 1;
++            loadV4Page(requestParams, []);
++        } else {
++            $http.get(GROUP_CATEGORIES_ENDPOINT, {params: params}).then(successCallback, errorCallback);
++        }
 -
++
++        function loadV4Page(requestParams, resources) {
++            $http.get(GROUP_CATEGORIES_ENDPOINT, {params: requestParams}).then(function (response) {
++                var body = response.data || {};
++                var page = body.meta && body.meta.page ? body.meta.page : {};
++                var rows = (body.data || []).map(function (resource) {
++                    return normalizeV4GroupResource(resource, collection);
++                });
++                resources = resources.concat(rows);
++                var pageNumber = parseInt(page.number || requestParams['page[number]'], 10);
++                var pageCount = parseInt(page.pages || 1, 10);
++                if (pageNumber < pageCount) {
++                    var nextParams = angular.extend({}, requestParams, {'page[number]': pageNumber + 1});
++                    loadV4Page(nextParams, resources);
++                    return;
++                }
++                $rootScope.groupCategories = resources;
++            }, errorCallback);
++        }
 +
 -        function successCallback(data) {
 +        function successCallback(response) {
              //success code
 -            $rootScope.groupCategories = data.data.objects;
-+            var body = response.data || {};
-+            $rootScope.groupCategories = collection ? (body.data || []).map(function (resource) {
-+                return normalizeV4GroupResource(resource, collection);
-+            }) : body.objects;
++            $rootScope.groupCategories = response.data.objects;
          };
 -
 +

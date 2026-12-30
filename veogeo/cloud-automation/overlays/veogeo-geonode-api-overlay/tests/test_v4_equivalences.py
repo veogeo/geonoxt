@@ -8,6 +8,7 @@ from django.http import QueryDict
 from django.test import SimpleTestCase, override_settings
 from django.urls import Resolver404, resolve
 from geonode.base.models import ResourceBase
+from geonode.groups import models as group_models
 from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.test import APIRequestFactory, force_authenticate
 from veogeo_geonode_api.query import filter_ids
@@ -181,6 +182,24 @@ class V4EquivalencesTests(SimpleTestCase):
             groups._filtered_groups(request)
         visible.return_value.filter.assert_called_once_with(pk__in=[4])
         visible.return_value.filter.return_value.filter.assert_called_once_with(group_id__in=[9])
+
+    @override_settings(SITEURL="https://catalog.example/", GROUP_LOGO_URL="/geonode/img/group_logo.png")
+    def test_group_reads_fall_back_when_static_storage_cannot_resolve_default_logo(self):
+        group = SimpleNamespace(logo=None)
+        with patch.object(groups, "static", side_effect=ValueError("static storage unavailable")):
+            self.assertEqual(
+                groups._group_logo_url(group),
+                "https://catalog.example/geonode/img/group_logo.png",
+            )
+
+    @override_settings(SITEURL="https://catalog.example/", GROUP_LOGO_URL="/geonode/img/group_logo.png")
+    def test_legacy_group_logo_property_survives_static_storage_failure(self):
+        group = SimpleNamespace(logo=None)
+        with patch.object(group_models, "static", side_effect=ValueError("static storage unavailable")):
+            self.assertEqual(
+                group_models.GroupProfile.logo_url.fget(group),
+                "https://catalog.example/geonode/img/group_logo.png",
+            )
 
     def test_group_category_filters_use_canonical_category_identifiers(self):
         for query, expected in (

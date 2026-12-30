@@ -20,6 +20,102 @@ class BuildContextGuardTests(unittest.TestCase):
                     "GROUPS_ENDPOINT = '/api/v4/groups/';\n"
                 ),
                 "geonode/groups/templates/groups/category_list.html": "SEARCH_URL = '/api/v4/group-categories/';\n",
+                "geonode/groups/templates/groups/group_list.html": "SEARCH_URL = '/api/v4/groups/';\n",
+                "geonode/groups/models.py": (
+                    "def logo_url(self):\n"
+                    "    try:\n"
+                    "        _default_group_logo_url = static(settings.GROUP_LOGO_URL)\n"
+                    "    except Exception as e:\n"
+                    "        logger.debug(e)\n"
+                    "        _default_group_logo_url = settings.GROUP_LOGO_URL\n"
+                ),
+                "geonode/groups/templates/groups/groupcategory_detail.html": (
+                    "SEARCH_URL = '/api/v4/groups/?filter[category]=';\n"
+                ),
+                "geonode/static/geonode/js/search/search.js": (
+                    "function v4GroupParams() {}\n"
+                    "function loadV4Page() {}\n"
+                    "requestParams['page[size]'] = 200;\n"
+                    "if (pageNumber < pageCount) {}\n"
+                    "result['filter[category-slugs]'] = categorySlugs.join(',');\n"
+                    "function normalizeV4GroupResource() {}\n"
+                    "member_count: profile.member_count\n"
+                    "$scope.total_counts = page.total || 0;\n"
+                ),
+            }
+            for relative, content in contents.items():
+                path = root / relative
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(content)
+
+            validate_v4_group_consumers(root)
+
+            search = root / "geonode/static/geonode/js/search/search.js"
+            valid_search = search.read_text()
+            search.write_text(valid_search.replace("if (pageNumber < pageCount) {}\n", ""))
+            with self.assertRaisesRegex(RuntimeError, "V4 group consumer overlay is incomplete in .*search.js"):
+                validate_v4_group_consumers(root)
+            search.write_text(valid_search)
+
+            model = root / "geonode/groups/models.py"
+            model.write_text(
+                "def logo_url(self):\n"
+                "    _default_group_logo_url = static(settings.GROUP_LOGO_URL)\n"
+                "    try:\n"
+                "        pass\n"
+            )
+            with self.assertRaisesRegex(RuntimeError, "Group logo URL must handle static storage failures"):
+                validate_v4_group_consumers(root)
+
+    def test_v4_group_consumer_guard_rejects_missing_client_adapter(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            contents = {
+                "geonode/templates/search/search_scripts.html": (
+                    "GROUP_CATEGORIES_ENDPOINT = '/api/v4/group-categories/';\n"
+                    "GROUPS_ENDPOINT = '/api/v4/groups/';\n"
+                ),
+                "geonode/groups/templates/groups/category_list.html": "SEARCH_URL = '/api/v4/group-categories/';\n",
+                "geonode/groups/templates/groups/group_list.html": "SEARCH_URL = '/api/v4/groups/';\n",
+                "geonode/groups/models.py": (
+                    "def logo_url(self):\n"
+                    "    try:\n"
+                    "        _default_group_logo_url = static(settings.GROUP_LOGO_URL)\n"
+                    "    except Exception as e:\n"
+                    "        logger.debug(e)\n"
+                    "        _default_group_logo_url = settings.GROUP_LOGO_URL\n"
+                ),
+                "geonode/groups/templates/groups/groupcategory_detail.html": (
+                    "SEARCH_URL = '/api/v4/groups/?filter[category]=';\n"
+                ),
+                "geonode/static/geonode/js/search/search.js": "function v4GroupParams() {}\n",
+            }
+            for relative, content in contents.items():
+                path = root / relative
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(content)
+
+            with self.assertRaisesRegex(RuntimeError, "V4 group consumer overlay is incomplete"):
+                validate_v4_group_consumers(root)
+
+    def test_v4_group_consumer_guard_rejects_legacy_group_list_endpoint(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            contents = {
+                "geonode/templates/search/search_scripts.html": (
+                    "GROUP_CATEGORIES_ENDPOINT = '/api/v4/group-categories/';\n"
+                    "GROUPS_ENDPOINT = '/api/v4/groups/';\n"
+                ),
+                "geonode/groups/templates/groups/category_list.html": "SEARCH_URL = '/api/v4/group-categories/';\n",
+                "geonode/groups/templates/groups/group_list.html": "SEARCH_URL = '/api/group_profile/';\n",
+                "geonode/groups/models.py": (
+                    "def logo_url(self):\n"
+                    "    try:\n"
+                    "        _default_group_logo_url = static(settings.GROUP_LOGO_URL)\n"
+                    "    except Exception as e:\n"
+                    "        logger.debug(e)\n"
+                    "        _default_group_logo_url = settings.GROUP_LOGO_URL\n"
+                ),
                 "geonode/groups/templates/groups/groupcategory_detail.html": (
                     "SEARCH_URL = '/api/v4/groups/?filter[category]=';\n"
                 ),
@@ -36,28 +132,7 @@ class BuildContextGuardTests(unittest.TestCase):
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_text(content)
 
-            validate_v4_group_consumers(root)
-
-    def test_v4_group_consumer_guard_rejects_missing_client_adapter(self):
-        with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
-            contents = {
-                "geonode/templates/search/search_scripts.html": (
-                    "GROUP_CATEGORIES_ENDPOINT = '/api/v4/group-categories/';\n"
-                    "GROUPS_ENDPOINT = '/api/v4/groups/';\n"
-                ),
-                "geonode/groups/templates/groups/category_list.html": "SEARCH_URL = '/api/v4/group-categories/';\n",
-                "geonode/groups/templates/groups/groupcategory_detail.html": (
-                    "SEARCH_URL = '/api/v4/groups/?filter[category]=';\n"
-                ),
-                "geonode/static/geonode/js/search/search.js": "function v4GroupParams() {}\n",
-            }
-            for relative, content in contents.items():
-                path = root / relative
-                path.parent.mkdir(parents=True, exist_ok=True)
-                path.write_text(content)
-
-            with self.assertRaisesRegex(RuntimeError, "V4 group consumer overlay is incomplete"):
+            with self.assertRaisesRegex(RuntimeError, "group_list.html.*api/v4/groups"):
                 validate_v4_group_consumers(root)
 
     def test_api_v4_uses_injected_settings_and_url_modules(self):

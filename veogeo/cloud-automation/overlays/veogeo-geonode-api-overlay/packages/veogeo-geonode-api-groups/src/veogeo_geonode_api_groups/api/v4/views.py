@@ -91,15 +91,26 @@ def _filtered_groups(request):
     return queryset
 
 
+def _group_logo_url(group):
+    """Keep a storage failure on the optional logo from breaking group reads."""
+    if group.logo:
+        try:
+            return build_absolute_uri(group.logo.url)
+        except Exception:
+            # The group itself is still readable if its optional logo is unavailable.
+            pass
+    try:
+        return build_absolute_uri(static(settings.GROUP_LOGO_URL))
+    except Exception:
+        return build_absolute_uri(settings.GROUP_LOGO_URL)
+
+
 def _group_resource(group):
     categories = [
         {"id": category.pk, "name": category.name, "slug": category.slug}
         for category in sorted(group.categories.all(), key=lambda item: item.pk)
     ]
-    try:
-        logo_url = build_absolute_uri(group.logo.url) if group.logo else build_absolute_uri(static(settings.GROUP_LOGO_URL))
-    except (ValueError, OSError):
-        logo_url = build_absolute_uri(static(settings.GROUP_LOGO_URL))
+    logo_url = _group_logo_url(group)
     return {
         "type": "groups",
         "id": str(group.pk),
