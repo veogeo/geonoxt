@@ -96,9 +96,10 @@ prueba que no existan consumidores externos.
   extensiones. Comparar el comportamiento de v2 y v4; no exigir identidad de
   clase una vez que v4 tenga implementación propia.
 
-La implementación del servidor está en este cambio y el seguimiento del
-contrato permanece en el issue #435. La revisión del resto de APIs propias de
-MapStore está separada de esta implementación.
+La implementación del servidor está en este cambio. Los issues #433 y #435 se
+cerraron después de verificar el contrato v4 desplegado; las rutas legacy se
+conservan para compatibilidad externa. La revisión del resto de APIs propias
+de MapStore está separada de esta implementación.
 
 Las páginas `/catalogue/`, `/metadata/{id}`, `/metadata/{id}/embed`,
 `/datasets`, `/maps`, `/documents`, `/geostories` y `/dashboards`
@@ -137,8 +138,8 @@ offset y los filtros seleccionados a la gramática de v4.
 
 Las fixtures del cliente cubren URLs y parámetros de catálogo/facetas,
 paginación, JSON:API, relaciones, configuración separada y valores de faceta
-seleccionados con conteo cero. El escaneo estático actual no encuentra
-solicitudes activas a `/api/v1/` o `/api/v2/` fuera del módulo explícito de
-compatibilidad v2. La validación contra la instalación desplegada sigue
-pendiente; los endpoints legacy se mantienen para consumidores externos hasta
-revisar su uso.
+seleccionados con conteo cero. El escaneo estático no encuentra solicitudes
+activas a `/api/v1/` o `/api/v2/` fuera del módulo explícito de compatibilidad
+v2. El flujo desplegado de primera parte se verificó en Chrome y en una traza
+CDP posterior al despliegue; eso no prueba que no haya consumidores externos.
+Los endpoints legacy siguen disponibles hasta revisar su uso.
