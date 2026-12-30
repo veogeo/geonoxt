@@ -7,6 +7,7 @@ import math
 from urllib.parse import urlencode, urlparse
 from uuid import UUID, uuid4
 
+from avatar.templatetags.avatar_tags import avatar_url
 from django.conf import settings
 from django.contrib.gis.geos import Polygon
 from django.core.exceptions import ValidationError as DjangoValidationError
@@ -16,21 +17,9 @@ from django.db.models import Q
 from django.http import FileResponse, Http404, HttpResponseRedirect
 from django.urls import NoReverseMatch, reverse
 from django.utils import timezone
+from django.utils.cache import patch_vary_headers
 from django.utils.dateparse import parse_datetime
-from avatar.templatetags.avatar_tags import avatar_url
 from drf_spectacular.utils import OpenApiParameter, extend_schema
-from geonode.assets.handlers import asset_handler_registry
-from geonode.assets.models import Asset
-from geonode.assets.utils import create_asset_and_link, get_default_asset, is_asset_deletable, unlink_asset
-from geonode.base.models import Configuration, Link, LinkedResource, ResourceBase
-from geonode.metadata.tracking.operation import metadata_tracker
-from geonode.resource.models import ExecutionRequest
-from geonode.resource.registry import resource_manager_registry
-from geonode.security.registry import permissions_registry
-from geonode.security.utils import get_visible_resources
-from geonode.upload.models import UploadSizeLimit
-from geonode.utils import UnsafeXMLError, assert_safe_xml, get_supported_datasets_file_types
-from geonode.layers.utils import get_default_dataset_download_handler, get_download_handlers
 from PIL import Image, UnidentifiedImageError
 from rest_framework.exceptions import APIException, PermissionDenied, ValidationError
 from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
@@ -38,8 +27,8 @@ from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from veogeo_geonode_api.http import JSONAPIErrorMixin, JSONAPIParser, JSONAPIRenderer
+from veogeo_geonode_api.parameters import DEFAULT_PAGE_SIZE as PAGE_SIZE
 from veogeo_geonode_api.parameters import (
-    DEFAULT_PAGE_SIZE as PAGE_SIZE,
     filter_parameters,
     pagination_parameters,
     parse_boolean,
@@ -48,6 +37,20 @@ from veogeo_geonode_api.parameters import (
     validate_query_parameters,
 )
 from veogeo_geonode_api.query import csv_values, filter_ids, parse_sort_fields, positive_id
+
+from geonode.assets.handlers import asset_handler_registry
+from geonode.assets.models import Asset
+from geonode.assets.utils import create_asset_and_link, get_default_asset, is_asset_deletable, unlink_asset
+from geonode.base.models import Configuration, Link, LinkedResource, ResourceBase
+from geonode.layers.utils import get_default_dataset_download_handler, get_download_handlers
+from geonode.metadata.tracking.operation import metadata_tracker
+from geonode.resource.models import ExecutionRequest
+from geonode.resource.registry import resource_manager_registry
+from geonode.security.registry import permissions_registry
+from geonode.security.utils import get_visible_resources
+from geonode.upload.models import UploadSizeLimit
+from geonode.utils import UnsafeXMLError, assert_safe_xml, get_supported_datasets_file_types
+from veogeo_geonode_storages import InvalidStorageRef, StorageObjectNotFound, StorageRef, storage_access
 
 logger = logging.getLogger(__name__)
 MODEL_KIND = {"dataset": "dataset", "layer": "dataset", "map": "map", "document": "document", "geoapp": "geoapp", "service": "service"}
@@ -375,16 +378,24 @@ class ResourceView(JSONAPIErrorMixin, APIView):
             relationships["executions"] = {
                 "data": [{"type": "executions", "id": str(execution.exec_id)} for execution in executions]
             }
-        if request.user.is_authenticated:
-            from geonode.security.registry import permissions_registry
-            attrs["permissions"] = permissions_registry.get_perms(instance=instance, user=request.user, use_cache=True)
-            attrs["perms"] = attrs["permissions"]
-            attrs["favorite"] = self._is_favorite(request, instance)
+        # The catalogue needs the effective caller permissions to decide which
+        # resource actions to show. This includes anonymous callers: visible
+        # public resources can be viewed/downloaded without authentication.
+        # Resource visibility is already enforced by get_queryset(), so these
+        # are only the permissions for this returned resource and caller.
+        attrs["permissions"] = permissions_registry.get_perms(
+            instance=instance, user=request.user, use_cache=True,
+        )
+        attrs["perms"] = attrs["permissions"]
+        attrs["favorite"] = self._is_favorite(request, instance) if request.user.is_authenticated else False
         # Keep the old download semantics while moving every GeoNode-owned
         # download link to the v4 asset route. Direct external source links stay
         # external and are still protected by the existing handler permission.
-        attrs["download-url"] = getattr(real, "download_url", None)
         attrs["download-urls"] = self._download_urls(request, instance, real)
+        attrs["download-url"] = next(
+            (item["url"] for item in attrs["download-urls"] if item.get("default")),
+            getattr(real, "download_url", None),
+        )
         attrs["is-copyable"] = resource_manager_registry.get_for_instance(instance).user_can_copy(
             instance, user=request.user
         )
@@ -507,7 +518,10 @@ class ResourceView(JSONAPIErrorMixin, APIView):
                 "thesaurus-keywords": ("thesaurus-keywords", list(instance.tkeywords.all())),
                 "regions": ("regions", list(instance.regions.all())),
                 "license": ("licenses", [instance.license] if instance.license_id else []),
-                "restriction-code-type": ("restriction-code-types", [instance.restriction_code_type] if instance.restriction_code_type_id else []),
+                "restriction-code-type": (
+                    "restriction-code-types",
+                    [instance.restriction_code_type] if instance.restriction_code_type_id else [],
+                ),
                 "spatial-representation-type": (
                     "spatial-representation-types", [instance.spatial_representation_type]
                     if instance.spatial_representation_type_id else []
@@ -550,6 +564,15 @@ class ResourceView(JSONAPIErrorMixin, APIView):
                 try:
                     url = request.build_absolute_uri(
                         reverse("veogeo_assets_v4:asset-link", kwargs={"pk": link.asset_id})
+                    )
+                except NoReverseMatch:
+                    pass
+            elif link.name == "Thumbnail" and (instance.thumbnail_url or instance.thumbnail_path):
+                # GeoNode's saved Link row still points to the legacy v2
+                # thumbnail URL. Publish the canonical v4 route instead.
+                try:
+                    url = request.build_absolute_uri(
+                        reverse("veogeo_resources_v4:resource-thumbnail", kwargs={"pk": instance.pk})
                     )
                 except NoReverseMatch:
                     pass
@@ -699,7 +722,12 @@ class ResourceView(JSONAPIErrorMixin, APIView):
                     or any(type(coordinate) not in {int, float} or not math.isfinite(coordinate) for coordinate in value["coords"])
                     or value["coords"][0] >= value["coords"][2] or value["coords"][1] >= value["coords"][3]
                 ):
-                    raise ValidationError({"attributes.extent": "Use null or {srid, coords:[xmin,ymin,xmax,ymax]} with finite coordinates and positive area."})
+                    raise ValidationError({
+                        "attributes.extent": (
+                            "Use null or {srid, coords:[xmin,ymin,xmax,ymax]} "
+                            "with finite coordinates and positive area."
+                        ),
+                    })
                 converted["__extent__"] = value
                 continue
             if external in ResourceView.boolean_fields and type(value) is not bool:
@@ -980,12 +1008,16 @@ class ResourceThumbnailView(JSONAPIErrorMixin, APIView):
                 raise Http404("The resource thumbnail URL is invalid.")
             response = HttpResponseRedirect(thumbnail_url)
             response["X-Content-Type-Options"] = "nosniff"
-            response["Cache-Control"] = "public, max-age=300"
+            response["Cache-Control"] = "private, no-cache"
+            patch_vary_headers(response, ("Cookie", "Authorization"))
             return response
-        from geonode.storage.manager import storage_manager
-
         try:
-            image = storage_manager.open(resource.thumbnail_path)
+            # thumbnail_path is a key in GeoNode's configured media storage.
+            # The legacy StorageManager only reads the local filesystem in
+            # some deployments; storage_access resolves the same media alias
+            # used when GeoNode writes thumbnails (including Cloud Storage).
+            ref = StorageRef("media", resource.thumbnail_path)
+            image = storage_access.open(ref, "rb")
             with Image.open(image) as opened:
                 if opened.format not in {"PNG", "JPEG"}:
                     raise Http404("The resource thumbnail format is unsupported.")
@@ -994,10 +1026,13 @@ class ResourceThumbnailView(JSONAPIErrorMixin, APIView):
         except Exception as error:
             if isinstance(error, Http404):
                 raise
+            if isinstance(error, (InvalidStorageRef, StorageObjectNotFound, ValueError)):
+                raise Http404("The resource thumbnail is unavailable.") from error
             raise Http404("The resource thumbnail is unavailable.") from error
         response = FileResponse(image, content_type=content_type)
         response["X-Content-Type-Options"] = "nosniff"
-        response["Cache-Control"] = "public, max-age=300"
+        response["Cache-Control"] = "private, no-cache"
+        patch_vary_headers(response, ("Cookie", "Authorization"))
         return response
 
     def put(self, request, pk):
@@ -1050,8 +1085,6 @@ class ResourceThumbnailView(JSONAPIErrorMixin, APIView):
         return Response({"jsonapi": {"version": "1.1"}, "data": ResourceView().serialize(request, resource)})
 
     def delete(self, request, pk):
-        from geonode.storage.manager import storage_manager
-
         resource = ResourceView()._writable_resource(request, pk, "change_resourcebase")
         thumbnail_path = resource.thumbnail_path
         with transaction.atomic():
@@ -1060,7 +1093,9 @@ class ResourceThumbnailView(JSONAPIErrorMixin, APIView):
             resource.save(update_fields=["thumbnail_url", "thumbnail_path"])
             Link.objects.filter(resource=resource, name="Thumbnail").delete()
             if thumbnail_path:
-                transaction.on_commit(lambda: storage_manager.delete(thumbnail_path))
+                transaction.on_commit(
+                    lambda: storage_access.delete(StorageRef("media", thumbnail_path))
+                )
         return Response(status=204)
 
 
@@ -1343,6 +1378,7 @@ class ResourceFavoriteView(JSONAPIErrorMixin, APIView):
 
     def post(self, request, pk):
         from django.db import transaction
+
         from geonode.favorite.models import Favorite
 
         resource = self._get_resource(request, pk)
@@ -1358,6 +1394,7 @@ class ResourceFavoriteView(JSONAPIErrorMixin, APIView):
 
     def delete(self, request, pk):
         from django.db import transaction
+
         from geonode.favorite.models import Favorite
 
         resource = self._get_resource(request, pk)

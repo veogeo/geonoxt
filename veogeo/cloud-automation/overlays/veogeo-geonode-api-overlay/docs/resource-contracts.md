@@ -78,10 +78,13 @@ The resource projection includes metadata, date and publication flags,
 extent/bbox, type-specific fields (`name`, `alternate`, `has-time`,
 `mime-type`, `extension`, `url-suffix`, `featured-url`), download links,
 associated links, metadata contact roles, `is-copyable`, and the `thumbnail-url`
-handler. Authenticated responses also include the caller's `permissions`,
-legacy-shaped `perms`, and `favorite` values. Contact-role user details and
-permission values remain subject to the resource's existing visibility and
-authorization checks. Relationships use JSON:API linkage; clients that need
+handler. Every visible resource response includes the requesting caller's
+effective `permissions` and legacy-shaped `perms`, including anonymous users;
+`favorite` is `false` for anonymous users. This lets the catalogue show public
+view and download actions while preserving GeoNode's authorization checks.
+Contact-role user details and permission values remain subject to the
+resource's existing visibility and authorization checks. Relationships use
+JSON:API linkage; clients that need
 relationship labels must request `include=owner,category,group,keywords,
 thesaurus-keywords,regions,license,restriction-code-type,
 spatial-representation-type`. `include=executions` expands a relationship only
@@ -193,8 +196,12 @@ same for both paths.
 ending in `.png`, `.jpg`, or `.jpeg`. Uploaded and decoded images are limited
 to 1 MB and validated as PNG/JPEG. URL values are stored as thumbnail URLs;
 the API does not fetch remote URLs. `GET /api/v4/resources/{id}/thumbnail/`
-serves a managed file or redirects only to a validated HTTP(S) thumbnail URL.
-The response uses the canonical JSON:API
+serves a managed file through GeoNode's configured media storage or redirects
+only to a validated HTTP(S) thumbnail URL. The resource projection and its
+`Thumbnail` link both point to this v4 route. `download-url` points to the
+default available v4 or external download link; GeoNode-managed asset downloads
+use the v4 asset routes. Thumbnail responses are permission-checked, marked
+`private, no-cache`, and vary on cookies and authorization. The response uses the canonical JSON:API
 resource representation, including `attributes.thumbnail-url`.
 DELETE clears the thumbnail relation and removes managed storage after the
 database transaction commits; it is idempotent and returns `204`.
