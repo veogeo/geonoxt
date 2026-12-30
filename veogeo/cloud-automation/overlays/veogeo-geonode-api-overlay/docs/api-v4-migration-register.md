@@ -17,12 +17,42 @@ catálogo de filtros válidos depende de cada recurso y las excepciones de
 protocolo están registradas en `api-v4-contract-conventions.md`.
 
 Verificación: API PR [#457](https://github.com/veogeo/geonoxt/pull/457),
-permisos/miniaturas PR [#458](https://github.com/veogeo/geonoxt/pull/458) y
-preview inline PR [#459](https://github.com/veogeo/geonoxt/pull/459) están
-fusionados. El PR #459 ejecutó **118 pruebas**, con chequeo de sistema limpio
-y paridad OpenAPI de **109 rutas / 177 operaciones** en run
-[`52760752298`](https://github.com/veogeo/geonoxt/actions/runs/52760752298).
-El despliegue y todas las sondas pasaron en
+permisos/miniaturas PR [#458](https://github.com/veogeo/geonoxt/pull/458),
+preview inline PR [#459](https://github.com/veogeo/geonoxt/pull/459),
+documentación de consumidores PR #460 y corrección de métodos de usuario PR
+[#461](https://github.com/veogeo/geonoxt/pull/461) están fusionados. El PR
+#459 ejecutó **118 pruebas** y en ese momento OpenAPI tenía **109 rutas / 177
+operaciones**. El PR #461 añadió una prueba de regresión y aisló métodos de
+colección/detalle de `/users/`, retirando tres verbos anunciados por error.
+La suite de ese PR ejecutó **119 pruebas** y pasó los chequeos de sistema.
+El despliegue y la aceptación de Cloud Run de #461 están registrados en el
+run [`52780861176`](https://github.com/veogeo/geonoxt/actions/runs/52780861176).
+El run #461 sí desplegó la revisión `geonoxt-dev-geonode-00181-cj5`, al 100 %
+del tráfico, con imagen
+`sha256:1ddd1db2631cd9ccb01c108c95e7119e431073b1b4309f808453821ee573959e`.
+La sonda de contenido `wfs-transaction` falló y dejó el workflow en rojo antes
+de que se ejecutaran sus pruebas de Chrome. El log publicado no incluía la
+causa del contenedor; el workflow se está ajustando para correr las sondas y
+pruebas posteriores aunque una falle, recoger el diagnóstico y conservar el
+fallo final.
+
+La matriz HTTP independiente contra esa revisión recorrió **109 rutas / 174
+operaciones**: cero 5xx, cero errores de transporte y ninguna mutación aceptada
+con cuerpo vacío. Las respuestas 401/403 corresponden a rutas protegidas; los
+404 se enviaron con IDs o slugs sintéticos inexistentes. `PATCH /users/`,
+`DELETE /users/` y `POST /users/1/` devolvieron 405 JSON:API; OpenAPI anuncia
+solo GET/POST para colección y GET/PATCH/DELETE para detalle.
+
+El navegador confirmó mapas, GeoStories, dashboards, catálogo, PDF visible y
+la UI de exportación. Una traza de 25 rutas únicas de API registró solo
+`/api/v4/` (cero `/api/v2/`). El catálogo frío y la navegación móvil también
+pasaron. La enumeración de formatos avanzados pasó una vez y quedó parcial en
+una repetición; el chequeo de caché WMS no se pudo concluir desde el navegador
+local detrás del proxy, aunque el run previo #52770094994 verificó 13/13 tiles
+reutilizados en Chrome de CI. La validación directa de CI para esos casos sigue
+pendiente.
+
+El despliegue anterior pasó en
 [`52761346311`](https://github.com/veogeo/geonoxt/actions/runs/52761346311):
 revisión `geonoxt-dev-geonode-00179-l4c`, al 100 % del tráfico, imagen
 `sha256:bbf04711abf8ff6e57a4d5119777b7286891c75b6194b54aeaabb9381ae7ce77`.
@@ -33,7 +63,7 @@ exportación, catálogo, mapas, GeoStories y dashboards. Una traza CDP de
 `/api/v2/`. La respuesta inline de 1,215 bytes coincide byte por byte con el
 único PDF dentro del ZIP de descarga.
 
-El OpenAPI live conserva **109 rutas / 177 operaciones**; 30 GET ofrecen
+El OpenAPI live actual tiene **109 rutas / 174 operaciones**; 30 GET ofrecen
 paginación y sus 583 declaraciones de filtros tienen tipo OpenAPI. Las reglas
 comunes no fuerzan que todos los endpoints tengan los mismos filtros. Se
 conservan rutas legacy para otros clientes: no se retiró ninguna y la paridad
@@ -109,6 +139,8 @@ Each API area follows this sequence:
 
 | Date | Step | Finding or change | Evidence / status |
 | --- | --- | --- | --- |
+| 2026-12-30 | User collection/detail method isolation and live smoke | Separated GET/POST collection behavior from GET/PATCH/DELETE detail behavior so `/users/` no longer advertises or dispatches detail-only mutations, and `/users/{id}/` no longer advertises POST. OpenAPI exposes 109 routes / 174 operations. | API PR #461 merged as `031a2a0f94525d6d27c64f7142019b08c80eb51f`; run 52780194443 passed 119 tests and system checks. Deployed revision `geonoxt-dev-geonode-00181-cj5`. Live 174-operation matrix had no 5xx/transports or accepted empty mutations; all three invalid user verbs return 405. Browser API trace recorded 25 unique v4 routes and zero v2 routes. The Cloud Run job failed at WFS-T before CI browser checks; local proxy-backed WMS cache could not confirm, so direct CI acceptance remains pending. |
+| 2026-12-30 | Continue deployed acceptance after probe failures | Keep the Cloud Run job red when any probe fails, but run every content probe and all Chrome checks so a WFS-T error cannot hide client regressions. Fetch redacted execution logs into the failure summary. | Follow-up workflow and docs PR pending; static YAML parse, Bash syntax checks and `git diff --check` passed locally. A deployment rerun will provide the remaining direct-CI evidence. |
 | 2026-12-30 | Query contract normalization and MapStore v4 migration | Centralized JSON:API pagination parsing (default 25, max 100), strict booleans, query/filter validation and OpenAPI parameter types. Applied these rules across paginated v4 collections while retaining documented protocol exceptions and endpoint-specific filter catalogues. Migrated first-party MapStore calls to a JSON:API v4 adapter, including resource, group, metadata, facet, execution, asset, upload and identity flows. Fixed facet forwarding, included-resource serializers, public thumbnail reads, execution filter/sort support, OIDC account propagation, audience permission round-trips, and nested download URL normalization. | API PR #457: overlay materialization/image build passed; run 52733514301 and GeoNode Test Suites run 52733514290 are green. Contract suite: 109 tests; public/full OpenAPI parity: 109 paths / 177 operations. Client PR #45 merged as `c1dcd1316cc17731827ff3aca2b0f64c9252039d`; Actions run 52735041143 passed lint, 408 tests, production compile, wheel build, dependency audit and catalogue-overlay checks. Wheel release and SHA are recorded in the Cloud Run lock/Dockerfile in PR #457. Cloud Run post-merge deploy and runtime probes are pending. API/client routes remain additive; no legacy route has been removed. |
 | 2026-12-24 | DRF JSON response audit and OIDC discovery | The installed first-party API v4 packages already use DRF `Response`; the Cloud Run OIDC discovery adapter was the remaining first-party view using Django `JsonResponse`. It now uses `APIView`, `JSONRenderer`, and a documented OpenAPI response while preserving the standard OIDC JSON document. Its v4 route has one slash-terminated form. The discovery document is not JSON:API and has no collection filters; resource collections retain their existing JSON:API filters. | Tests cover the DRF response, OIDC fields, CORS header, OpenAPI media type, slash redirect, and the absence of `JsonResponse` in installed v4 package modules. Related tracking: #189 and discovery issue #416. |
 | 2026-12-24 | Overlay-owned URL and settings composition | The Cloud Run build injects an API v4 settings extension and a project-owned URLConf. Cloud Run selects the settings extension through `DJANGO_SETTINGS_MODULE`; it imports the shared GeoNoXT settings and adds only v4 apps, DRF configuration, and the injected URLConf. The v4 host mounts ahead of existing GeoNoXT routes; NetCDF and OIDC routes also live in the injected module. API v4 no longer patches existing settings, views, or URL modules. | PR `#428` passed build and all 64 API v4 contract tests. Its post-merge Cloud Run acceptance execution `geonoxt-content-lab-n5d77` failed before the service update; the service did not receive the candidate image. |

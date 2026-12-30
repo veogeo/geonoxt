@@ -272,10 +272,12 @@ jobs:
       - name: Verify GeoNoXT probes in Cloud Run
         id: cloud_run_probes
         if: needs.gate.outputs.deploy == 'true'
+        continue-on-error: true
         run: |
           set -euo pipefail
           image=$(gcloud run services describe geonoxt-dev-geonode --project=geonoxt-dev-1 --region=us-central1 --format='value(spec.template.spec.containers[0].image)')
           gcloud run jobs update geonoxt-content-lab --project=geonoxt-dev-1 --region=us-central1 --image="$image" --quiet
+          probe_failed=0
           run_probe() {
             local probe="$1" code="$2" output="$RUNNER_TEMP/probe-execution.txt" execution_name
             echo "Running Cloud Run probe: $probe"
@@ -287,32 +289,36 @@ jobs:
               execution_name=$(sed -nE 's/.*gcloud run jobs executions describe ([[:alnum:]_-]+).*/\1/p' "$output" | tail -n1)
               if [[ -n "$execution_name" ]]; then
                 echo "execution=$execution_name" >> "$GITHUB_OUTPUT"
+                echo "Cloud Run probe failed: $probe (execution $execution_name)" >> "$GITHUB_STEP_SUMMARY"
               fi
               return 1
             fi
           }
           code=$(base64 -w0 deployments/cloud-run/content-lab/verify-wfs-startup.py)
-          run_probe wfs-startup "$code"
+          run_probe wfs-startup "$code" || probe_failed=1
           code=$(base64 -w0 deployments/cloud-run/content-lab/verify-print.py)
-          run_probe print "$code"
+          run_probe print "$code" || probe_failed=1
           code=$(cat deployments/cloud-run/content-lab/resource_sequence.py deployments/cloud-run/content-lab/verify-resource-sequence.py | base64 -w0)
-          run_probe resource-sequence "$code"
+          run_probe resource-sequence "$code" || probe_failed=1
           code=$(base64 -w0 deployments/cloud-run/content-lab/verify-webui.py)
-          run_probe webui "$code"
+          run_probe webui "$code" || probe_failed=1
           code=$(base64 -w0 deployments/cloud-run/content-lab/verify-wfs-transaction.py)
-          run_probe wfs-transaction "$code"
+          run_probe wfs-transaction "$code" || probe_failed=1
           code=$(base64 -w0 deployments/cloud-run/content-lab/verify-editing.py)
-          run_probe editing "$code"
+          run_probe editing "$code" || probe_failed=1
           code=$(base64 -w0 deployments/cloud-run/content-lab/verify-geoserver-cache.py)
-          run_probe geoserver-cache "$code"
+          run_probe geoserver-cache "$code" || probe_failed=1
           code=$(base64 -w0 deployments/cloud-run/content-lab/verify-acl-parity.py)
-          run_probe acl-parity "$code"
+          run_probe acl-parity "$code" || probe_failed=1
           code=$(base64 -w0 deployments/cloud-run/content-lab/verify-3d-placement.py)
-          run_probe 3d-placement "$code"
+          run_probe 3d-placement "$code" || probe_failed=1
           code=$(base64 -w0 deployments/cloud-run/content-lab/verify-raster.py)
-          run_probe raster "$code"
+          run_probe raster "$code" || probe_failed=1
           code=$(base64 -w0 deployments/cloud-run/content-lab/verify-exports.py)
-          run_probe exports "$code"
+          run_probe exports "$code" || probe_failed=1
+          if (( probe_failed )); then
+            exit 1
+          fi
           echo "Deployed $PINNED from $GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Summarize failed Cloud Run probe
@@ -335,8 +341,10 @@ jobs:
           task_json="$RUNNER_TEMP/probe-tasks.json"
           gcloud run jobs executions describe "$PROBE_EXECUTION" --project=geonoxt-dev-1 --region=us-central1 --format=json > "$execution_json" 2>/dev/null || echo '{}' > "$execution_json"
           gcloud run jobs executions tasks list --execution="$PROBE_EXECUTION" --project=geonoxt-dev-1 --region=us-central1 --format=json > "$task_json" 2>/dev/null || echo '[]' > "$task_json"
-          echo '[]' > "$RUNNER_TEMP/no-logs.json"
-          python3 "$BUNDLE/deployments/cloud-run/content-lab/summarize_cloud_run_execution.py" "$execution_json" "$RUNNER_TEMP/no-logs.json"
+          logs_json="$RUNNER_TEMP/probe-logs.json"
+          log_filter="resource.type=\"cloud_run_job\" AND resource.labels.job_name=\"geonoxt-content-lab\" AND labels.\"run.googleapis.com/execution_name\"=\"$PROBE_EXECUTION\""
+          gcloud logging read "$log_filter" --project=geonoxt-dev-1 --limit=100 --format=json > "$logs_json" 2>/dev/null || echo '[]' > "$logs_json"
+          python3 "$BUNDLE/deployments/cloud-run/content-lab/summarize_cloud_run_execution.py" "$execution_json" "$logs_json"
           python3 - "$task_json" "$FAILED_PROBE" <<'PYTASK'
           import json, sys
           from pathlib import Path
@@ -362,17 +370,41 @@ jobs:
               print('Cloud Run task exit code unavailable.')
           PYTASK
       - name: Verify deployed export menu and content in Chrome
-        if: needs.gate.outputs.deploy == 'true'
+        id: browser_exports
+        if: always() && needs.gate.outputs.deploy == 'true'
         env:
           EXPECT_ADVANCED_FORMATS: '1'
         run: node deployments/cloud-run/content-lab/browser-check.mjs
 
       - name: Verify local reuse of public WMS tiles in Chrome
-        if: needs.gate.outputs.deploy == 'true'
+        id: browser_wms_cache
+        if: always() && needs.gate.outputs.deploy == 'true'
         run: node deployments/cloud-run/verification/verify-wms-browser.mjs
 
       - name: Verify cold catalogue and touch after deployment
-        if: needs.gate.outputs.deploy == 'true'
+        id: browser_catalogue
+        if: always() && needs.gate.outputs.deploy == 'true'
         env:
           CHECK_CATALOGUE_STRICT: '1'
         run: node deployments/cloud-run/verification/catalogue-diagnostic.mjs
+
+      - name: Enforce deployed acceptance results
+        if: always() && needs.gate.outputs.deploy == 'true'
+        env:
+          CLOUD_RUN_PROBES: ${{ steps.cloud_run_probes.outcome }}
+          BROWSER_EXPORTS: ${{ steps.browser_exports.outcome }}
+          BROWSER_WMS_CACHE: ${{ steps.browser_wms_cache.outcome }}
+          BROWSER_CATALOGUE: ${{ steps.browser_catalogue.outcome }}
+        run: |
+          set -euo pipefail
+          failed=0
+          for check in CLOUD_RUN_PROBES BROWSER_EXPORTS BROWSER_WMS_CACHE BROWSER_CATALOGUE; do
+            value="${!check}"
+            echo "$check=$value"
+            if [[ "$value" != 'success' ]]; then
+              failed=1
+            fi
+          done
+          if (( failed )); then
+            exit 1
+          fi
