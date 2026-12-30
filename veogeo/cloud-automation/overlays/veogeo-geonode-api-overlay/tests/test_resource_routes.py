@@ -1,19 +1,22 @@
 """Request checks for v4 resources; run with the overlay mounted in GeoNode."""
 
 import sys
+from io import BytesIO
 from types import ModuleType, SimpleNamespace
 from unittest.mock import MagicMock, patch
 
-from django.test import SimpleTestCase
 from django.core.files.uploadedfile import SimpleUploadedFile
+from django.test import SimpleTestCase
 from django.urls import resolve, reverse
+from PIL import Image
 from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.test import APIRequestFactory, force_authenticate
-from geonode.base.models import ResourceBase
-from geonode.groups.models import GroupProfile
 from veogeo_geonode_api_resources import tasks
 from veogeo_geonode_api_resources.api.v4 import actions, grants, imports, subtype
 from veogeo_geonode_api_resources.api.v4.views import ResourceThumbnailView, ResourceView
+
+from geonode.base.models import ResourceBase
+from geonode.groups.models import GroupProfile
 
 NS = "veogeo_resources_v4"
 
@@ -234,6 +237,80 @@ class ResourceRoutesTests(SimpleTestCase):
         self.assertFalse(request.user.is_authenticated)
         self.assertEqual(check_resource.call_args.args[1:], (24, "view_resourcebase"))
         self.assertEqual(check_resource.call_args.kwargs, {"check_site": False})
+        self.assertEqual(response["Cache-Control"], "private, no-cache")
+        self.assertIn("Cookie", response["Vary"])
+        self.assertIn("Authorization", response["Vary"])
+
+    def test_managed_thumbnail_get_reads_the_configured_media_storage(self):
+        resource = SimpleNamespace(
+            thumbnail_url="https://cdn.example.test/synthetic.jpg",
+            thumbnail_path="thumbs/synthetic.jpg",
+        )
+        content = BytesIO()
+        Image.new("RGB", (2, 2), "red").save(content, format="JPEG")
+        content.seek(0)
+        expected = content.getvalue()
+        request = self.factory.get("/api/v4/resources/24/thumbnail/")
+        view = ResourceThumbnailView.as_view()
+        with (
+            patch.object(ResourceView, "_writable_resource", return_value=resource),
+            patch("veogeo_geonode_api_resources.api.v4.views.storage_access.open", return_value=content) as open_media,
+        ):
+            response = view(request, pk=24)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response["Content-Type"], "image/jpeg")
+        self.assertEqual(b"".join(response.streaming_content), expected)
+        open_media.assert_called_once()
+        reference = open_media.call_args.args[0]
+        self.assertEqual((reference.storage, reference.name), ("media", "thumbs/synthetic.jpg"))
+        self.assertEqual(open_media.call_args.args[1], "rb")
+        self.assertEqual(response["Cache-Control"], "private, no-cache")
+        self.assertIn("Cookie", response["Vary"])
+        self.assertIn("Authorization", response["Vary"])
+
+    def test_resource_thumbnail_link_uses_the_v4_route(self):
+        link = SimpleNamespace(
+            name="Thumbnail", link_type="image", extension="jpg", mime="image/jpeg",
+            url="https://catalog.example/api/v2/resources/24/thumbnail", asset_id=None,
+        )
+        links = MagicMock()
+        links.select_related.return_value.order_by.return_value = [link]
+        request = SimpleNamespace(
+            build_absolute_uri=lambda path: f"https://catalog.example{path}",
+        )
+        resource = SimpleNamespace(pk=24, thumbnail_url="/uploaded/thumbs/synthetic.jpg", thumbnail_path="thumbs/synthetic.jpg")
+
+        with patch("veogeo_geonode_api_resources.api.v4.views.Link.objects.filter", return_value=links):
+            result = ResourceView._links(request, resource)
+
+        self.assertEqual(result[0]["url"], "https://catalog.example/api/v4/resources/24/thumbnail/")
+
+    def test_thumbnail_delete_uses_the_configured_media_storage(self):
+        resource = SimpleNamespace(
+            thumbnail_url="https://cdn.example.test/synthetic.jpg",
+            thumbnail_path="thumbs/synthetic.jpg",
+            save=MagicMock(),
+        )
+        request = self.factory.delete("/api/v4/resources/24/thumbnail/")
+        view = ResourceThumbnailView.as_view()
+        links = MagicMock()
+        with (
+            patch.object(ResourceView, "_writable_resource", return_value=resource),
+            patch("veogeo_geonode_api_resources.api.v4.views.Link.objects.filter", return_value=links),
+            patch("veogeo_geonode_api_resources.api.v4.views.transaction.atomic"),
+            patch("veogeo_geonode_api_resources.api.v4.views.transaction.on_commit") as on_commit,
+            patch("veogeo_geonode_api_resources.api.v4.views.storage_access.delete") as delete_media,
+        ):
+            response = view(request, pk=24)
+            on_commit.call_args.args[0]()
+
+        self.assertEqual(response.status_code, 204)
+        self.assertIsNone(resource.thumbnail_url)
+        self.assertIsNone(resource.thumbnail_path)
+        delete_media.assert_called_once()
+        reference = delete_media.call_args.args[0]
+        self.assertEqual((reference.storage, reference.name), ("media", "thumbs/synthetic.jpg"))
 
     def test_thumbnail_write_still_checks_resource_change_permission(self):
         request = self.factory.put("/api/v4/resources/24/thumbnail/", {}, format="json")
@@ -278,7 +355,7 @@ class ResourceRoutesTests(SimpleTestCase):
         self.assertEqual(included[0]["attributes"]["function-name"], "import_resource")
         self.assertEqual(included[0]["attributes"]["status-url"], f"https://catalog.example{status_path}")
 
-    def test_resource_execution_include_adds_jsonapi_relationship_linkage(self):
+    def test_anonymous_resource_projection_includes_permissions_and_execution_linkage(self):
         from uuid import UUID
 
         execution = SimpleNamespace(exec_id=UUID("5b211d5d-1e14-4ff5-9d35-ccf3f08d3178"))
@@ -314,8 +391,12 @@ class ResourceRoutesTests(SimpleTestCase):
         )
         with (
             patch.object(ResourceView, "_resource_executions", return_value=[execution]) as get_executions,
-            patch.object(ResourceView, "_download_urls", return_value=[]),
+            patch.object(ResourceView, "_download_urls", return_value=[{
+                "url": "https://catalog.example/api/v4/assets/37/download", "ajax_safe": False, "default": True,
+            }]),
             patch.object(ResourceView, "_links", return_value=[]),
+            patch("veogeo_geonode_api_resources.api.v4.views.permissions_registry.get_perms",
+                  return_value=["view_resourcebase", "download_resourcebase"]) as get_perms,
             patch("veogeo_geonode_api_resources.api.v4.views.resource_manager_registry") as manager_registry,
         ):
             manager_registry.get_for_instance.return_value.user_can_copy.return_value = False
@@ -325,6 +406,11 @@ class ResourceRoutesTests(SimpleTestCase):
         self.assertEqual(serialized["relationships"]["executions"]["data"], [{
             "type": "executions", "id": str(execution.exec_id),
         }])
+        get_perms.assert_called_once_with(instance=instance, user=request.user, use_cache=True)
+        self.assertEqual(serialized["attributes"]["permissions"], ["view_resourcebase", "download_resourcebase"])
+        self.assertEqual(serialized["attributes"]["perms"], ["view_resourcebase", "download_resourcebase"])
+        self.assertEqual(serialized["attributes"]["download-url"], "https://catalog.example/api/v4/assets/37/download")
+        self.assertFalse(serialized["attributes"]["favorite"])
 
     def test_resource_flag_requires_its_specific_permission(self):
         request = SimpleNamespace(user=self.user)
