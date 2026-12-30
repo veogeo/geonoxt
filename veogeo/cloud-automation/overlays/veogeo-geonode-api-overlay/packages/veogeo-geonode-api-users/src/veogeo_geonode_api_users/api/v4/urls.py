@@ -2,7 +2,14 @@ from django.urls import path
 from veogeo_geonode_api.schema import resource_contract
 
 from .bulk import UserBulkView
-from .views import DEFAULT_PAGE_SIZE, UserActionView, UserCollectionView, UserDetailView, UserRelationshipView
+from .views import (
+    DEFAULT_PAGE_SIZE,
+    UserActionView,
+    UserCollectionView,
+    UserDetailView,
+    UserRelationshipView,
+    UserView,
+)
 
 app_name = "veogeo_users_v4"
 
