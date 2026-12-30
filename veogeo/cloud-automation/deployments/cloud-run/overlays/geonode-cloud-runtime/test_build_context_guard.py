@@ -10,6 +10,18 @@ from prepare_context import (
 from validate_build_context import validate_build_context
 
 
+MODEL_LOGO_URL = (
+    "def logo_url(self):\n"
+    "    _configured_group_logo_url = settings.GROUP_LOGO_URL\n"
+    "    try:\n"
+    "        _configured_group_logo_url = _configured_group_logo_url.removeprefix(settings.STATIC_URL).lstrip(\"/\")\n"
+    "        _default_group_logo_url = static(_configured_group_logo_url)\n"
+    "    except Exception as e:\n"
+    "        logger.debug(e)\n"
+    "        _default_group_logo_url = f\"{settings.STATIC_URL.rstrip('/')}\"\n"
+)
+
+
 class BuildContextGuardTests(unittest.TestCase):
     def test_v4_group_consumers_are_materialized(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -21,14 +33,7 @@ class BuildContextGuardTests(unittest.TestCase):
                 ),
                 "geonode/groups/templates/groups/category_list.html": "SEARCH_URL = '/api/v4/group-categories/';\n",
                 "geonode/groups/templates/groups/group_list.html": "SEARCH_URL = '/api/v4/groups/';\n",
-                "geonode/groups/models.py": (
-                    "def logo_url(self):\n"
-                    "    try:\n"
-                    "        _default_group_logo_url = static(settings.GROUP_LOGO_URL)\n"
-                    "    except Exception as e:\n"
-                    "        logger.debug(e)\n"
-                    "        _default_group_logo_url = settings.GROUP_LOGO_URL\n"
-                ),
+                "geonode/groups/models.py": MODEL_LOGO_URL,
                 "geonode/groups/templates/groups/groupcategory_detail.html": (
                     "SEARCH_URL = '/api/v4/groups/?filter[category]=';\n"
                 ),
@@ -65,7 +70,7 @@ class BuildContextGuardTests(unittest.TestCase):
                 "    try:\n"
                 "        pass\n"
             )
-            with self.assertRaisesRegex(RuntimeError, "Group logo URL must handle static storage failures"):
+            with self.assertRaisesRegex(RuntimeError, "Group logo URL must normalize its static path"):
                 validate_v4_group_consumers(root)
 
     def test_v4_group_consumer_guard_rejects_missing_client_adapter(self):
@@ -78,14 +83,7 @@ class BuildContextGuardTests(unittest.TestCase):
                 ),
                 "geonode/groups/templates/groups/category_list.html": "SEARCH_URL = '/api/v4/group-categories/';\n",
                 "geonode/groups/templates/groups/group_list.html": "SEARCH_URL = '/api/v4/groups/';\n",
-                "geonode/groups/models.py": (
-                    "def logo_url(self):\n"
-                    "    try:\n"
-                    "        _default_group_logo_url = static(settings.GROUP_LOGO_URL)\n"
-                    "    except Exception as e:\n"
-                    "        logger.debug(e)\n"
-                    "        _default_group_logo_url = settings.GROUP_LOGO_URL\n"
-                ),
+                "geonode/groups/models.py": MODEL_LOGO_URL,
                 "geonode/groups/templates/groups/groupcategory_detail.html": (
                     "SEARCH_URL = '/api/v4/groups/?filter[category]=';\n"
                 ),
@@ -109,14 +107,7 @@ class BuildContextGuardTests(unittest.TestCase):
                 ),
                 "geonode/groups/templates/groups/category_list.html": "SEARCH_URL = '/api/v4/group-categories/';\n",
                 "geonode/groups/templates/groups/group_list.html": "SEARCH_URL = '/api/group_profile/';\n",
-                "geonode/groups/models.py": (
-                    "def logo_url(self):\n"
-                    "    try:\n"
-                    "        _default_group_logo_url = static(settings.GROUP_LOGO_URL)\n"
-                    "    except Exception as e:\n"
-                    "        logger.debug(e)\n"
-                    "        _default_group_logo_url = settings.GROUP_LOGO_URL\n"
-                ),
+                "geonode/groups/models.py": MODEL_LOGO_URL,
                 "geonode/groups/templates/groups/groupcategory_detail.html": (
                     "SEARCH_URL = '/api/v4/groups/?filter[category]=';\n"
                 ),

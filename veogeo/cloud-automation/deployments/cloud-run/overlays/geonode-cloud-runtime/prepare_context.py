@@ -90,8 +90,10 @@ def validate_v4_group_consumers(tree: Path) -> None:
         ),
         "geonode/groups/models.py": (
             "def logo_url(self):",
-            "_default_group_logo_url = static(settings.GROUP_LOGO_URL)",
-            "_default_group_logo_url = settings.GROUP_LOGO_URL",
+            "_configured_group_logo_url = settings.GROUP_LOGO_URL",
+            "_configured_group_logo_url = _configured_group_logo_url.removeprefix(settings.STATIC_URL).lstrip(\"/\")",
+            "_default_group_logo_url = static(_configured_group_logo_url)",
+            "settings.STATIC_URL.rstrip('/')",
         ),
         "geonode/groups/templates/groups/groupcategory_detail.html": (
             "'/api/v4/groups/?filter[category]='",
@@ -113,14 +115,9 @@ def validate_v4_group_consumers(tree: Path) -> None:
         if not path.is_file():
             raise RuntimeError(f"Missing v4 group consumer file: {relative}")
         content = path.read_text()
-        if relative == "geonode/groups/models.py" and re.search(
-            r"(?m)^\s*_default_group_logo_url = static\(settings\.GROUP_LOGO_URL\)\n\s*try:", content
-        ):
-            raise RuntimeError("Group logo URL must handle static storage failures before rendering group details.")
-        if relative == "geonode/groups/models.py" and not re.search(
-            r"def logo_url\(self\):\s+try:\s+_default_group_logo_url = static\(settings\.GROUP_LOGO_URL\)\s+except Exception as e:",
-            content,
-        ):
+        if relative == "geonode/groups/models.py" and "_default_group_logo_url = static(settings.GROUP_LOGO_URL)" in content:
+            raise RuntimeError("Group logo URL must normalize its static path before rendering group details.")
+        if relative == "geonode/groups/models.py" and "_default_group_logo_url = static(_configured_group_logo_url)" not in content:
             raise RuntimeError("Group logo URL must guard static storage resolution before returning its fallback.")
         missing = [marker for marker in markers if marker not in content]
         if missing:

@@ -100,22 +100,18 @@ def _group_logo_url(group):
             # The group itself is still readable if its optional logo is unavailable.
             pass
     configured_logo_url = settings.GROUP_LOGO_URL
+    logo_path = configured_logo_url
+    if not logo_path.startswith(("http://", "https://", "//")):
+        logo_path = logo_path.removeprefix(settings.STATIC_URL).lstrip("/")
     try:
-        return build_absolute_uri(static(configured_logo_url))
+        return build_absolute_uri(static(logo_path))
     except Exception:
         # ``static()`` may fail when the manifest storage has no entry for the
-        # configured logo. Keep a usable public URL by joining its path to the
-        # static URL instead of returning the unprefixed setting (which is a
-        # 404 on deployments that serve static assets under ``/static/``).
+        # configured logo. A leading slash also makes Django's static storage
+        # treat the path as root-relative, so normalize it before resolving.
         if urlsplit(configured_logo_url).scheme or configured_logo_url.startswith("//"):
             return build_absolute_uri(configured_logo_url)
-
-        static_url = settings.STATIC_URL
-        static_root = static_url.rstrip("/")
-        if configured_logo_url == static_root or configured_logo_url.startswith(f"{static_root}/"):
-            fallback_logo_url = configured_logo_url
-        else:
-            fallback_logo_url = urljoin(f"{static_root}/", configured_logo_url.lstrip("/"))
+        fallback_logo_url = urljoin(f"{settings.STATIC_URL.rstrip('/')}/", logo_path)
         return build_absolute_uri(fallback_logo_url)
 
 

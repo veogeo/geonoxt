@@ -25,15 +25,21 @@ diff --git a/geonode/groups/templates/groups/group_list.html b/geonode/groups/te
 diff --git a/geonode/groups/models.py b/geonode/groups/models.py
 --- a/geonode/groups/models.py
 +++ b/geonode/groups/models.py
-@@ -241,5 +241,9 @@
+@@ -241,5 +241,15 @@
      @property
      def logo_url(self):
 -        _default_group_logo_url = static(settings.GROUP_LOGO_URL)
++        _configured_group_logo_url = settings.GROUP_LOGO_URL
 +        try:
-+            _default_group_logo_url = static(settings.GROUP_LOGO_URL)
++            if not _configured_group_logo_url.startswith(("http://", "https://", "//")):
++                _configured_group_logo_url = _configured_group_logo_url.removeprefix(settings.STATIC_URL).lstrip("/")
++            _default_group_logo_url = static(_configured_group_logo_url)
 +        except Exception as e:
 +            logger.debug(e)
-+            _default_group_logo_url = settings.GROUP_LOGO_URL
++            if _configured_group_logo_url.startswith(("http://", "https://", "//")):
++                _default_group_logo_url = _configured_group_logo_url
++            else:
++                _default_group_logo_url = f"{settings.STATIC_URL.rstrip('/')}/{_configured_group_logo_url.lstrip('/')}"
          try:
              _base_path = os.path.split(self.logo.path)[0]
 diff --git a/geonode/groups/templates/groups/groupcategory_detail.html b/geonode/groups/templates/groups/groupcategory_detail.html
