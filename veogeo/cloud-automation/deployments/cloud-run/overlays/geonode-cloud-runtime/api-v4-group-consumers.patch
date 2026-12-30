@@ -170,6 +170,7 @@ diff --git a/geonode/static/geonode/js/search/search.js b/geonode/static/geonode
 +            email: profile.email,
 +            member_count: profile.member_count,
 +            manager_count: profile.manager_count,
++            logo_url: profile.logo_url,
 +            detail_url: profile.detail_url,
 +            group_profile: profile
 +        };

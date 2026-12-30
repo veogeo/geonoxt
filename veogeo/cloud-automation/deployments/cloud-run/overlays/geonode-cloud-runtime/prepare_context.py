@@ -104,6 +104,7 @@ def validate_v4_group_consumers(tree: Path) -> None:
             "result['filter[category-slugs]'] = categorySlugs.join(',');",
             "function normalizeV4GroupResource",
             "member_count: profile.member_count",
+            "logo_url: profile.logo_url",
             "$scope.total_counts = page.total || 0;",
         ),
     }

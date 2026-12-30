@@ -40,6 +40,7 @@ class BuildContextGuardTests(unittest.TestCase):
                     "result['filter[category-slugs]'] = categorySlugs.join(',');\n"
                     "function normalizeV4GroupResource() {}\n"
                     "member_count: profile.member_count\n"
+                    "logo_url: profile.logo_url\n"
                     "$scope.total_counts = page.total || 0;\n"
                 ),
             }
@@ -124,6 +125,7 @@ class BuildContextGuardTests(unittest.TestCase):
                     "result['filter[category-slugs]'] = categorySlugs.join(',');\n"
                     "function normalizeV4GroupResource() {}\n"
                     "member_count: profile.member_count\n"
+                    "logo_url: profile.logo_url\n"
                     "$scope.total_counts = page.total || 0;\n"
                 ),
             }
