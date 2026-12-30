@@ -392,10 +392,18 @@ class ResourceView(JSONAPIErrorMixin, APIView):
         # download link to the v4 asset route. Direct external source links stay
         # external and are still protected by the existing handler permission.
         attrs["download-urls"] = self._download_urls(request, instance, real)
-        attrs["download-url"] = next(
+        default_download_url = next(
             (item["url"] for item in attrs["download-urls"] if item.get("default")),
             getattr(real, "download_url", None),
         )
+        if attrs["resource-type"] == "document":
+            # The catalogue's media viewer consumes this field as an inline
+            # preview source. Asset downloads are attachment ZIPs, so expose
+            # the linked asset's inline v4 route here and keep the archive URL
+            # in download-urls for explicit download actions.
+            attrs["download-url"] = self._document_preview_url(request, real) or default_download_url
+        else:
+            attrs["download-url"] = default_download_url
         attrs["is-copyable"] = resource_manager_registry.get_for_instance(instance).user_can_copy(
             instance, user=request.user
         )
@@ -609,6 +617,18 @@ class ResourceView(JSONAPIErrorMixin, APIView):
                     url = handler.create_download_url(asset)
                 result.append({"url": url, "ajax_safe": False, "default": not result})
         return result
+
+    @staticmethod
+    def _document_preview_url(request, real):
+        asset = get_default_asset(real)
+        if asset is not None:
+            try:
+                return request.build_absolute_uri(
+                    reverse("veogeo_assets_v4:asset-link", kwargs={"pk": asset.pk})
+                )
+            except NoReverseMatch:
+                logger.warning("The v4 inline asset route is unavailable for document asset %s", asset.pk)
+        return getattr(real, "href", None)
 
     @staticmethod
     def _is_favorite(request, instance):

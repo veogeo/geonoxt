@@ -206,6 +206,16 @@ resource representation, including `attributes.thumbnail-url`.
 DELETE clears the thumbnail relation and removes managed storage after the
 database transaction commits; it is idempotent and returns `204`.
 
+For documents, `attributes.download-url` is the inline preview source. When a
+default asset is linked, it points to `/api/v4/assets/{id}/link`, which serves
+the original file with its media type and inline disposition so the catalogue
+viewer can render PDFs and other supported media. `attributes.download-urls`
+continues to expose the attachment/package endpoint (including
+`/api/v4/assets/{id}/download`) for explicit download actions. If no default
+asset is linked, the serializer falls back to the document's `href` and then
+the default download URL. Other resource kinds keep their default download URL
+semantics.
+
 ## Linked resources
 
 `GET /api/v4/resources/{id}/linked-resources/` lists outgoing visible resources

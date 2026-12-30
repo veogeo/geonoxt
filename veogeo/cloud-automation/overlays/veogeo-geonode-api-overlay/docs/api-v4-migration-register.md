@@ -324,6 +324,7 @@ it. Keep API v3 untouched throughout.
 | Dataset `attribute_set` | `GET /api/v4/datasets/{id}/attributes/` | Attribute descriptors implemented. Hidden attributes require metadata edit access. Raw distribution statistics are not in the projection. |
 | Dataset `styles` | `GET /api/v4/styles/?filter[dataset]={id}` | Use the style catalog with the dataset filter. |
 | Dataset `metadata` XML upload | `POST /api/v4/uploads/upload/` | `action=resource_metadata_upload`, `base_file`, `resource_pk`. |
+| MapStore document media preview | `resources.attributes.download-url` plus `resources.attributes.download-urls` | The preview URL uses the inline v4 asset link; the attachment ZIP remains in `download-urls` for user-initiated downloads. Added a focused serializer regression test; built-image and deployed catalogue verification are pending. |
 | Resource `extra_metadata` | `/api/v4/metadata/` schema, instance, and sparse-field endpoints | Uses the metadata manager; migrate client payloads by schema field rather than copying obsolete wrappers. |
 | Resource create/update/delete service actions | Resource collection creation, import actions, or detail writes by operation | V4 uses async creation/import with progress when needed. Ordinary metadata writes and delete on the resource detail run synchronously. |
 | Dynamic REST `api_preset=bare/basic` | `preset=bare/basic` or `fields[resources]` | Configurable named fieldsets. MapStore viewer presets that included the blob use the configuration routes. |
