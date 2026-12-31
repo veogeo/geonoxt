@@ -54,14 +54,21 @@ from veogeo_geonode_storages import InvalidStorageRef, StorageObjectNotFound, St
 
 logger = logging.getLogger(__name__)
 MODEL_KIND = {"dataset": "dataset", "layer": "dataset", "map": "map", "document": "document", "geoapp": "geoapp", "service": "service"}
-FILTERS = {
+FILTERS = frozenset({
     "id", "ids", "exclude-ids", "owner-ids", "categories", "keywords", "regions",
     "uuid", "alternate", "alternates", "title", "owner", "category", "group", "type",
     "resource-type", "resource-types", "subtype", "subtypes",
     "keyword", "keyword-all", "thesaurus-keyword", "region", "published", "approved", "featured", "advertised",
     "favorite", "search", "bbox", "metadata-only",
-}
-DATASET_ONLY_FILTERS = {"alternate", "alternates"}
+})
+DATASET_ONLY_FILTERS = frozenset({"alternate", "alternates"})
+
+
+def resource_filter_fields(resource_kind=None):
+    """Return the shared filter contract for a resource collection scope."""
+    if resource_kind in {None, "dataset"}:
+        return FILTERS
+    return FILTERS - DATASET_ONLY_FILTERS
 
 
 def _resource_identifier_query(value):
@@ -113,10 +120,7 @@ class ResourceView(JSONAPIErrorMixin, APIView):
 
     def supported_filter_fields(self):
         """Return filters that apply to this concrete resource collection."""
-        filters = set(FILTERS)
-        if self.resource_kind not in {None, "dataset"}:
-            filters.difference_update(DATASET_ONLY_FILTERS)
-        return filters
+        return resource_filter_fields(self.resource_kind)
 
     def get_openapi_filter_fields(self):
         return self.supported_filter_fields()

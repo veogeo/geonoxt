@@ -20,6 +20,7 @@ from .views import (
     ResourceRelationshipView,
     ResourceThumbnailView,
     ResourceView,
+    resource_filter_fields,
 )
 
 app_name = "veogeo_resources_v4"
@@ -92,10 +93,17 @@ _subtype_fields = {
     "maps": "url-suffix featured-url",
     "geoapps": "name",
 }
+_collection_resource_kinds = {
+    "resources": None,
+    "datasets": "dataset",
+    "documents": "document",
+    "maps": "map",
+    "geoapps": "geoapp",
+}
 schema_contracts = {
     name: resource_contract(
         "resources", f"{_resource_fields} {extra}",
-        filters=FILTERS if name in {"resources", "datasets"} else FILTERS - {"alternate", "alternates"},
+        filters=resource_filter_fields(_collection_resource_kinds[name]),
         sort=ResourceView.ordering_fields,
         relationships=("owner", "category", "group", "keywords", "thesaurus-keywords", "regions", "license",
                        "restriction-code-type", "spatial-representation-type", "executions"),

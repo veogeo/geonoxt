@@ -11,6 +11,8 @@ from rest_framework.response import Response
 from veogeo_geonode_api.public_docs import _public_contract, public_asset, public_schema, public_swagger
 from veogeo_geonode_api.parameters import parse_boolean, parse_page, validate_query_parameters
 from veogeo_geonode_api.query import parse_sort_fields
+from veogeo_geonode_api_resources.api.v4.urls import schema_contracts as resource_contracts
+from veogeo_geonode_api_resources.api.v4.views import resource_filter_fields
 
 
 @override_settings(ALLOWED_HOSTS=["api", "testserver"], MIDDLEWARE=[])
@@ -247,6 +249,19 @@ class OpenAPIDocumentationTests(SimpleTestCase):
             with self.subTest(path=path):
                 self.assertNotIn("filter[alternate]", filter_names(path))
                 self.assertNotIn("filter[alternates]", filter_names(path))
+
+        resource_kinds = {
+            "resources": None,
+            "datasets": "dataset",
+            "maps": "map",
+            "documents": "document",
+            "geoapps": "geoapp",
+        }
+        for collection, resource_kind in resource_kinds.items():
+            with self.subTest(collection=collection):
+                declared = set(resource_contracts[collection]["filters"])
+                expected = {f"filter[{name}]" for name in resource_filter_fields(resource_kind)}
+                self.assertEqual(declared, expected)
 
         user_contract = self.get_api("/api/v4/users/schema/").json()
         self.assertEqual(set(user_contract["filters"]), user_filters)
