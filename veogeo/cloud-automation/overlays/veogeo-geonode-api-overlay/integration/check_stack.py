@@ -1,6 +1,7 @@
 """Check the resolved Compose topology before creating the lab."""
 
 import json
+import os
 import sys
 
 services = json.load(sys.stdin)["services"]
@@ -11,6 +12,9 @@ api_ports = services["api"].get("ports", [])
 assert len(api_ports) == 1, "The browser fixture must have one API port mapping"
 assert api_ports[0].get("host_ip") == "127.0.0.1" and str(api_ports[0].get("target")) == "8000", (
     "The browser fixture must bind only the API to localhost:8000"
+)
+assert str(api_ports[0].get("published")) == os.environ.get("V4_IT_API_PORT", "18000"), (
+    "The browser API URL must use the exact host port declared by the fixture"
 )
 assert all(not spec.get("ports") for name, spec in services.items() if name != "api"), (
     "Only the API may publish a port, and only on localhost"
