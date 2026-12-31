@@ -117,19 +117,20 @@ values = {}
 for node in ast.parse(Path(sys.argv[1]).read_text()).body:
     if isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name):
         name = node.targets[0].id
-        if name in {"ADMIN", "PASSWORD"}:
+        if name in {"ADMIN", "PASSWORD", "BROWSER_GROUP_DESCRIPTION"}:
             values[name] = ast.literal_eval(node.value)
-for name in ("ADMIN", "PASSWORD"):
+for name in ("ADMIN", "PASSWORD", "BROWSER_GROUP_DESCRIPTION"):
     print(values[name])
 PY
 )
-if [[ ${#browser_credentials[@]} -ne 2 ]]; then
-  printf 'The integration browser credentials are not configured.\n' >&2
+if [[ ${#browser_credentials[@]} -ne 3 ]]; then
+  printf 'The integration browser fixture is not configured.\n' >&2
   exit 1
 fi
 if ! V4_IT_API_BASE="$api_base" V4_IT_API_ADDRESS="$api_address" \
   V4_IT_BROWSER_USERNAME="${browser_credentials[0]}" \
   V4_IT_BROWSER_PASSWORD="${browser_credentials[1]}" \
+  V4_IT_GROUP_DESCRIPTION="${browser_credentials[2]}" \
   node "$here/group-browser-check.mjs"; then
   printf 'Group browser verification failed; collecting API and gateway diagnostics.\n' >&2
   collect_browser_diagnostics
