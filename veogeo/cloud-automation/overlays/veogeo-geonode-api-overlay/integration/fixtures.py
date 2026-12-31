@@ -11,6 +11,7 @@ ADMIN = "v4_fixture_admin"
 MEMBER = "v4_fixture_member"
 OUTSIDER = "v4_fixture_outsider"
 WORKSPACE = "geonode"
+BROWSER_GROUP_DESCRIPTION = "Disposable API v4 browser fixture"
 # GeoNode derives the GeoServer store name from the configured datastore
 # database name when it publishes an uploaded dataset.
 STORE = "spatial_v4_it"

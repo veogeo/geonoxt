@@ -9,9 +9,10 @@ const browserUsername = process.env.V4_IT_BROWSER_USERNAME;
 const browserPassword = process.env.V4_IT_BROWSER_PASSWORD;
 const groupSlug = process.env.V4_IT_GROUP_SLUG;
 const groupTitle = process.env.V4_IT_GROUP_TITLE;
+const groupDescription = process.env.V4_IT_GROUP_DESCRIPTION;
 const categorySlug = process.env.V4_IT_CATEGORY_SLUG;
 const categoryName = process.env.V4_IT_CATEGORY_NAME;
-if (![base, apiAddress, browserUsername, browserPassword, groupSlug, groupTitle, categorySlug, categoryName].every(Boolean)) {
+if (![base, apiAddress, browserUsername, browserPassword, groupSlug, groupTitle, groupDescription, categorySlug, categoryName].every(Boolean)) {
   throw new Error('The disposable group browser fixture is not configured');
 }
 
@@ -144,7 +145,7 @@ try {
   );
   await visit(
     `/groups/categories/${categorySlug}/`,
-    groupTitle,
+    groupDescription,
     'group category detail',
     request => request.path === '/api/v4/groups/' && request.search.includes(categorySlug),
   );

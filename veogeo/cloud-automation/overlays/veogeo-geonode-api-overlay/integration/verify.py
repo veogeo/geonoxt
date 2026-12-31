@@ -12,7 +12,10 @@ import django
 import requests
 from defusedxml import ElementTree
 from django.conf import settings
-from fixtures import ADMIN, API, GS, MEMBER, OUTSIDER, PASSWORD, STORE, WORKSPACE, ensure_isolated, geoserver
+from fixtures import (
+    ADMIN, API, BROWSER_GROUP_DESCRIPTION, GS, MEMBER, OUTSIDER, PASSWORD, STORE, WORKSPACE,
+    ensure_isolated, geoserver,
+)
 from provision import configure_datastore
 
 ensure_isolated(settings)
@@ -200,7 +203,7 @@ browser_group_payload = {"data": {
     "type": "groups",
     "attributes": {
         "title": browser_group_title,
-        "description": "Disposable API v4 browser fixture",
+        "description": BROWSER_GROUP_DESCRIPTION,
         "access": "public",
     },
     "relationships": {"categories": {"data": [
