@@ -21,6 +21,10 @@ class StyleView(JSONAPIErrorMixin, APIView):
     permission_classes = [AllowAny]
     renderer_classes = [JSONAPIRenderer]
     openapi_filter_fields = STYLE_FILTERS
+    collection = True
+
+    def get_openapi_filter_fields(self):
+        return STYLE_FILTERS if self.collection else ()
 
     def get_queryset(self, request):
         queryset = Style.objects.filter(
@@ -59,7 +63,7 @@ class StyleView(JSONAPIErrorMixin, APIView):
         validate_query_parameters(
             request.query_params,
             allowed=() if pk is not None else {"page[number]", "page[size]"},
-            filter_names=STYLE_FILTERS,
+            filter_names=STYLE_FILTERS if pk is None else (),
         )
         request._api_v4_visible_dataset_ids = set(
             get_resources_with_perms(request.user).filter(

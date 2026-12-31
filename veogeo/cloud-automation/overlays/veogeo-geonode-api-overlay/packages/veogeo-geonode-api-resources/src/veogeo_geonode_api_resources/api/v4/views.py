@@ -100,6 +100,7 @@ class ResourceView(JSONAPIErrorMixin, APIView):
     permission_classes = [AllowAny]
     renderer_classes = [JSONAPIRenderer]
     resource_kind = None
+    collection = True
     metadata_fields = {
         "title": "title", "abstract": "abstract", "attribution": "attribution", "doi": "doi",
         "date": "date", "date-type": "date_type", "temporal-extent-start": "temporal_extent_start",
@@ -123,7 +124,7 @@ class ResourceView(JSONAPIErrorMixin, APIView):
         return resource_filter_fields(self.resource_kind)
 
     def get_openapi_filter_fields(self):
-        return self.supported_filter_fields()
+        return self.supported_filter_fields() if self.collection else ()
 
     def get_queryset(self, request, *, metadata_only=None, detail=False):
         if metadata_only is None and not detail:
@@ -159,8 +160,10 @@ class ResourceView(JSONAPIErrorMixin, APIView):
 
     def filter_queryset(self, request, *, ignore_filters=(), detail=False):
         params = request.query_params
-        supported = {"include", "fields[resources]", "preset", "sort", "page[number]", "page[size]"}
-        filter_fields = self.supported_filter_fields()
+        supported = {"include", "fields[resources]", "preset"}
+        filter_fields = frozenset() if detail else self.supported_filter_fields()
+        if not detail:
+            supported.update({"sort", "page[number]", "page[size]"})
         validate_query_parameters(
             params,
             allowed=supported,

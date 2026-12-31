@@ -33,6 +33,7 @@ class CatalogReadView(JSONAPIErrorMixin, APIView):
     model = None
     resource_type = None
     count_relation = None
+    collection = True
     filter_fields = {}
     search_fields = ()
     ordering_fields = ()
@@ -42,6 +43,8 @@ class CatalogReadView(JSONAPIErrorMixin, APIView):
         return self.model.objects.all()
 
     def get_openapi_query_parameters(self):
+        if not self.collection:
+            return []
         from veogeo_geonode_api.parameters import filter_parameters, sort_parameter
 
         filters = {"ids", *self.filter_fields}
@@ -69,7 +72,7 @@ class CatalogReadView(JSONAPIErrorMixin, APIView):
         )
         return {row[self.count_relation]: row["total"] for row in counts}
 
-    def filtered_queryset(self, request):
+    def filtered_queryset(self, request, *, detail=False):
         filter_names = {"ids", *self.filter_fields}
         if self.search_fields:
             filter_names.add("search")
@@ -77,8 +80,8 @@ class CatalogReadView(JSONAPIErrorMixin, APIView):
             filter_names.update({"resource-type", "resource-title", "with-resources"})
         validate_query_parameters(
             request.query_params,
-            allowed={"sort", "page[number]", "page[size]"},
-            filter_names=filter_names,
+            allowed=() if detail else {"sort", "page[number]", "page[size]"},
+            filter_names=() if detail else filter_names,
         )
         queryset = self.get_queryset()
         filters = {}
@@ -162,7 +165,7 @@ class CatalogReadView(JSONAPIErrorMixin, APIView):
         raise NotImplementedError
 
     def get(self, request, pk=None):
-        queryset = self.filtered_queryset(request)
+        queryset = self.filtered_queryset(request, detail=pk is not None)
         if pk is not None:
             try:
                 instance = queryset.get(pk=pk)

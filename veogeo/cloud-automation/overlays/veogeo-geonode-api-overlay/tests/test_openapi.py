@@ -273,6 +273,41 @@ class OpenAPIDocumentationTests(SimpleTestCase):
         self.assertIn("visible-resource counts", user_parameters["filter[resource-type]"]["description"])
         self.assertIn("visible-resource counts", user_parameters["filter[resource-title]"]["description"])
 
+    def test_detail_routes_reject_collection_filters_and_hide_them_from_openapi(self):
+        openapi = self.get_api("/api/v4/openapi.json").json()["paths"]
+        detail_collections = (
+            "resources", "datasets", "maps", "documents", "geoapps", "users", "categories", "regions",
+            "keywords", "thesaurus-keywords", "group-categories", "licenses", "restriction-code-types",
+            "spatial-representation-types", "styles",
+        )
+        for collection in detail_collections:
+            path = next(
+                candidate for candidate in openapi
+                if candidate.startswith(f"/{collection}/{{") and candidate.endswith("}/")
+            )
+            query_names = {
+                parameter["name"] for parameter in openapi[path]["get"].get("parameters", [])
+                if parameter.get("in") == "query"
+            }
+            with self.subTest(collection=collection):
+                self.assertFalse(any(name.startswith("filter[") for name in query_names))
+                self.assertNotIn("sort", query_names)
+                self.assertNotIn("page[number]", query_names)
+                self.assertNotIn("page[size]", query_names)
+
+        rejected_detail_queries = (
+            "/api/v4/users/1/?filter%5Bbbox%5D=0%2C0%2C1%2C1",
+            "/api/v4/categories/1/?filter%5Bbbox%5D=0%2C0%2C1%2C1",
+            "/api/v4/styles/1/?filter%5Bbbox%5D=0%2C0%2C1%2C1",
+            "/api/v4/maps/synthetic/?filter%5Balternate%5D=synthetic",
+            "/api/v4/resources/1/?sort=title",
+        )
+        for path in rejected_detail_queries:
+            with self.subTest(path=path):
+                response = self.get_api(path)
+                self.assertEqual(response.status_code, 400)
+                self.assertIn("errors", response.json())
+
     def test_runtime_rejects_filters_from_other_resource_scopes_before_querying(self):
         for path, query in (
             ("/api/v4/users/", "filter%5Bbbox%5D=0%2C0%2C1%2C1"),

@@ -73,6 +73,11 @@ those dataset-only filters. `filter[bbox]` applies to a resource collection's
 WGS84 extent; it is not a general-purpose parameter for users, groups, styles,
 assets, or execution records.
 
+Resource filters, `sort`, and page controls apply to collection routes. Detail
+routes reject collection filters and pagination/sort parameters; resource
+details still accept the representation controls `include`, `fields[resources]`,
+and `preset`.
+
 Results are always constrained by GeoNode's resource permission filter before query
 filters are applied. A filter cannot widen visibility. Anonymous reads use
 GeoNode's existing resource visibility rules, as the legacy API does; the

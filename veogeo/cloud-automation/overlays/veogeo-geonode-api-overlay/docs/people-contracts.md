@@ -68,7 +68,8 @@ differences.
 The users contract does not include or accept `filter[bbox]`; extent filtering
 belongs to resource collections. The collection discovery schema and OpenAPI
 now share the complete users filter set, including `exclude-ids` and
-`is-superuser`.
+`is-superuser`. Collection filters and page/sort controls are not accepted on
+`/users/{id}/`; that route is a single profile resource.
 
 ## Still pending before cutover
 

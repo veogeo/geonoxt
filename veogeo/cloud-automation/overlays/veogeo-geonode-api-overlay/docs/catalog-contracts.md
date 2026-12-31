@@ -20,6 +20,8 @@ All collections use JSON:API 1.1 and the same v4 rules:
   resource. `filter[resource-type]` and `filter[resource-title]` constrain
   resource-association counts. `filter[with-resources]=true|false` filters by
   associations visible to the requesting user.
+- Filters, sorting, and page controls are collection-only. Detail routes accept
+  no collection query parameters and return the selected catalog resource.
 - `count` is computed from GeoNode's permission-filtered visible resources,
   not by exposing private, unpublished, or unapproved associations.
 - Anonymous collection and detail reads remain available for public catalog

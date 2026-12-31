@@ -187,8 +187,8 @@ class UserView(JSONAPIErrorMixin, APIView):
     def get(self, request, pk=None):
         validate_query_parameters(
             request.query_params,
-            allowed={"sort", "page[number]", "page[size]"},
-            filter_names=USER_FILTERS,
+            allowed={"sort", "page[number]", "page[size]"} if pk is None else (),
+            filter_names=USER_FILTERS if pk is None else (),
         )
         queryset = self.get_queryset(request)
         sort_fields = parse_sort_fields(request.query_params.get("sort"), default="username")
@@ -396,6 +396,8 @@ class UserDetailView(UserView):
     """Detail routes support reads and authorized account edits/deletes."""
 
     http_method_names = ["get", "patch", "delete", "head", "options"]
+    openapi_filter_fields = ()
+    openapi_sort_fields = ()
 
 
 class UserRelationshipView(JSONAPIErrorMixin, APIView):

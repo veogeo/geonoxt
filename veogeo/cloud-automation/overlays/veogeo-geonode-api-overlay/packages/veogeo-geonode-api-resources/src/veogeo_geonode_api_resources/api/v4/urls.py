@@ -36,7 +36,9 @@ urlpatterns = [
     path("ows-endpoints/", OWSEndpointsView.as_view(), name="ows-endpoints"),
     path("resources/", ResourceView.as_view(http_method_names=CREATE), name="resource-list"),
     path("resources/bulk/", ResourceBulkView.as_view(), name="resource-bulk"),
-    path("resources/<str:pk>/", ResourceView.as_view(http_method_names=DETAIL), name="resource-detail"),
+    path("resources/<str:pk>/", ResourceView.as_view(
+        collection=False, http_method_names=DETAIL, openapi_sort_fields=(),
+    ), name="resource-detail"),
     path("resources/<str:pk>/configuration/", ResourceConfigurationView.as_view(), name="resource-configuration"),
     path("resources/<str:pk>/favorite/", ResourceFavoriteView.as_view(), name="resource-favorite"),
     path("resources/<str:pk>/permissions/", ResourcePermissionsView.as_view(), name="resource-permissions"),
@@ -49,7 +51,9 @@ urlpatterns = [
     path("resources/<str:pk>/assets/<int:asset_id>/", ResourceAssetDeleteView.as_view(), name="resource-asset-delete"),
     path("favorites/", FavoriteListView.as_view(), name="favorite-list"),
     path("datasets/", ResourceView.as_view(resource_kind="dataset", http_method_names=READ), name="dataset-list"),
-    path("datasets/<str:pk>/", ResourceView.as_view(resource_kind="dataset", http_method_names=DETAIL), name="dataset-detail"),
+    path("datasets/<str:pk>/", ResourceView.as_view(
+        resource_kind="dataset", collection=False, http_method_names=DETAIL, openapi_sort_fields=(),
+    ), name="dataset-detail"),
     path("datasets/<str:pk>/configuration/", ResourceConfigurationView.as_view(kind="dataset"), name="dataset-configuration"),
     path("datasets/<str:pk>/maps/", ResourceRelationshipView.as_view(http_method_names=READ), {"relation": "maps"}, name="dataset-maps"),
     path(
@@ -61,7 +65,9 @@ urlpatterns = [
     path("datasets/<str:pk>/recalc-bbox/", DatasetBboxRecalculationView.as_view(), name="dataset-recalc-bbox"),
     path("maps/", ResourceView.as_view(resource_kind="map", http_method_names=CREATE), name="map-list"),
     path("maps/bulk/", ResourceBulkView.as_view(resource_kind="map", http_method_names=["post", "options"]), name="map-bulk"),
-    path("maps/<str:pk>/", ResourceView.as_view(resource_kind="map", http_method_names=DETAIL), name="map-detail"),
+    path("maps/<str:pk>/", ResourceView.as_view(
+        resource_kind="map", collection=False, http_method_names=DETAIL, openapi_sort_fields=(),
+    ), name="map-detail"),
     path("maps/<str:pk>/configuration/", ResourceConfigurationView.as_view(kind="map"), name="map-configuration"),
     path(
         "maps/<str:pk>/datasets/", ResourceRelationshipView.as_view(http_method_names=READ),
@@ -69,10 +75,14 @@ urlpatterns = [
     ),
     path("maps/<str:pk>/maplayers/", ResourceRelationshipView.as_view(), {"relation": "maplayers"}, name="map-maplayers"),
     path("documents/", ResourceView.as_view(resource_kind="document", http_method_names=READ), name="document-list"),
-    path("documents/<str:pk>/", ResourceView.as_view(resource_kind="document", http_method_names=DETAIL), name="document-detail"),
+    path("documents/<str:pk>/", ResourceView.as_view(
+        resource_kind="document", collection=False, http_method_names=DETAIL, openapi_sort_fields=(),
+    ), name="document-detail"),
     path("geoapps/", ResourceView.as_view(resource_kind="geoapp", http_method_names=CREATE), name="geoapp-list"),
     path("geoapps/bulk/", ResourceBulkView.as_view(resource_kind="geoapp", http_method_names=["post", "options"]), name="geoapp-bulk"),
-    path("geoapps/<str:pk>/", ResourceView.as_view(resource_kind="geoapp", http_method_names=DETAIL), name="geoapp-detail"),
+    path("geoapps/<str:pk>/", ResourceView.as_view(
+        resource_kind="geoapp", collection=False, http_method_names=DETAIL, openapi_sort_fields=(),
+    ), name="geoapp-detail"),
     path("geoapps/<str:pk>/configuration/", ResourceConfigurationView.as_view(kind="geoapp"), name="geoapp-configuration"),
 ]
 
