@@ -132,8 +132,8 @@ Actions run `52874348026` published release
 `mapstore-client-5.1.0.dev0-f8e78c3a46d6`, SHA-256
 `e7c32e6d143d8c3da12ecfcdd662a35437696445c9a3daf66f17217c3d5c06c1`. The
 client lint, unit tests, production compile and wheel build passed; both
-GeoNoXT locks, `pyproject.toml`, the Dockerfile and the maintained dependency
-patch pin this exact artifact. GeoServer Cloud's `apiv4` commit
+GeoNoXT locks, the Dockerfile and the maintained dependency patch pin this
+exact artifact. GeoServer Cloud's `apiv4` commit
 `9948204e1e3c9db1c3e12b316611e5b219b7db70` passed Actions run `52195949483`;
 all eight service image digests are in the runtime lock. GeoNoXT PR #470
 contains the filter-scope audit and this wheel pin; its CI and post-merge
