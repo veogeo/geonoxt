@@ -11,15 +11,19 @@ from geonode.base.models import ResourceBase
 from geonode.groups import models as group_models
 from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.test import APIRequestFactory, force_authenticate
-from veogeo_geonode_api.query import filter_ids
+from veogeo_geonode_api.query import filter_ids, resource_kind_model_names
 from veogeo_geonode_api_catalog.api.v4 import views as catalog
 from veogeo_geonode_api_facets.api.v4.views import FacetViewBase
 from veogeo_geonode_api_groups.api.v4 import views as groups
-from veogeo_geonode_api_harvesting.api.v4.views import HarvestingSessionView
+from veogeo_geonode_api_harvesting.api.v4.views import HarvesterView, HarvestingSessionView
 from veogeo_geonode_api_metadata.api.v4 import views as metadata
 from veogeo_geonode_api_metadata.api.v4.views import MetadataOptionsView
 from veogeo_geonode_api_resources.api.v4.bulk import ResourceBulkView
-from veogeo_geonode_api_resources.api.v4.views import ResourceView
+from veogeo_geonode_api_resources.api.v4.views import (
+    FavoriteListView,
+    LinkedResourcesView,
+    ResourceView,
+)
 from veogeo_geonode_api_styles.api.v4 import views as styles
 from veogeo_geonode_api_upload_settings.api.v4 import views as upload_settings
 from veogeo_geonode_api_users.api.v4.views import UserView
@@ -125,6 +129,162 @@ class V4EquivalencesTests(SimpleTestCase):
         self.assertIn('"id" IN', sql)
         self.assertEqual(params, ("ws:one", "ws:two", "dataset", 2, 7))
 
+    def test_resource_type_and_application_type_filters_target_distinct_model_fields(self):
+        cases = (
+            ("filter[resource-type]=layer", "polymorphic_ctype__model__in", {"dataset"}),
+            ("filter[application-type]=geostory", "resource_type", "geostory"),
+        )
+        for query, lookup, value in cases:
+            with self.subTest(query=query):
+                queryset = MagicMock()
+                request = SimpleNamespace(query_params=QueryDict(query))
+                with patch.object(ResourceView, "get_queryset", return_value=queryset):
+                    ResourceView().filter_queryset(request)
+                queryset.filter.assert_called_once_with(**{lookup: value})
+
+    def test_geoapp_resource_kind_includes_registered_polymorphic_subtypes(self):
+        from django.apps import apps
+        from geonode.geoapps.models import GeoApp
+
+        class SyntheticGeoApp(GeoApp):
+            class Meta:
+                app_label = GeoApp._meta.app_label
+                abstract = True
+
+        with patch.object(apps, "get_models", return_value=[GeoApp, SyntheticGeoApp]):
+            self.assertEqual(resource_kind_model_names("geoapp"), {"geoapp", "syntheticgeoapp"})
+
+        queryset = MagicMock()
+        request = SimpleNamespace(query_params=QueryDict("filter%5Bresource-type%5D=geoapp"))
+        with patch.object(ResourceView, "get_queryset", return_value=queryset), patch(
+            "veogeo_geonode_api_resources.api.v4.views.resource_kind_model_names",
+            return_value={"geoapp", "geostory"},
+        ):
+            ResourceView().filter_queryset(request)
+        queryset.filter.assert_called_once_with(polymorphic_ctype__model__in={"geoapp", "geostory"})
+
+        resource = SimpleNamespace(
+            polymorphic_ctype=SimpleNamespace(model="syntheticgeoapp", model_class=lambda: SyntheticGeoApp)
+        )
+        self.assertEqual(ResourceView._kind(resource), "geoapp")
+
+        visible = MagicMock()
+        selected = visible.select_related.return_value
+        prefetched = selected.prefetch_related.return_value
+        request = SimpleNamespace(user=AnonymousUser())
+        with patch("veogeo_geonode_api_resources.api.v4.views.get_visible_resources", return_value=visible), patch(
+            "veogeo_geonode_api_resources.api.v4.views.resource_kind_model_names",
+            return_value={"geoapp", "geostory"},
+        ):
+            ResourceView(resource_kind="geoapp").get_queryset(request)
+        prefetched.filter.assert_called_once_with(polymorphic_ctype__model__in={"geoapp", "geostory"})
+
+    def test_authenticated_collection_filters_reject_foreign_domain_filters(self):
+        self.user = SimpleNamespace(is_authenticated=True, is_active=True, is_superuser=True)
+        for path in (
+            "/api/v4/executions/?filter%5Bbbox%5D=0%2C0%2C1%2C1",
+            "/api/v4/harvesters/?filter%5Bresource-type%5D=dataset",
+            "/api/v4/management/jobs/?filter%5Bbbox%5D=0%2C0%2C1%2C1",
+        ):
+            with self.subTest(path=path):
+                response = self.call("get", path)
+                self.assertEqual(response.status_code, 400)
+                self.assertIn("errors", response.data)
+
+    def test_resource_kind_aliases_are_shared_across_related_resource_filters(self):
+        from veogeo_geonode_api.query import normalize_resource_kind
+
+        self.assertEqual(normalize_resource_kind(" LAYER "), "dataset")
+        self.assertEqual(normalize_resource_kind("service"), "service")
+        with self.assertRaises(ValueError):
+            normalize_resource_kind("asset")
+
+        request = SimpleNamespace(
+            query_params=QueryDict("filter%5Bresource-type%5D=service"),
+            user=AnonymousUser(),
+        )
+        visible = MagicMock()
+        filtered = MagicMock()
+        visible.filter.return_value = filtered
+        with patch("veogeo_geonode_api_users.api.v4.views.get_resources_with_perms", return_value=visible) as lookup:
+            self.assertIs(UserView().visible_resources(request), filtered)
+        self.assertEqual(lookup.call_args.args[1], {"title_filter": None})
+        visible.filter.assert_called_once_with(polymorphic_ctype__model__in={"service"})
+
+    def test_user_counts_keep_services_out_of_the_geoapp_bucket(self):
+        user = SimpleNamespace(pk=19)
+        rows = [{"owner_id": 19, "polymorphic_ctype__model": "service", "total": 3}]
+        resources = MagicMock()
+        resources.filter.return_value.values.return_value.annotate.return_value = rows
+        with patch.object(UserView, "visible_resources", return_value=resources):
+            counts = UserView().counts_by_user(SimpleNamespace(), [user])
+        self.assertEqual(counts[19]["all"], 3)
+        self.assertEqual(counts[19]["service"], 3)
+        self.assertEqual(counts[19]["geoapp"], 0)
+
+    def test_user_counts_only_classify_registered_geoapps_as_geoapps(self):
+        user = SimpleNamespace(pk=20)
+        rows = [
+            {"owner_id": 20, "polymorphic_ctype__model": "dataset", "total": 1},
+            {"owner_id": 20, "polymorphic_ctype__model": "geostory", "total": 2},
+            {"owner_id": 20, "polymorphic_ctype__model": "customresource", "total": 4},
+        ]
+        resources = MagicMock()
+        resources.filter.return_value.values.return_value.annotate.return_value = rows
+        with patch.object(UserView, "visible_resources", return_value=resources), patch(
+            "veogeo_geonode_api_users.api.v4.views.resource_kind_model_names",
+            return_value={"geoapp", "geostory"},
+        ):
+            counts = UserView().counts_by_user(SimpleNamespace(), [user])
+        self.assertEqual(counts[20]["all"], 7)
+        self.assertEqual(counts[20]["dataset"], 1)
+        self.assertEqual(counts[20]["geoapp"], 2)
+
+    def test_catalog_resource_count_filter_accepts_service_and_layer_alias(self):
+        request = SimpleNamespace(query_params=QueryDict("filter%5Bresource-type%5D=service"), user=AnonymousUser())
+        resources = MagicMock()
+        type_filtered = resources.filter.return_value
+        type_filtered.filter.return_value.values.return_value.annotate.return_value = []
+        with patch.object(catalog, "get_resources_with_perms", return_value=resources) as lookup:
+            self.assertEqual(catalog.CategoryView().resource_counts(request, [4]), {})
+        self.assertEqual(lookup.call_args.args[1], {"title_filter": None})
+        resources.filter.assert_called_once_with(polymorphic_ctype__model__in={"service"})
+        type_filtered.filter.assert_called_once_with(category__in=[4])
+
+        layer_request = SimpleNamespace(
+            query_params=QueryDict("filter%5Bresource-type%5D=layer"), user=AnonymousUser()
+        )
+        self.assertEqual(catalog._resource_type_filter(layer_request), "dataset")
+
+    def test_linked_resource_collection_applies_common_page_controls(self):
+        related_resource = object()
+        query = MagicMock()
+        query.count.return_value = 2
+        query.__getitem__.return_value = [related_resource]
+        links = MagicMock()
+        links.values.return_value = [8, 9]
+        source = SimpleNamespace(get_real_instance=lambda: SimpleNamespace(
+            get_linked_resources=lambda *, as_target: links
+        ))
+        request = SimpleNamespace(
+            user=AnonymousUser(),
+            query_params=QueryDict("page%5Bnumber%5D=2&page%5Bsize%5D=1&filter%5Bdirection%5D=incoming"),
+            path="/api/v4/resources/3/linked-resources/",
+            build_absolute_uri=lambda path=None: "https://example.test" + (path or request.path),
+        )
+        with patch.object(LinkedResourcesView, "_source", return_value=source), patch.object(
+            ResourceView, "filter_queryset", return_value=MagicMock(filter=MagicMock(return_value=query))
+        ), patch.object(ResourceView, "serialize", return_value={"type": "resources", "id": "9"}):
+            response = LinkedResourcesView().get(request, "3")
+        self.assertEqual(response.data["meta"]["page"], {"number": 2, "size": 1, "total": 2, "pages": 2})
+        self.assertEqual(response.data["data"][0]["id"], "9")
+        self.assertIn("page%5Bnumber%5D=1", response.data["links"]["prev"])
+
+    def test_favorites_collection_rejects_redundant_favorite_filter(self):
+        request = SimpleNamespace(query_params=QueryDict("filter%5Bfavorite%5D=true"))
+        with self.assertRaises(ValidationError):
+            FavoriteListView().get(request)
+
     @override_settings(API_LOCKDOWN=True)
     def test_public_resource_reads_keep_geonode_permission_filter(self):
         request = SimpleNamespace(user=AnonymousUser())
@@ -160,6 +320,27 @@ class V4EquivalencesTests(SimpleTestCase):
         self.assertEqual(set(forwarded.query_params), {"page[number]", "filter[search]"})
         self.assertEqual(forwarded.query_params["filter[search]"], "synthetic")
         visibility.assert_called_once_with(queryset=filtered, user=request.user)
+
+    def test_facet_collection_requires_topics_before_applying_resource_filters(self):
+        request = SimpleNamespace(
+            user=AnonymousUser(), query_params=QueryDict("filter%5Bsearch%5D=synthetic")
+        )
+        from veogeo_geonode_api_facets.api.v4.views import FacetCollectionView
+
+        with self.assertRaises(ValidationError):
+            FacetCollectionView().get(request)
+
+    def test_group_access_filter_rejects_values_outside_model_choices(self):
+        request = SimpleNamespace(query_params=QueryDict("filter%5Baccess%5D=imaginary"))
+        with patch.object(groups, "_visible_groups", return_value=MagicMock()):
+            with self.assertRaises(ValidationError):
+                groups._filtered_groups(request)
+
+    def test_harvester_status_filter_rejects_values_outside_model_choices(self):
+        request = SimpleNamespace(query_params=QueryDict("filter%5Bstatus%5D=imaginary"))
+        with patch.object(HarvesterView, "_admin"):
+            with self.assertRaises(ValidationError):
+                HarvesterView().get(request)
 
     @override_settings(API_LOCKDOWN=True)
     def test_public_catalog_reads_are_not_silently_emptied(self):
@@ -386,7 +567,7 @@ class V4EquivalencesTests(SimpleTestCase):
             "count": 2,
         }]
         with (
-            patch.object(catalog.GroupCategoryView, "geoapp_subtype_names", return_value={"dashboard", "geostory"}),
+            patch.object(catalog, "resource_kind_model_names", return_value={"geoapp", "dashboard", "geostory"}),
             patch.object(catalog.GroupProfile, "objects") as groups_manager,
             patch.object(catalog.ResourceBase, "objects") as resources_manager,
             patch.object(catalog, "get_visible_resources", return_value=resource_queryset),
@@ -400,6 +581,41 @@ class V4EquivalencesTests(SimpleTestCase):
         counts = result[4]["resource-counts"]
         self.assertEqual(counts["geoapp"], {"total": 2, "visible": 2, "approved": 2, "published": 2})
         self.assertEqual(counts["geostory"], {"total": 0, "visible": 0, "approved": 0, "published": 0})
+
+    @override_settings(
+        API_LOCKDOWN=False,
+        ADMIN_MODERATE_UPLOADS=False,
+        RESOURCE_PUBLISHING=False,
+        GROUP_PRIVATE_RESOURCES=False,
+    )
+    def test_group_category_counts_keep_services_as_their_own_kind(self):
+        request = SimpleNamespace(
+            query_params=QueryDict("filter[resource-type]=service"),
+            user=SimpleNamespace(is_authenticated=True, is_superuser=True),
+        )
+        group_queryset = MagicMock()
+        group_queryset.filter.return_value.values_list.return_value.annotate.return_value = [(4, 1)]
+        resource_queryset = MagicMock()
+        resource_queryset.filter.return_value = resource_queryset
+        resource_queryset.values.return_value.annotate.return_value = [{
+            "group__groupprofile__categories__pk": 4,
+            "polymorphic_ctype__model": "service",
+            "is_approved": True,
+            "is_published": True,
+            "count": 5,
+        }]
+        with (
+            patch.object(catalog.GroupProfile, "objects") as groups_manager,
+            patch.object(catalog.ResourceBase, "objects") as resources_manager,
+            patch.object(catalog, "get_visible_resources", return_value=resource_queryset),
+        ):
+            groups_manager.exclude.return_value = group_queryset
+            resources_manager.filter.return_value = resource_queryset
+            result = catalog.GroupCategoryView().resource_counts(request, [4])
+        resource_queryset.filter.assert_called_once_with(polymorphic_ctype__model__in={"service"})
+        counts = result[4]["resource-counts"]
+        self.assertEqual(counts["service"], {"total": 5, "visible": 5, "approved": 5, "published": 5})
+        self.assertEqual(counts["geoapp"]["total"], 0)
 
     def test_contextual_schema_checks_visibility_before_loading_schema(self):
         resource = SimpleNamespace(pk=7, metadata_only=True, polymorphic_ctype=SimpleNamespace(model="dataset"))

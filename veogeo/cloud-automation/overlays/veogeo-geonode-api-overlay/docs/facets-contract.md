@@ -14,8 +14,9 @@ Detail query parameters are `page[number]` (one-based), `page[size]` (default
 25, maximum 100), `lang`, repeated `key`, `topic-contains`, and
 `include-config`. Resource filters use the canonical v4 `filter[field]=value`
 syntax; existing Dynamic REST `filter{field.in}` parameters are not accepted.
-The collection accepts resource filters only when `include-topics=true`, and
-detail topic pages report one-based page numbers.
+`/facets/schema/` and OpenAPI expose the resource filter set used by facet topic
+queries. The collection accepts those filters only when `include-topics=true`,
+and detail topic pages report one-based page numbers.
 Facet responses use a JSON:API resource envelope (`type: facets`, `id` equal to
 the provider name); provider metadata stays in `attributes`, while the topic
 page and optional provider configuration are in `meta`.

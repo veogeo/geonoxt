@@ -17,6 +17,9 @@ from veogeo_geonode_api.http import JSONAPIErrorMixin, JSONAPIRenderer
 from veogeo_geonode_api.parameters import DEFAULT_PAGE_SIZE as PAGE_SIZE, filter_parameters, pagination_parameters, parse_page, validate_query_parameters
 from veogeo_geonode_api.query import IDS_FILTER, filter_ids
 
+ASSET_FILTERS = frozenset({"ids", "title", "type"})
+
+
 class AssetConflict(APIException):
     status_code = 409
     default_detail = "This asset is protected and cannot be deleted."
@@ -55,7 +58,7 @@ class AssetListView(JSONAPIErrorMixin, APIView):
     renderer_classes = [JSONAPIRenderer]
 
     @extend_schema(parameters=[
-        *filter_parameters({"ids", "title", "type"}, {
+        *filter_parameters(ASSET_FILTERS, {
             "ids": "Comma-separated positive asset IDs.",
             "title": "Case-insensitive substring of the asset title.",
             "type": "Exact asset type value.",
@@ -64,7 +67,7 @@ class AssetListView(JSONAPIErrorMixin, APIView):
     ])
     def get(self, request):
         validate_query_parameters(
-            request.query_params, allowed={"page[number]", "page[size]"}, filter_names={"ids", "title", "type"},
+            request.query_params, allowed={"page[number]", "page[size]"}, filter_names=ASSET_FILTERS,
         )
         queryset = Asset.objects.all().select_related("owner", "polymorphic_ctype").order_by("-created", "pk")
         user = request.user
@@ -81,7 +84,7 @@ class AssetListView(JSONAPIErrorMixin, APIView):
         asset_type = request.query_params.get("filter[type]")
         if asset_type:
             queryset = queryset.filter(type=asset_type)
-        allowed_filters = {IDS_FILTER, "filter[title]", "filter[type]"}
+        allowed_filters = {IDS_FILTER, *(f"filter[{name}]" for name in ASSET_FILTERS - {"ids"})}
         unknown = [key for key in request.query_params if key.startswith("filter[") and key not in allowed_filters]
         if unknown:
             raise ValidationError({key: "Unsupported asset filter." for key in unknown})

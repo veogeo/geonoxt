@@ -37,8 +37,11 @@ page-number pagination envelope documented in
 [`api-v4-contract-conventions.md`](api-v4-contract-conventions.md). The
 collection path constrains the returned subtype. V4 uses `dataset` as the
 canonical public kind while accepting legacy `layer` as a filter synonym.
-`resource-type` is the GeoNode application subtype; `type` is the polymorphic
-kind. These are distinct concepts.
+`attributes.resource-type` and `filter[resource-type]` name the polymorphic
+resource kind. Registered GeoApp subclasses normalize to `geoapp` for
+serialization and filtering. `attributes.application-type` and
+`filter[application-type]` name the GeoNode application subtype stored on the
+resource. Those two pairs stay aligned between response and query.
 
 ## Initial query contract
 
@@ -48,8 +51,10 @@ kind. These are distinct concepts.
 | `filter[owner]` | Exact owner username |
 | `filter[category]` | Exact category identifier |
 | `filter[group]` | Exact public GroupProfile slug |
-| `filter[type]` | Comma-separated `dataset`, `map`, `document`, `geoapp`, `service`; accepts `layer` for dataset |
-| `filter[resource-type]` | Exact GeoNode app subtype |
+| `filter[resource-type]` | Exact polymorphic kind: `dataset`, `map`, `document`, `geoapp`, or `service`; accepts `layer` for dataset |
+| `filter[resource-types]` | Comma-separated polymorphic kinds from `resource-type`; accepts `layer` for dataset |
+| `filter[application-type]` | Exact value of the stored GeoNode application type, such as `geostory` |
+| `filter[application-types]` | Comma-separated values of the stored GeoNode application type |
 | `filter[subtype]` | Case-insensitive resource subtype |
 | `filter[keyword]`, `filter[region]` | Exact keyword slug/name or region code |
 | `filter[keyword-all]`, `filter[thesaurus-keyword]` | Match all listed hierarchical keyword names/slugs, or match the exact thesaurus keyword URI |
@@ -65,6 +70,29 @@ kind. These are distinct concepts.
 | `filter[search]` | Case-insensitive title or abstract contains |
 | `sort` | Comma-separated allow-listed fields; prefix `-` for descending |
 | `page[number]`, `page[size]` | Page-number pagination; size 1–100 |
+
+The five collection routes share resource metadata, visibility, and spatial
+filters. Filters whose values are fixed by a typed path are omitted there, and
+subtype-specific filters appear only where that model supports them:
+
+| Collection | Additional filters that apply to the type |
+| --- | --- |
+| `/resources/` | `alternate(s)` (datasets only), `resource-type(s)`, `application-type(s)`, `subtype(s)` |
+| `/datasets/` | `alternate(s)`, `subtype(s)` |
+| `/maps/` | None; the path already selects maps |
+| `/documents/` | `subtype(s)` |
+| `/geoapps/` | `application-type(s)` |
+
+`filter[bbox]` applies to any resource kind with a stored WGS84 extent. It is
+not a general-purpose parameter for users, groups, styles, assets, or execution
+records. Other collection domains publish only filters on their own fields or
+on explicitly related resources such as catalog counts; the OpenAPI contract
+and collection schema list the exact filters for each route.
+
+Resource filters, `sort`, and page controls apply to collection routes. Detail
+routes reject collection filters and pagination/sort parameters; resource
+details still accept the representation controls `include`, `fields[resources]`,
+and `preset`.
 
 Results are always constrained by GeoNode's resource permission filter before query
 filters are applied. A filter cannot widen visibility. Anonymous reads use
@@ -112,7 +140,7 @@ thumbnail PUT and DELETE still require `change_resourcebase`.
 | --- | --- | --- |
 | Tastypie `id`, Dynamic REST `pk` | `data.id` | Implemented for reads |
 | `uuid` | `attributes.uuid`; also accepted as detail key | Implemented for reads |
-| `resource_type`, `subtype`, polymorphic model | `resource-type`, `subtype`, `type` / collection path | Canonicalized; confirm every installed GeoApp subtype |
+| `resource_type`, `subtype`, polymorphic model | `application-type`, `subtype`, `resource-type` / collection path | Query and response names now identify the two model type concepts consistently |
 | `owner`, `category`, `group`, `keywords`, `tkeywords`, `regions`, `license`, and metadata code lists | JSON:API relationship linkage with target type and canonical primary key; group uses `GroupProfile` identity, never `auth.Group` ID | Linkage and direct `include` objects are implemented |
 | Dates, title, abstract, publication and approval flags | Same semantic attributes using kebab-case | Read projection implemented; selected metadata and flags are writable with field-specific permissions |
 | Search, owner/category/group/type filters | Explicit `filter[...]` names | First-party client filters are mapped and covered by the v4 adapter tests; unsupported Dynamic REST operators are rejected. |
@@ -225,7 +253,9 @@ to create links; `DELETE` accepts the same body to remove them. Both mutations
 require `change_resourcebase` on the source, reject self-links and invisible or
 unknown targets, and process the batch atomically. Repeating a create or delete
 is safe. Responses use JSON:API resource objects for reads and a `meta` list of
-canonical target IDs for writes.
+canonical target IDs for writes. The GET collection accepts the shared resource
+filters, sort, and one-based `page[number]` / `page[size]` controls; each is
+applied after direction and resource visibility are resolved.
 
 `PUT /api/v4/datasets/{id}/recalc-bbox/` requires `change_resourcebase`,
 optionally accepts a four-number `[xmin, ymin, xmax, ymax]` override, and calls

@@ -3,6 +3,40 @@ from rest_framework.exceptions import ValidationError
 IDS_FILTER = "filter[ids]"
 MAX_FILTER_VALUES = 100
 MAX_ID = 2**63 - 1
+RESOURCE_KIND_ALIASES = {
+    "dataset": "dataset",
+    "layer": "dataset",
+    "map": "map",
+    "document": "document",
+    "geoapp": "geoapp",
+    "service": "service",
+}
+RESOURCE_KIND_ERROR = "Supported values: dataset, map, document, geoapp, service (layer is a dataset alias)."
+
+
+def normalize_resource_kind(value):
+    """Return a canonical ResourceBase model kind from its public filter value."""
+    if not isinstance(value, str):
+        raise ValueError(RESOURCE_KIND_ERROR)
+    try:
+        return RESOURCE_KIND_ALIASES[value.strip().lower()]
+    except KeyError as error:
+        raise ValueError(RESOURCE_KIND_ERROR) from error
+
+
+def resource_kind_model_names(kind):
+    """Expand a public resource kind to its registered polymorphic models."""
+    if kind != "geoapp":
+        return {kind}
+
+    from django.apps import apps
+    from geonode.geoapps.models import GeoApp
+
+    names = {"geoapp"}
+    for model in apps.get_models():
+        if model is not GeoApp and issubclass(model, GeoApp):
+            names.add(model._meta.model_name)
+    return names
 
 
 def positive_id(value):

@@ -8,6 +8,24 @@ cutover status are recorded here.
 
 ## Latest audit and handoff
 
+**Actualización (2026-12-31):** MapStore PR
+[#49](https://github.com/veogeo/geonoxt-mapstore-client/pull/49) se integró en
+`apiv4` como `008e04027cd9fe9404e2d9bcefb7aa6dbc03df38`; la wheel publicada por
+el run
+[`52890742505`](https://github.com/veogeo/geonoxt-mapstore-client/actions/runs/52890742505)
+es `mapstore-client-5.1.0.dev0-008e04027cd9`, SHA-256
+`a3f75750b8262c24212e72e967cfaf02567816c4bd0d7c3e117215137c1b1e39`. Pasaron
+lint, pruebas, compilación y publicación. GeoNoXT PR #470 fija este artefacto y
+homologa los filtros por semántica de colección: recursos y sus rutas tipadas
+comparten solo campos aplicables; catálogos pueden exponer conteos de recursos;
+identidades/grupos, estilos, assets, ejecuciones, facets, harvesting, jobs y
+opciones de metadatos tienen conjuntos propios. El contrato común de sintaxis,
+orden, paginación y errores no implica compartir filtros de dominio. OpenAPI,
+discovery y runtime derivan/comprueban los conjuntos publicados y rechazan con
+JSON:API 400 parámetros fuera de ámbito. PR #470 sigue pendiente de CI con el
+nuevo pin y de aceptación sintética pos-merge; no se declara despliegue de ese
+candidato.
+
 **Estado actual (2026-12-30):** el destino de esta migración es `apiv4` en
 GeoNoXT, MapStore y GeoServer Cloud. MapStore PR
 [#46](https://github.com/veogeo/geonoxt-mapstore-client/pull/46) quedó mergeado
@@ -244,7 +262,7 @@ otherwise. The old `resource_name` paths are listed as clients address them.
 | --- | --- | --- | --- |
 | `/api/groups/` | `GroupResource`, Django `auth.Group` plus `group_profile` relation | `/api/v4/groups/` | **Partial projection, canonical identity implemented.** V4 exposes GroupProfile PKs; `filter[auth-group-ids]={id}` resolves a legacy ID through the stored relation. The category-detail UI moves through the Cloud Run client overlay. Legacy `resource_counts` is not exposed by this group resource. Never pass a Django Group ID as the v4 resource ID. |
 | `/api/group_profile/` | `GroupProfileResource` | `/api/v4/groups/` | **Partial projection.** GroupProfile PK remains canonical; `filter[category]={slug}` and `filter[category-ids]=1,2` are implemented. Field parity and database-backed counts remain to verify in the disposable stack. The group listing page uses this endpoint through the Cloud Run client overlay; group details tolerate a missing default-logo static asset. |
-| `/api/groupcategory/` | `GroupCategoryResource` | `/api/v4/group-categories/` | Read collection/detail and visibility-aware group/resource counts implemented. V4 reports `group-count` (visible GroupProfile rows) and per-type `resource-counts`, rolling GeoApp subtypes into `geoapp`; Cloud Run group-category UI uses a JSON:API adapter that fetches every page for its filter sidebar. |
+| `/api/groupcategory/` | `GroupCategoryResource` | `/api/v4/group-categories/` | Read collection/detail and visibility-aware group/resource counts implemented. V4 reports `group-count` (visible GroupProfile rows) and per-type `resource-counts`, rolling GeoApp subtypes into `geoapp` and keeping services under `service`; Cloud Run group-category UI uses a JSON:API adapter that fetches every page for its filter sidebar. |
 | `/api/owners/` | `OwnersResource`, privacy-limited user projection | `/api/v4/users/?filter[owners-only]=true` | Initial read-only mapping implemented. Old path still active; verify clients and URL-prefix handling before cutover. |
 | `/api/profiles/` | `ProfileResource`, `Profile` / user profile | `/api/v4/users/` | Initial read-only mapping implemented. Anonymous behavior and email privacy intentionally follow the documented unified v4 policy. |
 | `/api/regions/` | `RegionResource` | `/api/v4/regions/` | Initial read-only replacement implemented. Type/title filters constrain visible-resource counts. |

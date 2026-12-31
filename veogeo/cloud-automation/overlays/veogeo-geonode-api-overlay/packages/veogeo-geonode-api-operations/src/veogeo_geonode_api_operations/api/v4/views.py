@@ -8,8 +8,7 @@ from django.db import transaction
 from django.http import Http404
 from django.shortcuts import get_object_or_404
 from django.urls import reverse
-from drf_spectacular.types import OpenApiTypes
-from drf_spectacular.utils import OpenApiParameter, extend_schema
+from drf_spectacular.utils import extend_schema
 from geonode.management_commands_http.models import ManagementCommandJob
 from geonode.management_commands_http.utils.jobs import get_task_meta, start_task, stop_task
 from rest_framework.exceptions import APIException, ValidationError
@@ -17,7 +16,9 @@ from rest_framework.permissions import BasePermission
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from veogeo_geonode_api.http import JSONAPIErrorMixin, JSONAPIRenderer
-from veogeo_geonode_api.parameters import DEFAULT_PAGE_SIZE, pagination_parameters, parse_page, validate_query_parameters
+from veogeo_geonode_api.parameters import DEFAULT_PAGE_SIZE, filter_parameters, pagination_parameters, parse_page, validate_query_parameters
+
+JOB_FILTERS = frozenset({"command"})
 
 def command_specs():
     available = get_commands()
@@ -76,12 +77,12 @@ class CommandView(OperationsView):
 
 class JobsView(OperationsView):
     @extend_schema(parameters=[
-        OpenApiParameter("filter[command]", OpenApiTypes.STR, description="Configured operation key."),
+        *filter_parameters(JOB_FILTERS, {"command": "Configured operation key."}),
         *pagination_parameters(),
     ])
     def get(self, request):
         validate_query_parameters(
-            request.query_params, allowed={"page[number]", "page[size]"}, filter_names={"command"},
+            request.query_params, allowed={"page[number]", "page[size]"}, filter_names=JOB_FILTERS,
         )
         page, size = parse_page(request.query_params, default_size=DEFAULT_PAGE_SIZE)
         queryset = ManagementCommandJob.objects.order_by("-created_at", "-pk")

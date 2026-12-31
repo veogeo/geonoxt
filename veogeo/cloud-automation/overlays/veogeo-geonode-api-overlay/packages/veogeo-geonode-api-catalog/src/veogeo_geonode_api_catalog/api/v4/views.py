@@ -1,11 +1,9 @@
 from urllib.parse import urlencode
 
-from django.apps import apps
 from django.conf import settings
 from django.db.models import Count, Q, Subquery
 from django.http import Http404
 from django.utils.translation import get_language
-from geonode.geoapps.models import GeoApp
 from geonode.base.models import (
     HierarchicalKeyword,
     License,
@@ -24,7 +22,30 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 from veogeo_geonode_api.http import JSONAPIErrorMixin, JSONAPIRenderer
 from veogeo_geonode_api.parameters import DEFAULT_PAGE_SIZE, parse_boolean, parse_page, validate_query_parameters
-from veogeo_geonode_api.query import IDS_FILTER, filter_ids, parse_sort_fields, positive_id
+from veogeo_geonode_api.query import (
+    IDS_FILTER,
+    filter_ids,
+    normalize_resource_kind,
+    parse_sort_fields,
+    positive_id,
+    resource_kind_model_names,
+)
+
+RESOURCE_ASSOCIATION_FILTER_DESCRIPTIONS = {
+    "resource-type": "Exact related resource kind: dataset, map, document, geoapp, or service; layer aliases dataset. This scopes counts and, with with-resources=true, the listed catalog rows.",
+    "resource-title": "Case-insensitive substring of related resource titles; this scopes counts and, with with-resources=true, the listed catalog rows.",
+    "with-resources": "Strict boolean; include or exclude catalog rows with visible related resources after the resource-type and resource-title filters.",
+}
+
+
+def _resource_type_filter(request):
+    value = request.query_params.get("filter[resource-type]")
+    if value is None:
+        return None
+    try:
+        return normalize_resource_kind(value)
+    except ValueError as error:
+        raise ValidationError({"filter[resource-type]": str(error)}) from error
 
 
 class CatalogReadView(JSONAPIErrorMixin, APIView):
@@ -33,7 +54,9 @@ class CatalogReadView(JSONAPIErrorMixin, APIView):
     model = None
     resource_type = None
     count_relation = None
+    collection = True
     filter_fields = {}
+    filter_descriptions = {}
     search_fields = ()
     ordering_fields = ()
     default_ordering = ()
@@ -42,6 +65,8 @@ class CatalogReadView(JSONAPIErrorMixin, APIView):
         return self.model.objects.all()
 
     def get_openapi_query_parameters(self):
+        if not self.collection:
+            return []
         from veogeo_geonode_api.parameters import filter_parameters, sort_parameter
 
         filters = {"ids", *self.filter_fields}
@@ -49,7 +74,8 @@ class CatalogReadView(JSONAPIErrorMixin, APIView):
             filters.add("search")
         if self.count_relation:
             filters.update({"resource-type", "resource-title", "with-resources"})
-        parameters = filter_parameters(filters)
+        descriptions = {**RESOURCE_ASSOCIATION_FILTER_DESCRIPTIONS, **self.filter_descriptions}
+        parameters = filter_parameters(filters, descriptions)
         if self.ordering_fields:
             parameters.append(sort_parameter(self.ordering_fields, default=",".join(self.default_ordering)))
         return parameters
@@ -58,10 +84,12 @@ class CatalogReadView(JSONAPIErrorMixin, APIView):
         if not self.count_relation or not object_ids:
             return {}
         filter_options = {
-            "type_filter": request.query_params.get("filter[resource-type]"),
             "title_filter": request.query_params.get("filter[resource-title]"),
         }
         resources = get_resources_with_perms(request.user, filter_options)
+        resource_type = _resource_type_filter(request)
+        if resource_type is not None:
+            resources = resources.filter(polymorphic_ctype__model__in=resource_kind_model_names(resource_type))
         counts = (
             resources.filter(**{f"{self.count_relation}__in": object_ids})
             .values(self.count_relation)
@@ -69,7 +97,7 @@ class CatalogReadView(JSONAPIErrorMixin, APIView):
         )
         return {row[self.count_relation]: row["total"] for row in counts}
 
-    def filtered_queryset(self, request):
+    def filtered_queryset(self, request, *, detail=False):
         filter_names = {"ids", *self.filter_fields}
         if self.search_fields:
             filter_names.add("search")
@@ -77,8 +105,8 @@ class CatalogReadView(JSONAPIErrorMixin, APIView):
             filter_names.update({"resource-type", "resource-title", "with-resources"})
         validate_query_parameters(
             request.query_params,
-            allowed={"sort", "page[number]", "page[size]"},
-            filter_names=filter_names,
+            allowed=() if detail else {"sort", "page[number]", "page[size]"},
+            filter_names=() if detail else filter_names,
         )
         queryset = self.get_queryset()
         filters = {}
@@ -124,9 +152,7 @@ class CatalogReadView(JSONAPIErrorMixin, APIView):
         if filters:
             queryset = queryset.filter(**filters)
 
-        resource_type = request.query_params.get("filter[resource-type]")
-        if resource_type and resource_type not in {"dataset", "map", "document", "geoapp"}:
-            raise ValidationError({"filter[resource-type]": "Supported values: dataset, map, document, geoapp."})
+        resource_type = _resource_type_filter(request)
 
         with_resources = request.query_params.get("filter[with-resources]")
         if with_resources is not None:
@@ -134,10 +160,13 @@ class CatalogReadView(JSONAPIErrorMixin, APIView):
             if not self.count_relation:
                 raise ValidationError({"filter[with-resources]": "This resource does not have resource counts."})
             resource_filter_options = {
-                "type_filter": resource_type,
                 "title_filter": request.query_params.get("filter[resource-title]"),
             }
             resources = get_resources_with_perms(request.user, resource_filter_options)
+            if resource_type is not None:
+                resources = resources.filter(
+                    polymorphic_ctype__model__in=resource_kind_model_names(resource_type)
+                )
             related_ids = Subquery(
                 resources.filter(**{f"{self.count_relation}__isnull": False})
                 .values(self.count_relation)
@@ -162,7 +191,7 @@ class CatalogReadView(JSONAPIErrorMixin, APIView):
         raise NotImplementedError
 
     def get(self, request, pk=None):
-        queryset = self.filtered_queryset(request)
+        queryset = self.filtered_queryset(request, detail=pk is not None)
         if pk is not None:
             try:
                 instance = queryset.get(pk=pk)
@@ -204,6 +233,11 @@ class CategoryView(CatalogReadView):
     resource_type = "categories"
     count_relation = "category"
     filter_fields = {"identifier": ("identifier", ""), "is-choice": ("is_choice", "")}
+    filter_descriptions = {
+        "identifier": "Exact TopicCategory identifier.",
+        "is-choice": "Strict boolean for the model's is_choice flag.",
+        "search": "Case-insensitive substring in identifier, gn_description, or description.",
+    }
     search_fields = ("identifier", "gn_description", "description")
     ordering_fields = ("identifier", "gn_description")
     default_ordering = ("identifier",)
@@ -228,6 +262,12 @@ class RegionView(CatalogReadView):
     resource_type = "regions"
     count_relation = "regions"
     filter_fields = {"code": ("code", ""), "name": ("name", "icontains"), "parent": ("parent_id", "")}
+    filter_descriptions = {
+        "code": "Exact region code.",
+        "name": "Case-insensitive substring of the region name.",
+        "parent": "Exact positive numeric parent Region ID.",
+        "search": "Case-insensitive substring in region name or code.",
+    }
     search_fields = ("name", "code")
     ordering_fields = ("name", "code")
     default_ordering = ("name",)
@@ -255,6 +295,11 @@ class HierarchicalKeywordView(CatalogReadView):
     resource_type = "keywords"
     count_relation = "keywords"
     filter_fields = {"slug": ("slug", ""), "name": ("name", "icontains")}
+    filter_descriptions = {
+        "slug": "Exact hierarchical keyword slug.",
+        "name": "Case-insensitive substring of the keyword name.",
+        "search": "Case-insensitive substring in keyword name or slug.",
+    }
     search_fields = ("name", "slug")
     ordering_fields = ("name", "slug", "path")
     default_ordering = ("path",)
@@ -300,6 +345,12 @@ class ThesaurusKeywordView(CatalogReadView):
         "alt-label": ("alt_label", "icontains"),
         "thesaurus": ("thesaurus__identifier", ""),
     }
+    filter_descriptions = {
+        "id": "Exact positive numeric ThesaurusKeyword ID.",
+        "alt-label": "Case-insensitive substring of the keyword's alternate label.",
+        "thesaurus": "Exact thesaurus identifier.",
+        "search": "Case-insensitive substring in alternate label, thesaurus title, or thesaurus identifier.",
+    }
     search_fields = ("alt_label", "thesaurus__title", "thesaurus__identifier")
     ordering_fields = ("alt_label", "id")
     default_ordering = ("alt_label",)
@@ -334,22 +385,14 @@ class GroupCategoryView(CatalogReadView):
     resource_type = "group-categories"
     count_relation = "group__groupprofile__categories"
     filter_fields = {"slug": ("slug", ""), "name": ("name", "icontains")}
+    filter_descriptions = {
+        "slug": "Exact group-category slug.",
+        "name": "Case-insensitive substring of the group-category name.",
+        "search": "Case-insensitive substring in group-category name, slug, or description.",
+    }
     search_fields = ("name", "slug", "description")
     ordering_fields = ("name", "slug")
     default_ordering = ("name",)
-
-    @staticmethod
-    def geoapp_subtype_names():
-        names = set()
-        for label, app in apps.app_configs.items():
-            if getattr(app, "type", None) != "GEONODE_APP":
-                continue
-            model_name = getattr(app, "default_model", None)
-            if model_name:
-                model = apps.get_model(label, model_name)
-                if issubclass(model, GeoApp):
-                    names.add(model.__name__.lower())
-        return names
 
     def resource_counts(self, request, object_ids):
         if not object_ids:
@@ -367,10 +410,11 @@ class GroupCategoryView(CatalogReadView):
         )
 
         options = {
-            "type_filter": request.query_params.get("filter[resource-type]"),
+            "type_filter": _resource_type_filter(request),
             "title_filter": request.query_params.get("filter[resource-title]"),
         }
-        geoapp_subtypes = self.geoapp_subtype_names()
+        geoapp_models = resource_kind_model_names("geoapp")
+        geoapp_subtypes = geoapp_models - {"geoapp"}
         related = ResourceBase.objects.filter(group__groupprofile__categories__pk__in=object_ids)
         resources = get_visible_resources(
             related,
@@ -381,10 +425,9 @@ class GroupCategoryView(CatalogReadView):
             private_groups_not_visibile=settings.GROUP_PRIVATE_RESOURCES,
         )
         if options["type_filter"]:
-            if options["type_filter"] == "geoapp":
-                resources = resources.filter(polymorphic_ctype__model__in=geoapp_subtypes | {"geoapp"})
-            else:
-                resources = resources.filter(polymorphic_ctype__model=options["type_filter"])
+            resources = resources.filter(
+                polymorphic_ctype__model__in=resource_kind_model_names(options["type_filter"])
+            )
         if options["title_filter"]:
             resources = resources.filter(title__icontains=options["title_filter"])
         rows = resources.values(
@@ -394,7 +437,7 @@ class GroupCategoryView(CatalogReadView):
         for pk in object_ids:
             counts[pk] = {
                 name: {"total": 0, "visible": 0, "approved": 0, "published": 0}
-                for name in sorted({"all", "dataset", "document", "map", "geoapp"} | geoapp_subtypes)
+                for name in sorted({"all", "dataset", "document", "map", "geoapp", "service"} | geoapp_subtypes)
             }
         for row in rows:
             pk = row["group__groupprofile__categories__pk"]
@@ -435,6 +478,11 @@ class LicenseView(CatalogReadView):
     model = License
     resource_type = "licenses"
     filter_fields = {"identifier": ("identifier", ""), "name": ("name", "icontains")}
+    filter_descriptions = {
+        "identifier": "Exact license identifier.",
+        "name": "Case-insensitive substring of the license name.",
+        "search": "Case-insensitive substring in identifier, name, abbreviation, or description.",
+    }
     search_fields = ("identifier", "name", "abbreviation", "description")
     ordering_fields = ("identifier", "name", "abbreviation")
     default_ordering = ("name",)
@@ -458,6 +506,11 @@ class RestrictionCodeTypeView(CatalogReadView):
     model = RestrictionCodeType
     resource_type = "restriction-code-types"
     filter_fields = {"identifier": ("identifier", ""), "is-choice": ("is_choice", "")}
+    filter_descriptions = {
+        "identifier": "Exact restriction-code identifier.",
+        "is-choice": "Strict boolean for the model's is_choice flag.",
+        "search": "Case-insensitive substring in identifier, gn_description, or description.",
+    }
     search_fields = ("identifier", "gn_description", "description")
     ordering_fields = ("identifier", "gn_description")
     default_ordering = ("identifier",)
@@ -473,6 +526,11 @@ class SpatialRepresentationTypeView(CatalogReadView):
     model = SpatialRepresentationType
     resource_type = "spatial-representation-types"
     filter_fields = {"identifier": ("identifier", ""), "is-choice": ("is_choice", "")}
+    filter_descriptions = {
+        "identifier": "Exact spatial-representation identifier.",
+        "is-choice": "Strict boolean for the model's is_choice flag.",
+        "search": "Case-insensitive substring in identifier, gn_description, or description.",
+    }
     search_fields = ("identifier", "gn_description", "description")
     ordering_fields = ("identifier", "gn_description")
     default_ordering = ("identifier",)

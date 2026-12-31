@@ -14,6 +14,9 @@ Compared with GeoNoXT `3e6ffa003a21b340809e6723754f3655d605018e`.
 
 Harvester and harvestable-resource routes require an authenticated superuser.
 Session list and detail GET are public like the old read-only session view.
+`/harvesters/schema/` and `/harvesting-sessions/schema/` publish the same
+collection filters as OpenAPI and runtime validation. Harvester and session
+detail routes reject collection filters, sorting, and pagination.
 Anonymous session attributes are limited to the six fields of the legacy
 brief serializer: ID, started, updated, ended, total records and records done.
 Superusers additionally receive status, session type and the harvester

@@ -37,7 +37,31 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 from veogeo_geonode_api.http import JSONAPIErrorMixin, JSONAPIRenderer
 from veogeo_geonode_api.parameters import DEFAULT_PAGE_SIZE, pagination_parameters, parse_page, validate_query_parameters
-from veogeo_geonode_api.query import IDS_FILTER, csv_values, filter_ids, parse_sort_fields, positive_id
+from veogeo_geonode_api.query import (
+    IDS_FILTER,
+    csv_values,
+    filter_ids,
+    normalize_resource_kind,
+    parse_sort_fields,
+    positive_id,
+    resource_kind_model_names,
+)
+
+USER_FILTERS = frozenset({
+    "ids", "exclude-ids", "owners-only", "is-superuser", "resource-type", "resource-title",
+    "group", "username", "search",
+})
+USER_FILTER_DESCRIPTIONS = {
+    "ids": "Comma-separated positive numeric user IDs.",
+    "exclude-ids": "Comma-separated positive numeric user IDs to omit.",
+    "owners-only": "Strict boolean; true lists owners of visible resources, while false uses the authenticated profile scope. Anonymous callers remain owner-scoped.",
+    "is-superuser": "Strict boolean for the user's superuser flag; sensitive attributes remain permission-scoped.",
+    "resource-type": "Limit visible-resource counts to dataset, map, document, geoapp, or service; layer aliases dataset. Also narrows owners when owners-only=true.",
+    "resource-title": "Limit visible-resource counts to a case-insensitive title substring; also narrows owners when owners-only=true.",
+    "group": "Exact GroupProfile slug in which the user is a member.",
+    "username": "Exact username.",
+    "search": "Case-insensitive substring in username, first name, or last name.",
+}
 
 
 def _is_admin(user):
@@ -61,32 +85,36 @@ class UserView(JSONAPIErrorMixin, APIView):
     renderer_classes = [JSONAPIRenderer]
     search_fields = ("username", "first_name", "last_name")
     ordering_fields = ("username", "date_joined")
-    openapi_filter_fields = {
-        "ids", "exclude-ids", "owners-only", "is-superuser", "resource-type", "resource-title",
-        "group", "username", "search",
-    }
+    openapi_filter_fields = USER_FILTERS
+    openapi_filter_descriptions = USER_FILTER_DESCRIPTIONS
     openapi_sort_fields = ordering_fields
     openapi_sort_default = "username"
 
     def visible_resources(self, request):
-        options = {
-            "type_filter": request.query_params.get("filter[resource-type]"),
+        resource_type = request.query_params.get("filter[resource-type]")
+        if resource_type is not None:
+            try:
+                resource_type = normalize_resource_kind(resource_type)
+            except ValueError as error:
+                raise ValidationError({"filter[resource-type]": str(error)}) from error
+        resources = get_resources_with_perms(request.user, {
             "title_filter": request.query_params.get("filter[resource-title]"),
-        }
-        resource_type = options["type_filter"]
-        if resource_type and resource_type not in {"dataset", "map", "document", "geoapp"}:
-            raise ValidationError({"filter[resource-type]": "Supported values: dataset, map, document, geoapp."})
-        return get_resources_with_perms(request.user, options)
+        })
+        if resource_type is not None:
+            resources = resources.filter(polymorphic_ctype__model__in=resource_kind_model_names(resource_type))
+        return resources
 
     def get_queryset(self, request):
-        User = get_user_model()
-        queryset = User._default_manager.exclude(username="AnonymousUser").filter(is_active=True)
+        filters = request.query_params
         is_owner_filter = request.query_params.get("filter[owners-only]", "false").lower()
         if is_owner_filter not in {"true", "false"}:
             raise ValidationError({"filter[owners-only]": "Use true or false."})
 
         if not request.user.is_authenticated:
             is_owner_filter = "true"
+
+        User = get_user_model()
+        queryset = User._default_manager.exclude(username="AnonymousUser").filter(is_active=True)
         if request.user.is_authenticated and is_owner_filter == "false":
             queryset = get_available_users(request.user).filter(is_active=True).exclude(username="AnonymousUser")
 
@@ -98,7 +126,6 @@ class UserView(JSONAPIErrorMixin, APIView):
         if group_slug:
             queryset = queryset.filter(groupmember__group__slug=group_slug)
 
-        filters = request.query_params
         queryset = filter_ids(queryset, filters)
         if "filter[exclude-ids]" in filters:
             try:
@@ -121,17 +148,7 @@ class UserView(JSONAPIErrorMixin, APIView):
                 clause |= Q(**{f"{field}__icontains": search})
             queryset = queryset.filter(clause)
 
-        allowed_filters = {
-            IDS_FILTER,
-            "filter[exclude-ids]",
-            "filter[owners-only]",
-            "filter[is-superuser]",
-            "filter[resource-type]",
-            "filter[resource-title]",
-            "filter[group]",
-            "filter[username]",
-            "filter[search]",
-        }
+        allowed_filters = {IDS_FILTER, *(f"filter[{name}]" for name in USER_FILTERS - {"ids"})}
         unknown = [key for key in filters if key.startswith("filter") and key not in allowed_filters]
         if unknown:
             raise ValidationError({key: "Unsupported user filter." for key in unknown})
@@ -147,21 +164,25 @@ class UserView(JSONAPIErrorMixin, APIView):
             .annotate(total=Count("pk", distinct=True))
         )
         counts = {}
+        geoapp_models = resource_kind_model_names("geoapp")
         for row in rows:
             user_counts = counts.setdefault(
-                row["owner_id"], {"all": 0, "dataset": 0, "map": 0, "document": 0, "geoapp": 0}
+                row["owner_id"], {"all": 0, "dataset": 0, "map": 0, "document": 0, "geoapp": 0, "service": 0}
             )
             model_name = row["polymorphic_ctype__model"]
-            resource_type = model_name if model_name in {"dataset", "map", "document"} else "geoapp"
+            resource_type = model_name if model_name in {"dataset", "map", "document", "service"} else (
+                "geoapp" if model_name in geoapp_models else None
+            )
             user_counts["all"] += row["total"]
-            user_counts[resource_type] += row["total"]
+            if resource_type is not None:
+                user_counts[resource_type] += row["total"]
         return counts
 
     def serialize_user(self, request, user, counts):
         requester = request.user
         is_self = requester.is_authenticated and requester.pk == user.pk
         is_admin = requester.is_authenticated and (requester.is_staff or requester.is_superuser)
-        owner_counts = counts.get(user.pk, {"all": 0, "dataset": 0, "map": 0, "document": 0, "geoapp": 0})
+        owner_counts = counts.get(user.pk, {"all": 0, "dataset": 0, "map": 0, "document": 0, "geoapp": 0, "service": 0})
         data = {
             "type": "users",
             "id": str(user.pk),
@@ -178,6 +199,7 @@ class UserView(JSONAPIErrorMixin, APIView):
                 "map-count": owner_counts["map"],
                 "document-count": owner_counts["document"],
                 "geoapp-count": owner_counts["geoapp"],
+                "service-count": owner_counts["service"],
             },
         }
         if is_self or is_admin:
@@ -189,8 +211,8 @@ class UserView(JSONAPIErrorMixin, APIView):
     def get(self, request, pk=None):
         validate_query_parameters(
             request.query_params,
-            allowed={"sort", "page[number]", "page[size]"},
-            filter_names=self.openapi_filter_fields,
+            allowed={"sort", "page[number]", "page[size]"} if pk is None else (),
+            filter_names=USER_FILTERS if pk is None else (),
         )
         queryset = self.get_queryset(request)
         sort_fields = parse_sort_fields(request.query_params.get("sort"), default="username")
@@ -398,6 +420,8 @@ class UserDetailView(UserView):
     """Detail routes support reads and authorized account edits/deletes."""
 
     http_method_names = ["get", "patch", "delete", "head", "options"]
+    openapi_filter_fields = ()
+    openapi_sort_fields = ()
 
 
 class UserRelationshipView(JSONAPIErrorMixin, APIView):

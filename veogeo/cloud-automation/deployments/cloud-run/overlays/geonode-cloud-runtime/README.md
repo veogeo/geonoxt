@@ -126,18 +126,19 @@ updates that assertion and adds `geonoxt.tests.test_dependency_contracts` to
 the pre-merge image suite; candidate acceptance and deployed route verification
 remain pending.
 
-Selected APIV4 MapStore wheel for the next GeoNoXT image (2026-12-30): client
-PR #46 merged on `apiv4` as `bd89437c03a782ce29e4fc8c2d6c69cb1c94ee1a`.
-Actions run `52814047575` published release
-`mapstore-client-5.1.0.dev0-bd89437c03a7`, SHA-256
-`2b526b0270814819695332e94c7a0e4fe9170feae58be5a64ad3dc0c2254d725`. The
-wheel was downloaded and independently hashed; both GeoNoXT locks and the
-Dockerfile now pin the exact same commit and checksum. GeoServer Cloud's
-`apiv4` commit `9948204e1e3c9db1c3e12b316611e5b219b7db70` passed Actions run
-`52195949483`; all eight service image digests are in the runtime lock. The
-GeoNoXT APIV4 PR, candidate image build, Cloud Run deployment and post-deploy
-acceptance are still pending. The previous MapStore wheel from `cn-vg` was
-reverted from that branch and is no longer selected by this lock.
+Selected APIV4 MapStore wheel for the next GeoNoXT image (2026-12-31): client
+PR #49 merged on `apiv4` as `008e04027cd9fe9404e2d9bcefb7aa6dbc03df38`.
+Actions run `52890742505` published release
+`mapstore-client-5.1.0.dev0-008e04027cd9`, SHA-256
+`a3f75750b8262c24212e72e967cfaf02567816c4bd0d7c3e117215137c1b1e39`. The
+client lint, unit tests, production compile and wheel build passed; both
+GeoNoXT locks, the Dockerfile and the maintained dependency patch pin this
+exact artifact. GeoServer Cloud's `apiv4` commit
+`9948204e1e3c9db1c3e12b316611e5b219b7db70` passed Actions run `52195949483`;
+all eight service image digests are in the runtime lock. GeoNoXT PR #470
+contains per-collection filter contracts and this wheel pin; CI against the new
+pin and post-merge synthetic Cloud Run acceptance remain pending. The
+previous MapStore migration from `cn-vg` remains reverted there.
 
 Previous Cloud Run deployment (2026-12-14): GeoNoXT source
 `e78e8e5c16d439194415bc30dfc1463e7d350fee` was rebuilt locally and deployed as

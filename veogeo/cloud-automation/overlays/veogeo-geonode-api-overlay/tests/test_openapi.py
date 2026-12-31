@@ -1,6 +1,7 @@
 from importlib.util import find_spec
 from types import SimpleNamespace
 from unittest.mock import patch
+from urllib.parse import urlsplit
 
 from django.test import RequestFactory, SimpleTestCase, override_settings
 from django.http import Http404, QueryDict
@@ -10,6 +11,8 @@ from rest_framework.response import Response
 from veogeo_geonode_api.public_docs import _public_contract, public_asset, public_schema, public_swagger
 from veogeo_geonode_api.parameters import parse_boolean, parse_page, validate_query_parameters
 from veogeo_geonode_api.query import parse_sort_fields
+from veogeo_geonode_api_resources.api.v4.urls import schema_contracts as resource_contracts
+from veogeo_geonode_api_resources.api.v4.views import FILTERS, resource_filter_fields
 
 
 @override_settings(ALLOWED_HOSTS=["api", "testserver"], MIDDLEWARE=[])
@@ -90,6 +93,11 @@ class OpenAPIDocumentationTests(SimpleTestCase):
         self.assertIn("raw-abstract", contract["properties"]["attributes"]["properties"])
         self.assertIn("executions", contract["properties"]["relationships"]["properties"])
 
+    def test_catalog_discovery_schema_lists_group_category_count_projection(self):
+        contract = self.get_api("/api/v4/group-categories/schema/").json()["resource"]
+        fields = contract["properties"]["attributes"]["properties"]
+        self.assertTrue({"group-count", "resource-counts", "detail-url"}.issubset(fields))
+
     def test_openapi_schema_accepts_application_json(self):
         response = self.client.get("/api/v4/openapi.json", HTTP_HOST="api", HTTP_ACCEPT="application/json")
 
@@ -118,7 +126,7 @@ class OpenAPIDocumentationTests(SimpleTestCase):
             "/metadata/options/{kind}/", "/regions/", "/resources/", "/restriction-code-types/",
             "/spatial-representation-types/", "/styles/", "/thesaurus-keywords/",
             "/uploads/limits/parallelism/", "/uploads/limits/sizes/", "/users/",
-            "/users/{id}/{relation}/",
+            "/users/{id}/{relation}/", "/resources/{id}/linked-resources/",
         )
         for path in paginated:
             with self.subTest(path=path):
@@ -141,7 +149,7 @@ class OpenAPIDocumentationTests(SimpleTestCase):
             "/executions/": {"filter[resource]"},
             "/facets/": {"include-topics", "include-config", "include-links", "lang", "filter[search]"},
             "/facets/{facet}/": {"key", "topic-contains", "lang", "include-config", "filter[search]"},
-            "/favorites/": {"filter[favorite]", "filter[search]", "sort", "fields[resources]", "preset"},
+            "/favorites/": {"filter[search]", "sort", "fields[resources]", "preset"},
             "/datasets/{id}/attributes/": {"include"},
             "/harvesters/": {"filter[name]", "filter[status]"},
             "/harvesting-sessions/": {"filter[harvester]", "sort"},
@@ -177,9 +185,13 @@ class OpenAPIDocumentationTests(SimpleTestCase):
         self.assertEqual(resource_query["filter[approved]"]["schema"]["type"], "boolean")
         self.assertEqual(resource_query["filter[published]"]["schema"]["type"], "boolean")
         self.assertEqual(resource_query["filter[metadata-only]"]["schema"]["type"], "string")
-        self.assertIn("true, false, or any", resource_query["filter[metadata-only]"]["description"])
+        self.assertIn("true selects metadata-only resources", resource_query["filter[metadata-only]"]["description"])
+        self.assertIn("false selects regular resources", resource_query["filter[metadata-only]"]["description"])
+        self.assertIn("any opts into the detail visibility rules", resource_query["filter[metadata-only]"]["description"])
         group_query = query("/groups/")
         self.assertEqual(group_query["filter[title]"]["schema"]["type"], "string")
+        self.assertIn("Exact GroupProfile title", group_query["filter[title]"]["description"])
+        self.assertIn("auth.Group", group_query["filter[auth-group-ids]"]["description"])
         self.assertNotIn("filter[with-resources]", group_query)
         for path in ("/categories/", "/restriction-code-types/", "/spatial-representation-types/"):
             self.assertEqual(query(path)["filter[is-choice]"]["schema"]["type"], "boolean")
@@ -190,6 +202,16 @@ class OpenAPIDocumentationTests(SimpleTestCase):
         self.assertEqual(execution_query["filter[resource]"]["schema"]["type"], "integer")
         self.assertIn("comma-separated", execution_query["filter[action]"]["description"])
         self.assertIn("sort", execution_query)
+        user_query = query("/users/")
+        self.assertIn("service", user_query["filter[resource-type]"]["description"])
+        self.assertIn("layer aliases dataset", user_query["filter[resource-type]"]["description"])
+        harvester_query = query("/harvesters/")
+        self.assertIn("ready", harvester_query["filter[status]"]["description"])
+        self.assertIn("checking-availability", harvester_query["filter[status]"]["description"])
+        self.assertIn("related resource kind", query("/categories/")["filter[resource-type]"]["description"])
+        self.assertIn("dataset", query("/styles/")["filter[layer]"]["description"])
+        self.assertIn("Resource filters require this to be true", query("/facets/")["include-topics"]["description"])
+        self.assertIn("One-based", query("/resources/{id}/linked-resources/")["page[number]"]["description"])
 
         for path in (
             "/harvesters/{id}/", "/harvesting-sessions/{id}/", "/uploads/limits/parallelism/{id}/",
@@ -206,6 +228,230 @@ class OpenAPIDocumentationTests(SimpleTestCase):
         self.assertEqual(methods & set(paths["/harvesters/{id}/"]), {"get", "put", "patch", "delete"})
         self.assertEqual(methods & set(paths["/uploads/limits/sizes/"]), {"get", "post"})
         self.assertEqual(methods & set(paths["/uploads/limits/sizes/{id}/"]), {"get"})
+
+    def test_discovery_and_openapi_filter_sets_match_each_collection_contract(self):
+        openapi = self.get_api("/api/v4/openapi.json").json()
+        root = self.get_api("/api/v4/").json()
+        expected_filter_contracts = {
+            "assets": {"filter[ids]", "filter[title]", "filter[type]"},
+            "executions": {"filter[resource]", "filter[action]"},
+            "facets": {f"filter[{name}]" for name in resource_filter_fields()},
+            "harvesters": {"filter[name]", "filter[status]"},
+            "harvesting-sessions": {"filter[harvester]"},
+        }
+        for collection, expected in expected_filter_contracts.items():
+            self.assertIn(collection, root["collections"])
+            contract_response = self.client.get(urlsplit(root["collections"][collection]).path, HTTP_HOST="api")
+            self.assertEqual(contract_response.status_code, 200, collection)
+            self.assertEqual(set(contract_response.json().get("filters", [])), expected, collection)
+
+        for collection, url in root["collections"].items():
+            contract_response = self.client.get(urlsplit(url).path, HTTP_HOST="api")
+            self.assertEqual(contract_response.status_code, 200, collection)
+            contract = contract_response.json()
+            if "filters" not in contract or f"/{collection}/" not in openapi["paths"]:
+                continue
+            operation = openapi["paths"][f"/{collection}/"].get("get", {})
+            documented = {
+                parameter["name"] for parameter in operation.get("parameters", [])
+                if parameter.get("in") == "query" and parameter.get("name", "").startswith("filter[")
+            }
+            with self.subTest(collection=collection):
+                self.assertEqual(documented, set(contract["filters"]))
+
+    def test_filter_sets_are_scoped_to_users_and_resource_subtypes(self):
+        openapi = self.get_api("/api/v4/openapi.json").json()["paths"]
+
+        def filter_names(path):
+            return {
+                parameter["name"] for parameter in openapi[path]["get"].get("parameters", [])
+                if parameter.get("in") == "query" and parameter.get("name", "").startswith("filter[")
+            }
+
+        user_filters = {
+            "filter[ids]", "filter[exclude-ids]", "filter[owners-only]", "filter[is-superuser]",
+            "filter[resource-type]", "filter[resource-title]", "filter[group]", "filter[username]",
+            "filter[search]",
+        }
+        self.assertEqual(filter_names("/users/"), user_filters)
+        self.assertNotIn("filter[bbox]", filter_names("/users/"))
+        self.assertIn("filter[bbox]", filter_names("/resources/"))
+        common_resource_filters = {
+            "id", "ids", "exclude-ids", "owner-ids", "categories", "keywords", "regions", "uuid",
+            "title", "owner", "category", "group", "keyword", "keyword-all", "thesaurus-keyword",
+            "region", "published", "approved", "featured", "advertised", "favorite", "search", "bbox",
+            "metadata-only",
+        }
+        scoped_resource_filters = {
+            "resources": common_resource_filters | {
+                "alternate", "alternates", "resource-type", "resource-types", "application-type",
+                "application-types", "subtype", "subtypes",
+            },
+            "datasets": common_resource_filters | {"alternate", "alternates", "subtype", "subtypes"},
+            "maps": common_resource_filters,
+            "documents": common_resource_filters | {"subtype", "subtypes"},
+            "geoapps": common_resource_filters | {"application-type", "application-types"},
+        }
+        resource_kinds = {"resources": None, "datasets": "dataset", "maps": "map", "documents": "document", "geoapps": "geoapp"}
+        for collection, resource_kind in resource_kinds.items():
+            with self.subTest(collection=collection):
+                declared = set(resource_contracts[collection]["filters"])
+                expected = scoped_resource_filters[collection]
+                self.assertEqual(resource_filter_fields(resource_kind), expected)
+                self.assertEqual(declared, {f"filter[{name}]" for name in expected})
+                self.assertEqual(filter_names(f"/{collection}/"), declared)
+
+        self.assertNotIn("filter[type]", filter_names("/resources/"))
+        self.assertNotIn("filter[resource-type]", filter_names("/datasets/"))
+        self.assertNotIn("filter[application-type]", filter_names("/documents/"))
+        self.assertNotIn("filter[subtype]", filter_names("/maps/"))
+        self.assertIn("filter[application-type]", filter_names("/geoapps/"))
+
+        user_contract = self.get_api("/api/v4/users/schema/").json()
+        self.assertEqual(set(user_contract["filters"]), user_filters)
+        self.assertIn("service-count", user_contract["resource"]["properties"]["attributes"]["properties"])
+        user_parameters = {
+            parameter["name"]: parameter
+            for parameter in openapi["/users/"]["get"].get("parameters", [])
+            if parameter.get("in") == "query"
+        }
+        self.assertIn("visible-resource counts", user_parameters["filter[resource-type]"]["description"])
+        self.assertIn("visible-resource counts", user_parameters["filter[resource-title]"]["description"])
+
+    def test_filter_sets_match_every_collection_domain(self):
+        openapi = self.get_api("/api/v4/openapi.json").json()["paths"]
+
+        def filter_names(path):
+            return {
+                parameter["name"] for parameter in openapi[path]["get"].get("parameters", [])
+                if parameter.get("in") == "query" and parameter.get("name", "").startswith("filter[")
+            }
+
+        resource_filters = {f"filter[{name}]" for name in resource_filter_fields()}
+        expected = {
+            "/assets/": {"filter[ids]", "filter[title]", "filter[type]"},
+            "/categories/": {"filter[ids]", "filter[identifier]", "filter[is-choice]", "filter[search]", "filter[with-resources]", "filter[resource-type]", "filter[resource-title]"},
+            "/regions/": {"filter[ids]", "filter[code]", "filter[name]", "filter[parent]", "filter[search]", "filter[with-resources]", "filter[resource-type]", "filter[resource-title]"},
+            "/keywords/": {"filter[ids]", "filter[slug]", "filter[name]", "filter[search]", "filter[with-resources]", "filter[resource-type]", "filter[resource-title]"},
+            "/thesaurus-keywords/": {"filter[ids]", "filter[id]", "filter[alt-label]", "filter[thesaurus]", "filter[search]", "filter[with-resources]", "filter[resource-type]", "filter[resource-title]"},
+            "/group-categories/": {"filter[ids]", "filter[slug]", "filter[name]", "filter[search]", "filter[with-resources]", "filter[resource-type]", "filter[resource-title]"},
+            "/licenses/": {"filter[ids]", "filter[identifier]", "filter[name]", "filter[search]"},
+            "/restriction-code-types/": {"filter[ids]", "filter[identifier]", "filter[is-choice]", "filter[search]"},
+            "/spatial-representation-types/": {"filter[ids]", "filter[identifier]", "filter[is-choice]", "filter[search]"},
+            "/users/": {"filter[ids]", "filter[exclude-ids]", "filter[owners-only]", "filter[is-superuser]", "filter[resource-type]", "filter[resource-title]", "filter[group]", "filter[username]", "filter[search]"},
+            "/groups/": {"filter[ids]", "filter[exclude-ids]", "filter[auth-group-ids]", "filter[title]", "filter[slug]", "filter[access]", "filter[category]", "filter[category-ids]", "filter[category-slugs]", "filter[search]"},
+            "/styles/": {"filter[ids]", "filter[id]", "filter[title]", "filter[name]", "filter[layer]", "filter[dataset]"},
+            "/executions/": {"filter[resource]", "filter[action]"},
+            "/facets/": resource_filters,
+            "/facets/{facet}/": resource_filters,
+            "/favorites/": resource_filters - {"filter[favorite]"},
+            "/harvesters/": {"filter[name]", "filter[status]"},
+            "/harvesting-sessions/": {"filter[harvester]"},
+            "/management/jobs/": {"filter[command]"},
+            "/metadata/options/{kind}/": {"filter[search]"},
+            "/resources/{id}/linked-resources/": resource_filters | {"filter[direction]"},
+        }
+        for path, filters in expected.items():
+            with self.subTest(path=path):
+                self.assertEqual(filter_names(path), filters)
+
+    def test_metadata_option_parameters_document_their_kind_scope(self):
+        operation = self.get_api("/api/v4/openapi.json").json()["paths"]["/metadata/options/{kind}/"]["get"]
+        parameters = {
+            parameter["name"]: parameter
+            for parameter in operation.get("parameters", [])
+            if parameter.get("in") == "query"
+        }
+        self.assertIn("only when kind=thesaurus-keywords", parameters["thesaurus"]["description"])
+        self.assertIn("only when kind=thesaurus-keywords", parameters["sysid"]["description"])
+        self.assertIn("only when kind=resources", parameters["exclude"]["description"])
+
+    def test_detail_routes_reject_collection_filters_and_hide_them_from_openapi(self):
+        openapi = self.get_api("/api/v4/openapi.json").json()["paths"]
+        detail_collections = (
+            "resources", "datasets", "maps", "documents", "geoapps", "users", "categories", "regions",
+            "keywords", "thesaurus-keywords", "group-categories", "licenses", "restriction-code-types",
+            "spatial-representation-types", "styles",
+        )
+        for collection in detail_collections:
+            path = next(
+                candidate for candidate in openapi
+                if candidate.startswith(f"/{collection}/{{") and candidate.endswith("}/")
+            )
+            query_names = {
+                parameter["name"] for parameter in openapi[path]["get"].get("parameters", [])
+                if parameter.get("in") == "query"
+            }
+            with self.subTest(collection=collection):
+                self.assertFalse(any(name.startswith("filter[") for name in query_names))
+                self.assertNotIn("sort", query_names)
+                self.assertNotIn("page[number]", query_names)
+                self.assertNotIn("page[size]", query_names)
+
+        rejected_detail_queries = (
+            "/api/v4/users/1/?filter%5Bbbox%5D=0%2C0%2C1%2C1",
+            "/api/v4/categories/1/?filter%5Bbbox%5D=0%2C0%2C1%2C1",
+            "/api/v4/styles/1/?filter%5Bbbox%5D=0%2C0%2C1%2C1",
+            "/api/v4/maps/synthetic/?filter%5Balternate%5D=synthetic",
+            "/api/v4/resources/1/?sort=title",
+        )
+        for path in rejected_detail_queries:
+            with self.subTest(path=path):
+                response = self.get_api(path)
+                self.assertEqual(response.status_code, 400)
+                self.assertIn("errors", response.json())
+
+    def test_runtime_rejects_filters_from_other_resource_scopes_before_querying(self):
+        for path, query in (
+            # Collection filters must stay within the data domain of each route.
+            ("/api/v4/users/", "filter%5Bbbox%5D=0%2C0%2C1%2C1"),
+            ("/api/v4/groups/", "filter%5Bbbox%5D=0%2C0%2C1%2C1"),
+            ("/api/v4/categories/", "filter%5Bbbox%5D=0%2C0%2C1%2C1"),
+            ("/api/v4/regions/", "filter%5Bpublished%5D=true"),
+            ("/api/v4/keywords/", "filter%5Bstatus%5D=active"),
+            ("/api/v4/thesaurus-keywords/", "filter%5Baccess%5D=public"),
+            ("/api/v4/group-categories/", "filter%5Bowners-only%5D=true"),
+            ("/api/v4/licenses/", "filter%5Bbbox%5D=0%2C0%2C1%2C1"),
+            ("/api/v4/restriction-code-types/", "filter%5Bresource-type%5D=dataset"),
+            ("/api/v4/spatial-representation-types/", "filter%5Bresource-type%5D=dataset"),
+            ("/api/v4/styles/", "filter%5Bbbox%5D=0%2C0%2C1%2C1"),
+            ("/api/v4/assets/", "filter%5Bbbox%5D=0%2C0%2C1%2C1"),
+            ("/api/v4/facets/?include-topics=true", "filter%5Bstatus%5D=active"),
+            ("/api/v4/harvesting-sessions/", "filter%5Bname%5D=synthetic"),
+            ("/api/v4/metadata/options/resources/", "filter%5Bstatus%5D=active"),
+            ("/api/v4/maps/", "filter%5Balternate%5D=synthetic"),
+            ("/api/v4/documents/", "filter%5Balternates%5D=synthetic"),
+            ("/api/v4/geoapps/", "filter%5Balternate%5D=synthetic"),
+            ("/api/v4/resources/", "filter%5Btype%5D=dataset"),
+            ("/api/v4/datasets/", "filter%5Bresource-type%5D=dataset"),
+            ("/api/v4/datasets/", "filter%5Bapplication-type%5D=dataset"),
+            ("/api/v4/maps/", "filter%5Bsubtype%5D=vector"),
+            ("/api/v4/documents/", "filter%5Bapplication-type%5D=document"),
+            ("/api/v4/geoapps/", "filter%5Bsubtype%5D=vector"),
+            ("/api/v4/geoapps/", "filter%5Bresource-type%5D=geoapp"),
+        ):
+            with self.subTest(path=path, query=query):
+                path, *query_prefix = path.split("?", 1)
+                query_string = "&".join([*query_prefix, query])
+                response = self.get_api(f"{path}?{query_string}")
+                self.assertEqual(response.status_code, 400)
+                self.assertIn("errors", response.json())
+
+    def test_each_typed_resource_collection_rejects_every_out_of_scope_resource_filter(self):
+        for collection, resource_kind in (
+            ("datasets", "dataset"),
+            ("maps", "map"),
+            ("documents", "document"),
+            ("geoapps", "geoapp"),
+        ):
+            allowed = resource_filter_fields(resource_kind)
+            for name in FILTERS - allowed:
+                with self.subTest(collection=collection, filter=name):
+                    response = self.get_api(
+                        f"/api/v4/{collection}/?filter%5B{name}%5D=synthetic"
+                    )
+                    self.assertEqual(response.status_code, 400)
+                    self.assertIn("errors", response.json())
 
     def test_sort_grammar_is_shared_and_rejects_duplicate_or_empty_fields(self):
         self.assertEqual(parse_sort_fields("title,-created"), ["title", "-created"])

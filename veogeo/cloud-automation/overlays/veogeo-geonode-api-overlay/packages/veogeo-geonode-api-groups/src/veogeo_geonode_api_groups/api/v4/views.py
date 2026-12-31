@@ -23,9 +23,23 @@ from veogeo_geonode_api.http import JSONAPIErrorMixin, JSONAPIRenderer
 from veogeo_geonode_api.parameters import DEFAULT_PAGE_SIZE, pagination_parameters, parse_page, validate_query_parameters
 from veogeo_geonode_api.query import IDS_FILTER, csv_values, filter_ids, parse_sort_fields, positive_id
 
-ALLOWED_FILTERS = {"title", "slug", "access", "category", "category-ids", "category-slugs", "search", "exclude-ids"}
+ALLOWED_FILTERS = frozenset({"title", "slug", "access", "category", "category-ids", "category-slugs", "search", "exclude-ids"})
 AUTH_GROUP_IDS = "filter[auth-group-ids]"
+GROUP_FILTERS = ALLOWED_FILTERS | {"ids", "auth-group-ids"}
 ALLOWED_SORTS = {"title", "created", "last_modified"}
+GROUP_ACCESS_VALUES = tuple(value for value, _label in GroupProfile._meta.get_field("access").choices)
+GROUP_FILTER_DESCRIPTIONS = {
+    "ids": "Comma-separated positive numeric GroupProfile IDs.",
+    "exclude-ids": "Comma-separated positive numeric GroupProfile IDs to omit.",
+    "auth-group-ids": "Comma-separated positive IDs of the backing Django auth.Group rows; distinct from GroupProfile IDs.",
+    "title": "Exact GroupProfile title.",
+    "slug": "Exact GroupProfile slug.",
+    "access": "Exact GroupProfile access value: " + ", ".join(GROUP_ACCESS_VALUES) + ".",
+    "category": "Exact group-category slug.",
+    "category-ids": "Comma-separated positive group-category IDs; a group may match any listed category.",
+    "category-slugs": "Comma-separated exact group-category slugs; a group may match any listed category.",
+    "search": "Case-insensitive substring in group title or slug.",
+}
 
 
 def _visible_groups(request):
@@ -85,6 +99,10 @@ def _filtered_groups(request):
             except ValueError as error:
                 raise ValidationError({f"filter[{name}]": str(error)}) from error
             queryset = queryset.exclude(pk__in=excluded_ids)
+        elif name == "access":
+            if value not in GROUP_ACCESS_VALUES:
+                raise ValidationError({f"filter[{name}]": "Use one of the access values listed in the API schema."})
+            queryset = queryset.filter(access=value)
         else:
             queryset = queryset.filter(**{name: value})
 
@@ -294,7 +312,8 @@ class GroupListView(JSONAPIErrorMixin, APIView):
 
     permission_classes = [AllowAny]
     renderer_classes = [JSONAPIRenderer]
-    openapi_filter_fields = ALLOWED_FILTERS | {"ids", "auth-group-ids"}
+    openapi_filter_fields = GROUP_FILTERS
+    openapi_filter_descriptions = GROUP_FILTER_DESCRIPTIONS
     openapi_sort_fields = ALLOWED_SORTS
     openapi_sort_default = "title"
 
@@ -302,7 +321,7 @@ class GroupListView(JSONAPIErrorMixin, APIView):
         validate_query_parameters(
             request.query_params,
             allowed={"sort", "page[number]", "page[size]"},
-            filter_names=ALLOWED_FILTERS | {"ids", "auth-group-ids"},
+            filter_names=GROUP_FILTERS,
         )
         queryset = _filtered_groups(request).annotate(
             member_count=Count("groupmember", distinct=True),

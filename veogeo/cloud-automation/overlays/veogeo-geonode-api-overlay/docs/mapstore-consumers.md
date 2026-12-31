@@ -50,19 +50,26 @@ En la traza de red de Chromium de ese despliegue anterior se observaron
 solicitudes a `/api/v2/`. El `download-url` apunta al recurso inline v4; sus
 1,215 bytes coinciden con el PDF del único miembro de `/api/v4/assets/37/download`.
 
-La migración de primera parte quedó en GeoNoXT MapStore `apiv4` con el PR
-[#46](https://github.com/veogeo/geonoxt-mapstore-client/pull/46), merge
-`bd89437c03a782ce29e4fc8c2d6c69cb1c94ee1a`. El workflow de publicación
-`[52814047575](https://github.com/veogeo/geonoxt-mapstore-client/actions/runs/52814047575)`
-terminó exitosamente y publicó la wheel
-`mapstore-client-5.1.0.dev0-bd89437c03a7`, SHA-256
-`2b526b0270814819695332e94c7a0e4fe9170feae58be5a64ad3dc0c2254d725`. El lock y
-el Dockerfile del candidato GeoNoXT fijan ese artefacto. El PR #47 revirtió la
-migración de cliente de `cn-vg`; no queda allí ese código funcional. La
-verificación del navegador contra la revisión de GeoNoXT que incluya este wheel
-sigue pendiente. El código v2 permanece como compatibilidad para consumidores
-externos; la traza de un cliente de primera parte no demuestra que no haya
-consumidores externos.
+La migración de primera parte quedó en GeoNoXT MapStore `apiv4` con los PRs
+[#46](https://github.com/veogeo/geonoxt-mapstore-client/pull/46) y
+[#49](https://github.com/veogeo/geonoxt-mapstore-client/pull/49). El PR #49 se
+integró como `008e04027cd9fe9404e2d9bcefb7aa6dbc03df38`. El workflow de
+publicación
+[`52890742505`](https://github.com/veogeo/geonoxt-mapstore-client/actions/runs/52890742505)
+pasó lint, pruebas, compilación y build de wheel, y publicó
+`mapstore-client-5.1.0.dev0-008e04027cd9`, SHA-256
+`a3f75750b8262c24212e72e967cfaf02567816c4bd0d7c3e117215137c1b1e39`.
+El adaptador normaliza atributos, IDs y relaciones JSON:API genéricamente y
+mantiene allowlists por endpoint. Las rutas de recursos comparten campos solo
+cuando el modelo y la proyección los soportan; categorías, keywords y regiones
+exponen filtros de catálogo y conteos; usuarios y grupos, estilos, assets,
+ejecuciones, facets, harvesting, jobs y metadatos conservan filtros propios.
+El candidato GeoNoXT fija esta wheel en ambos locks y en la validación SHA-256
+del Dockerfile. GeoNoXT PR #470 aún está abierto, por lo que la verificación de
+runtime en una revisión desplegada con esta wheel queda pendiente. El PR #47
+revirtió la migración funcional de cliente de `cn-vg`. El código v2 permanece
+para consumidores externos; la traza del cliente de primera parte no demuestra
+que no existan consumidores externos.
 
 ### Razones
 

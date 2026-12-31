@@ -29,13 +29,16 @@ require a user ID cannot be accidentally exposed on the collection URL.
 | `username`, `first-name`, `last-name`, `full-name` | Profile/owner projections | Visible according to the selected queryset. |
 | `avatar-url`, `profile-url` | `avatar`, `avatar_100`, `profile_detail_url`, owner avatar | Canonicalized attribute names. |
 | `current-user` | Tastypie `current_user` | Computed for the requester. |
-| `resource-count`, `dataset-count`, `map-count`, `document-count`, `geoapp-count` | Tastypie owner count and profile resource counts; Dynamic REST owner `count` | Aggregated in one query over GeoNode resources visible to the requester. |
+| `resource-count`, `dataset-count`, `map-count`, `document-count`, `geoapp-count`, `service-count` | Tastypie owner count and profile resource counts; Dynamic REST owner `count` | Aggregated over GeoNode resources visible to the requester. Service rows are counted separately and never folded into GeoApps. |
 | `email` | Tastypie email and Dynamic REST email | V4 returns it only to the user themself or staff/superusers. This intentionally closes the Dynamic REST peer-email leak and is more useful than Tastypie's superuser-only rule. |
 | `is-staff`, `is-superuser` | Dynamic REST admin flags | Returned only to staff/superusers. |
 | `filter[owners-only]=true` | Owners collections | Restricts to owners of resources visible to the requester; anonymous callers are always restricted to this scope. |
 | `filter[owners-only]=false` | Profile/user list | Authenticated callers get the `get_available_users` scope; anonymous callers cannot widen their scope with this filter. |
 | `filter[username]`, `filter[group]`, `filter[search]` | Legacy username/group/name filters and Dynamic REST search | `filter[group]` uses GroupProfile slug; `search` covers username and first/last name. |
-| `filter[resource-type]`, `filter[resource-title]` | Legacy `type` and `title__icontains` count options | These constrain visible-resource counts and owner-only membership. |
+| `filter[ids]`, `filter[exclude-ids]` | User ID inclusion/exclusion | Positive local-user IDs, comma-separated for the list filters. |
+| `filter[owners-only]` | Owners collection scope | `true` restricts users to owners of resources visible to the caller; `false` uses the authenticated profile scope. Anonymous requests remain owner-scoped. |
+| `filter[is-superuser]` | Admin user listing | Strict boolean filter. The `is-superuser` attribute remains private to staff/superusers. |
+| `filter[resource-type]`, `filter[resource-title]` | Legacy `type` and `title__icontains` count options | They constrain visible-resource counts and, with `owners-only=true`, owner membership. Supported kinds are dataset/map/document/geoapp/service; `layer` is a dataset alias. |
 | `GET /users/{id}/resources/`, `GET /users/{id}/groups/` | Dynamic REST user detail actions | Implemented as authenticated read-only subresources; resources are permission-filtered for both target and requester, groups are intersected with the requester's visible groups. |
 | `POST /users/{id}/actions/remove-group-manager/` | Dynamic REST `remove_from_group_manager` | Staff-only; accepts canonical GroupProfile IDs or `all`; demotion uses `GroupProfile.demote()` inside a transaction. |
 | `POST /users/{id}/actions/transfer-resources/` | Dynamic REST `transfer_resources` | Staff-only; accepts local user IDs and optional resource IDs; transfer uses GeoNode's resource manager inside a transaction. Staff can transfer only from the selected user; superusers may select another source. |
@@ -61,6 +64,12 @@ requests default to the profile scope
 `get_available_users`; clients can request `filter[owners-only]=true` to use
 the owner scope. This is the v4 consolidation rule for the old route
 differences.
+
+The users contract exposes only identity, group, owner-scope, and related
+resource-count filters. The collection discovery schema and OpenAPI share the
+same complete filter set, including `exclude-ids` and `is-superuser`. Collection
+filters and page/sort controls are not accepted on `/users/{id}/`; that route is
+a single profile resource.
 
 ## Still pending before cutover
 
