@@ -9,19 +9,22 @@ cutover status are recorded here.
 ## Latest audit and handoff
 
 **Actualización (2026-12-31):** MapStore PR
-[#48](https://github.com/veogeo/geonoxt-mapstore-client/pull/48) se integró en
-`apiv4` como `f8e78c3a46d6ef75b06205a2bc20af86686922db`; la wheel publicada por
+[#49](https://github.com/veogeo/geonoxt-mapstore-client/pull/49) se integró en
+`apiv4` como `008e04027cd9fe9404e2d9bcefb7aa6dbc03df38`; la wheel publicada por
 el run
-[`52874348026`](https://github.com/veogeo/geonoxt-mapstore-client/actions/runs/52874348026)
-es `mapstore-client-5.1.0.dev0-f8e78c3a46d6`, SHA-256
-`e7c32e6d143d8c3da12ecfcdd662a35437696445c9a3daf66f17217c3d5c06c1`. Pasaron
+[`52890742505`](https://github.com/veogeo/geonoxt-mapstore-client/actions/runs/52890742505)
+es `mapstore-client-5.1.0.dev0-008e04027cd9`, SHA-256
+`a3f75750b8262c24212e72e967cfaf02567816c4bd0d7c3e117215137c1b1e39`. Pasaron
 lint, pruebas, compilación y publicación. GeoNoXT PR #470 fija este artefacto y
-homologa el alcance de filtros: `users` no tiene `bbox`; `alternate(s)` se
-retira de mapas, documentos y GeoApps; OpenAPI, discovery y runtime comparten
-los conjuntos por colección. Las pruebas runtime exigen JSON:API 400 para
-filtros fuera de alcance y el contrato compara los conjuntos publicados entre
-OpenAPI y discovery. PR #470 sigue pendiente de CI con el nuevo pin y de
-aceptación sintética pos-merge; no se declara despliegue de ese candidato.
+homologa los filtros por semántica de colección: recursos y sus rutas tipadas
+comparten solo campos aplicables; catálogos pueden exponer conteos de recursos;
+identidades/grupos, estilos, assets, ejecuciones, facets, harvesting, jobs y
+opciones de metadatos tienen conjuntos propios. El contrato común de sintaxis,
+orden, paginación y errores no implica compartir filtros de dominio. OpenAPI,
+discovery y runtime derivan/comprueban los conjuntos publicados y rechazan con
+JSON:API 400 parámetros fuera de ámbito. PR #470 sigue pendiente de CI con el
+nuevo pin y de aceptación sintética pos-merge; no se declara despliegue de ese
+candidato.
 
 **Estado actual (2026-12-30):** el destino de esta migración es `apiv4` en
 GeoNoXT, MapStore y GeoServer Cloud. MapStore PR

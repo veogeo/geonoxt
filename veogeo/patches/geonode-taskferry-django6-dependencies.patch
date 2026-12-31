@@ -9,7 +9,7 @@ diff --git a/Dockerfile b/Dockerfile
 -RUN pip install --no-cache-dir -e .
 +RUN pip install --no-cache-dir -e . \
 +    && pip install --no-cache-dir --no-deps \
-+        "django_geonode_mapstore_client @ https://github.com/veogeo/geonoxt-mapstore-client/releases/download/mapstore-client-5.1.0.dev0-f8e78c3a46d6/django_geonode_mapstore_client-5.1.0.dev0-py3-none-any.whl#sha256=e7c32e6d143d8c3da12ecfcdd662a35437696445c9a3daf66f17217c3d5c06c1" \
++        "django_geonode_mapstore_client @ https://github.com/veogeo/geonoxt-mapstore-client/releases/download/mapstore-client-5.1.0.dev0-008e04027cd9/django_geonode_mapstore_client-5.1.0.dev0-py3-none-any.whl#sha256=a3f75750b8262c24212e72e967cfaf02567816c4bd0d7c3e117215137c1b1e39" \
 +        "geonode-dynamic-rest==2.3.0.3" \
 +        "geonode-pinax-notifications==6.0.0.4"
  
