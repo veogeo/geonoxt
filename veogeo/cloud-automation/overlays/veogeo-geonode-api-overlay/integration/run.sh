@@ -89,8 +89,7 @@ if ! "${compose[@]}" --profile check run --rm --no-deps verify; then
     || true
   exit 1
 fi
-api_mapping="$("${compose[@]}" port api 8000)"
-api_base="http://$api_mapping"
+api_base="http://127.0.0.1:${V4_IT_API_PORT}"
 printf 'Browser API endpoint: %s\n' "$api_base"
 if ! curl --fail --silent --show-error --max-time 5 --retry 30 --retry-connrefused \
   --retry-delay 1 --retry-max-time 45 "$api_base/api/v4/" >/dev/null; then
