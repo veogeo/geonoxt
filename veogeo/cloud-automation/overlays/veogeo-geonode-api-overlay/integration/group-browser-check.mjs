@@ -4,17 +4,19 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 const base = process.env.V4_IT_API_BASE;
+const apiAddress = process.env.V4_IT_API_ADDRESS;
 const groupSlug = process.env.V4_IT_GROUP_SLUG;
 const groupTitle = process.env.V4_IT_GROUP_TITLE;
 const categorySlug = process.env.V4_IT_CATEGORY_SLUG;
 const categoryName = process.env.V4_IT_CATEGORY_NAME;
-if (![base, groupSlug, groupTitle, categorySlug, categoryName].every(Boolean)) {
+if (![base, apiAddress, groupSlug, groupTitle, categorySlug, categoryName].every(Boolean)) {
   throw new Error('The disposable group browser fixture is not configured');
 }
 
 const dir = await mkdtemp(join(tmpdir(), 'v4-group-browser-'));
 const chrome = spawn('google-chrome', [
   '--headless=new', '--no-sandbox', '--disable-dev-shm-usage', '--no-proxy-server', '--window-size=1440,1000',
+  `--host-resolver-rules=MAP api ${apiAddress}`,
   '--remote-debugging-port=9222', `--user-data-dir=${dir}`, 'about:blank',
 ], { stdio: 'ignore' });
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
