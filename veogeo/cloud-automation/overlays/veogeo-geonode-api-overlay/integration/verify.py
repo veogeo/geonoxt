@@ -358,7 +358,7 @@ with geoserver() as manager:
     wfs = manager.get(f"{GS}/{WORKSPACE}/wfs", params={
         "service": "WFS", "version": "2.0.0", "request": "GetFeature", "typeNames": typename, "outputFormat": "application/json",
     }, timeout=25)
-    wfs.raise_for_status()
+    assert wfs.ok, f"GeoServer WFS GetFeature failed with HTTP {wfs.status_code}: {wfs.text[:1200]}"
     assert len(wfs.json()["features"]) == 2, "GeoServer did not serve the two fixture features"
 with connections["datastore"].cursor() as cursor:
     cursor.execute(
@@ -432,7 +432,7 @@ def wfs_transaction(actor, layer_name, access_token):
         },
         timeout=25,
     )
-    response.raise_for_status()
+    assert response.ok, f"Qualified WFS-T failed with HTTP {response.status_code}: {response.text[:1200]}"
     document = ElementTree.fromstring(response.content)
     exceptions = [node for node in document.iter() if node.tag.rsplit("}", 1)[-1] == "Exception"]
     assert not exceptions, f"Qualified WFS-T failed: {response.text[:800]}"
@@ -463,7 +463,7 @@ def feature_count(access_token):
         ):
             return 0
         raise AssertionError("Cloud WFS returned an unexpected OGC exception")
-    response.raise_for_status()
+    assert response.ok, f"Cloud WFS GetFeature failed with HTTP {response.status_code}: {response.text[:1200]}"
     return len(response.json()["features"])
 
 
@@ -489,7 +489,10 @@ with geoserver() as manager:
     updated_fixture = manager.get(
         f"{GS}/{WORKSPACE}/wfs", params={**wfs_query, "typeNames": typename}, timeout=25,
     )
-    updated_fixture.raise_for_status()
+    assert updated_fixture.ok, (
+        f"GeoServer WFS GetFeature after WFS-T failed with HTTP {updated_fixture.status_code}: "
+        f"{updated_fixture.text[:1200]}"
+    )
     assert any(
         feature.get("properties", {}).get("fixture_id") == 11
         for feature in updated_fixture.json()["features"]
