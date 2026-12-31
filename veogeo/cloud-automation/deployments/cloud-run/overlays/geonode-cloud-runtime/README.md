@@ -127,18 +127,28 @@ the pre-merge image suite; candidate acceptance and deployed route verification
 remain pending.
 
 Selected APIV4 MapStore wheel for the next GeoNoXT image (2026-12-31): client
-PR #49 merged on `apiv4` as `008e04027cd9fe9404e2d9bcefb7aa6dbc03df38`.
-Actions run `52890742505` published release
-`mapstore-client-5.1.0.dev0-008e04027cd9`, SHA-256
-`a3f75750b8262c24212e72e967cfaf02567816c4bd0d7c3e117215137c1b1e39`. The
-client lint, unit tests, production compile and wheel build passed; both
-GeoNoXT locks, the Dockerfile and the maintained dependency patch pin this
-exact artifact. GeoServer Cloud's `apiv4` commit
-`9948204e1e3c9db1c3e12b316611e5b219b7db70` passed Actions run `52195949483`;
-all eight service image digests are in the runtime lock. GeoNoXT PR #470
-contains per-collection filter contracts and this wheel pin; CI against the new
-pin and post-merge synthetic Cloud Run acceptance remain pending. The
+PR #50 merged on `apiv4` as `4d933454d3a422b18c46d48288eb37360469bf6e`.
+Actions run `53011412861` passed lint, 412 client tests, production compile,
+and wheel build. It published release
+`mapstore-client-5.1.0.dev0-4d933454d3a4`, SHA-256
+`dd62ce688e9f724a6444437e0bf8039a04abf9a11fe2a341ad8d4b3d68b2f9a2`. Both
+GeoNoXT locks, the runtime Dockerfile checksum and the maintained dependency
+patch pin this artifact. The downloaded wheel hash and canonical lock check
+passed locally.
+
+GeoNoXT API/filter PR #470 is merged on `apiv4`. The current candidate branch
+`codex/apiv4-group-category-browser-contract` adds a synthetic group-category
+browser regression and pins this wheel. Its pull request and Cloud Run
+acceptance are still pending. The last browser evidence from the deployed
+client still showed `/api/groupcategory/` and `/api/group_profile/`; keep those
+consumer issues open until a post-deploy browser check proves the v4 UI flow.
+The legacy `deployment-profile.tfvars` image tag remains aligned with the
+current deployed image until the candidate image digest is known. The
 previous MapStore migration from `cn-vg` remains reverted there.
+
+GeoServer Cloud's `apiv4` commit `9948204e1e3c9db1c3e12b316611e5b219b7db70`
+passed Actions run `52195949483`; all eight service image digests are in the
+runtime lock. This candidate does not change the GeoServer images.
 
 Previous Cloud Run deployment (2026-12-14): GeoNoXT source
 `e78e8e5c16d439194415bc30dfc1463e7d350fee` was rebuilt locally and deployed as

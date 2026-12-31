@@ -128,15 +128,22 @@ try {
     }
     console.log('BROWSER', label, ok ? 'OK' : 'FAIL', JSON.stringify(result));
     if (!ok) throw new Error(`${label} did not render its synthetic fixture through API v4`);
+    return body;
   };
 
-  await visit(
+  const groupListBody = await visit(
     `/groups/?title__icontains=${encodeURIComponent(groupTitle)}`,
     groupTitle,
     'group list',
     request => request.path === '/api/v4/groups/' &&
       new URLSearchParams(request.search).get('filter[search]') === groupTitle,
   );
+  if (!/total\s*:\s*1/i.test(groupListBody)) {
+    throw new Error(`The synthetic group count is incorrect: ${groupListBody.slice(0, 1200)}`);
+  }
+  if (!/\bpage\s*1\s+of\s+1\b/i.test(groupListBody)) {
+    throw new Error(`The synthetic group pagination is incorrect: ${groupListBody.slice(0, 1200)}`);
+  }
   await visit(
     '/groups/categories/',
     categoryName,

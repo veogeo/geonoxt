@@ -64,12 +64,39 @@ mantiene allowlists por endpoint. Las rutas de recursos comparten campos solo
 cuando el modelo y la proyección los soportan; categorías, keywords y regiones
 exponen filtros de catálogo y conteos; usuarios y grupos, estilos, assets,
 ejecuciones, facets, harvesting, jobs y metadatos conservan filtros propios.
-El candidato GeoNoXT fija esta wheel en ambos locks y en la validación SHA-256
-del Dockerfile. GeoNoXT PR #470 aún está abierto, por lo que la verificación de
-runtime en una revisión desplegada con esta wheel queda pendiente. El PR #47
-revirtió la migración funcional de cliente de `cn-vg`. El código v2 permanece
-para consumidores externos; la traza del cliente de primera parte no demuestra
-que no existan consumidores externos.
+El candidato GeoNoXT fija la wheel siguiente en ambos locks y en la validación
+SHA-256 del Dockerfile. PR #470 ya se integró en `apiv4`; el cliente más nuevo,
+PR #50, también se integró y su wheel pasó build y publicación. La traza del
+despliegue actual todavía muestra llamadas legacy en las páginas clásicas de
+perfil y grupos, así que la migración del cliente servido queda pendiente hasta
+que el nuevo wheel se publique en GeoNoXT y pase la comprobación de navegador.
+El PR #47 revirtió la migración funcional de cliente de `cn-vg`. El código v2
+permanece para consumidores externos; la traza del cliente de primera parte no
+demuestra que no existan consumidores externos.
+
+### Seguimiento del cliente (2026-12-31)
+
+MapStore PR #50 quedó integrado en `apiv4` como
+`4d933454d3a422b18c46d48288eb37360469bf6e`. La wheel publicada por Actions run
+[`53011412861`](https://github.com/veogeo/geonoxt-mapstore-client/actions/runs/53011412861)
+es `mapstore-client-5.1.0.dev0-4d933454d3a4`, SHA-256
+`dd62ce688e9f724a6444437e0bf8039a04abf9a11fe2a341ad8d4b3d68b2f9a2`. La suite
+del cliente pasó 412/412, además de lint, compilación y wheel. La prueba
+runtime de categorías v2/v4 preserva los 20 IDs e identificadores, y el
+adaptador convierte el sobre JSON:API a la forma que espera MapStore.
+
+La captura y comprobación actual del cliente servido aún muestran:
+
+- `/people/profile/admin/` pide
+  `/api/base/?owner__username=admin&limit=16&offset=0` (seguimiento #197).
+- `/groups/` pide `/api/groupcategory/` y
+  `/api/group_profile/?limit=16&offset=0`; la vista reporta `Total:` vacío y
+  `page 1 of NaN` (seguimiento #221 y #223).
+
+El nuevo wheel ya está publicado, pero el pin de GeoNoXT y la aceptación
+Cloud Run/Chrome siguen pendientes. No se cierra el consumidor de perfil ni
+los listados de grupo/categoría hasta comprobar la UI con una fixture positiva
+después del despliegue.
 
 ### Razones
 

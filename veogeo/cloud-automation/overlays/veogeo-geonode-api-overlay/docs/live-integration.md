@@ -144,26 +144,26 @@ imágenes además de las revisiones y parches activos.
 
 ## Filtros por colección y wheel MapStore (2026-12-31)
 
-- MapStore PR #49 se integró en `apiv4` como
-  `008e04027cd9fe9404e2d9bcefb7aa6dbc03df38`. Su workflow de publicación
-  [`52890742505`](https://github.com/veogeo/geonoxt-mapstore-client/actions/runs/52890742505)
-  pasó lint, pruebas unitarias, compilación y build de wheel. El artefacto
-  publicado es `mapstore-client-5.1.0.dev0-008e04027cd9`, SHA-256
-  `a3f75750b8262c24212e72e967cfaf02567816c4bd0d7c3e117215137c1b1e39`.
+- MapStore PR #50 se integró en `apiv4` como
+  `4d933454d3a422b18c46d48288eb37360469bf6e`. Su workflow de publicación
+  [`53011412861`](https://github.com/veogeo/geonoxt-mapstore-client/actions/runs/53011412861)
+  pasó lint, 412 pruebas del cliente, compilación y build de wheel. El artefacto
+  publicado es `mapstore-client-5.1.0.dev0-4d933454d3a4`, SHA-256
+  `dd62ce688e9f724a6444437e0bf8039a04abf9a11fe2a341ad8d4b3d68b2f9a2`.
 - El cliente normaliza JSON:API con un adaptador común y aplica allowlists
-  propias por endpoint. El contrato de filtros se comparte solo entre rutas
-  que operan sobre el mismo dominio o proyección: recursos y subtipos comparten
-  campos compatibles, mientras catálogos, usuarios, grupos, estilos, assets,
-  ejecuciones, facets, harvesting, jobs y metadatos conservan filtros de sus
-  modelos y relaciones. Las pruebas del cliente cubren traducciones legacy,
-  filtros admitidos y rechazos fuera de alcance.
-- GeoNoXT PR #470 define los conjuntos de filtros por colección para runtime,
-  OpenAPI y discovery. Recursos y rutas tipadas comparten únicamente filtros
-  compatibles con el modelo; los catálogos comparten solo las relaciones de
-  conteo aplicables, y las colecciones de identidad, grupos, estilos, assets,
-  ejecuciones, facets, harvesting, jobs y metadatos tienen contratos propios.
-  Las pruebas comparan los conjuntos publicados y exigen error JSON:API 400
-  para filtros fuera de ámbito. La prueba de contrato anterior pasó; el commit
-  que fija la wheel publicada ahora está ejecutando CI. No se afirma validación
-  de runtime desplegada: el PR del servidor no se ha integrado y la aceptación
-  sintética de Cloud Run corre sólo al integrar el PR en `apiv4`.
+  propias por endpoint. Recursos y subtipos comparten campos compatibles;
+  catálogos, usuarios, grupos, estilos, assets, ejecuciones, facets,
+  harvesting, jobs y metadatos conservan filtros de sus modelos y relaciones.
+  Las pruebas cubren traducciones legacy, filtros admitidos y rechazos fuera
+  de alcance.
+- GeoNoXT PR #470 ya está integrado en `apiv4` y define los conjuntos de
+  filtros por colección para runtime, OpenAPI y discovery. Las pruebas
+  comparan los conjuntos publicados y exigen error JSON:API 400 para filtros
+  fuera de ámbito.
+- La rama candidata `codex/apiv4-group-category-browser-contract` actualiza
+  ambos locks, el checksum del Dockerfile y el patch de dependencia para la
+  nueva wheel, además de reforzar la prueba sintética del navegador de grupos.
+  La verificación de lock y el SHA-256 del wheel pasaron localmente. Falta
+  integrar el PR y correr la aceptación Cloud Run/Chrome; por ahora el
+  navegador desplegado todavía muestra llamadas a `/api/groupcategory/` y
+  `/api/group_profile/`.
