@@ -403,11 +403,25 @@ class OpenAPIDocumentationTests(SimpleTestCase):
 
     def test_runtime_rejects_filters_from_other_resource_scopes_before_querying(self):
         for path, query in (
+            # Collection filters must stay within the data domain of each route.
             ("/api/v4/users/", "filter%5Bbbox%5D=0%2C0%2C1%2C1"),
             ("/api/v4/groups/", "filter%5Bbbox%5D=0%2C0%2C1%2C1"),
             ("/api/v4/categories/", "filter%5Bbbox%5D=0%2C0%2C1%2C1"),
+            ("/api/v4/regions/", "filter%5Bpublished%5D=true"),
+            ("/api/v4/keywords/", "filter%5Bstatus%5D=active"),
+            ("/api/v4/thesaurus-keywords/", "filter%5Baccess%5D=public"),
+            ("/api/v4/group-categories/", "filter%5Bowners-only%5D=true"),
+            ("/api/v4/licenses/", "filter%5Bbbox%5D=0%2C0%2C1%2C1"),
+            ("/api/v4/restriction-code-types/", "filter%5Bresource-type%5D=dataset"),
+            ("/api/v4/spatial-representation-types/", "filter%5Bresource-type%5D=dataset"),
             ("/api/v4/styles/", "filter%5Bbbox%5D=0%2C0%2C1%2C1"),
             ("/api/v4/assets/", "filter%5Bbbox%5D=0%2C0%2C1%2C1"),
+            ("/api/v4/executions/", "filter%5Bbbox%5D=0%2C0%2C1%2C1"),
+            ("/api/v4/facets/?include-topics=true", "filter%5Bstatus%5D=active"),
+            ("/api/v4/harvesters/", "filter%5Bresource-type%5D=dataset"),
+            ("/api/v4/harvesting-sessions/", "filter%5Bname%5D=synthetic"),
+            ("/api/v4/management/jobs/", "filter%5Bbbox%5D=0%2C0%2C1%2C1"),
+            ("/api/v4/metadata/options/resources/", "filter%5Bstatus%5D=active"),
             ("/api/v4/maps/", "filter%5Balternate%5D=synthetic"),
             ("/api/v4/documents/", "filter%5Balternates%5D=synthetic"),
             ("/api/v4/geoapps/", "filter%5Balternate%5D=synthetic"),
@@ -420,7 +434,9 @@ class OpenAPIDocumentationTests(SimpleTestCase):
             ("/api/v4/geoapps/", "filter%5Bresource-type%5D=geoapp"),
         ):
             with self.subTest(path=path, query=query):
-                response = self.get_api(f"{path}?{query}")
+                path, *query_prefix = path.split("?", 1)
+                query_string = "&".join([*query_prefix, query])
+                response = self.get_api(f"{path}?{query_string}")
                 self.assertEqual(response.status_code, 400)
                 self.assertIn("errors", response.json())
 
