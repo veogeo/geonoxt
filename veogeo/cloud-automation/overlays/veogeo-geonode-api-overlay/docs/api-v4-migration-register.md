@@ -8,6 +8,21 @@ cutover status are recorded here.
 
 ## Latest audit and handoff
 
+**Actualización (2026-12-31):** MapStore PR
+[#48](https://github.com/veogeo/geonoxt-mapstore-client/pull/48) se integró en
+`apiv4` como `f8e78c3a46d6ef75b06205a2bc20af86686922db`; la wheel publicada por
+el run
+[`52874348026`](https://github.com/veogeo/geonoxt-mapstore-client/actions/runs/52874348026)
+es `mapstore-client-5.1.0.dev0-f8e78c3a46d6`, SHA-256
+`e7c32e6d143d8c3da12ecfcdd662a35437696445c9a3daf66f17217c3d5c06c1`. Pasaron
+lint, pruebas, compilación y publicación. GeoNoXT PR #470 fija este artefacto y
+homologa el alcance de filtros: `users` no tiene `bbox`; `alternate(s)` se
+retira de mapas, documentos y GeoApps; OpenAPI, discovery y runtime comparten
+los conjuntos por colección. Las pruebas runtime exigen JSON:API 400 para
+filtros fuera de alcance y el contrato compara los conjuntos publicados entre
+OpenAPI y discovery. PR #470 sigue pendiente de CI con el nuevo pin y de
+aceptación sintética pos-merge; no se declara despliegue de ese candidato.
+
 **Estado actual (2026-12-30):** el destino de esta migración es `apiv4` en
 GeoNoXT, MapStore y GeoServer Cloud. MapStore PR
 [#46](https://github.com/veogeo/geonoxt-mapstore-client/pull/46) quedó mergeado

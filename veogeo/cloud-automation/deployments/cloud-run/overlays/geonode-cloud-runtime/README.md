@@ -126,18 +126,19 @@ updates that assertion and adds `geonoxt.tests.test_dependency_contracts` to
 the pre-merge image suite; candidate acceptance and deployed route verification
 remain pending.
 
-Selected APIV4 MapStore wheel for the next GeoNoXT image (2026-12-30): client
-PR #46 merged on `apiv4` as `bd89437c03a782ce29e4fc8c2d6c69cb1c94ee1a`.
-Actions run `52814047575` published release
-`mapstore-client-5.1.0.dev0-bd89437c03a7`, SHA-256
-`2b526b0270814819695332e94c7a0e4fe9170feae58be5a64ad3dc0c2254d725`. The
-wheel was downloaded and independently hashed; both GeoNoXT locks and the
-Dockerfile now pin the exact same commit and checksum. GeoServer Cloud's
-`apiv4` commit `9948204e1e3c9db1c3e12b316611e5b219b7db70` passed Actions run
-`52195949483`; all eight service image digests are in the runtime lock. The
-GeoNoXT APIV4 PR, candidate image build, Cloud Run deployment and post-deploy
-acceptance are still pending. The previous MapStore wheel from `cn-vg` was
-reverted from that branch and is no longer selected by this lock.
+Selected APIV4 MapStore wheel for the next GeoNoXT image (2026-12-31): client
+PR #48 merged on `apiv4` as `f8e78c3a46d6ef75b06205a2bc20af86686922db`.
+Actions run `52874348026` published release
+`mapstore-client-5.1.0.dev0-f8e78c3a46d6`, SHA-256
+`e7c32e6d143d8c3da12ecfcdd662a35437696445c9a3daf66f17217c3d5c06c1`. The
+client lint, unit tests, production compile and wheel build passed; both
+GeoNoXT locks, `pyproject.toml`, the Dockerfile and the maintained dependency
+patch pin this exact artifact. GeoServer Cloud's `apiv4` commit
+`9948204e1e3c9db1c3e12b316611e5b219b7db70` passed Actions run `52195949483`;
+all eight service image digests are in the runtime lock. GeoNoXT PR #470
+contains the filter-scope audit and this wheel pin; its CI and post-merge
+Cloud Run acceptance remain pending. The previous MapStore migration from
+`cn-vg` remains reverted there.
 
 Previous Cloud Run deployment (2026-12-14): GeoNoXT source
 `e78e8e5c16d439194415bc30dfc1463e7d350fee` was rebuilt locally and deployed as

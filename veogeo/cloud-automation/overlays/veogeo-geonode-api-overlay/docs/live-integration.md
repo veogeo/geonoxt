@@ -141,3 +141,23 @@ imágenes además de las revisiones y parches activos.
   contenedor ni volumen del proyecto. La validación integral sintética queda
   para el workflow APIV4 autenticado, que construye el candidato y corre las
   pruebas de Cloud Run/Chrome después del merge.
+
+## Filtros por colección y wheel MapStore (2026-12-31)
+
+- MapStore PR #48 se integró en `apiv4` como
+  `f8e78c3a46d6ef75b06205a2bc20af86686922db`. Su workflow de publicación
+  [`52874348026`](https://github.com/veogeo/geonoxt-mapstore-client/actions/runs/52874348026)
+  pasó lint, pruebas unitarias, compilación y build de wheel. El artefacto
+  publicado es `mapstore-client-5.1.0.dev0-f8e78c3a46d6`, SHA-256
+  `e7c32e6d143d8c3da12ecfcdd662a35437696445c9a3daf66f17217c3d5c06c1`.
+- El cliente normaliza JSON:API con un adaptador común y valida filtros con
+  allowlists por colección. `users` excluye `bbox`; `alternate(s)` sólo se
+  permite en `resources` y `datasets`; `groups` y `executions` tienen sus
+  propios parámetros. Sus pruebas de cliente cubren esos rechazos.
+- GeoNoXT PR #470 centraliza el conjunto de filtros de recursos para runtime,
+  OpenAPI y discovery; compara el contrato de cada subtipo con esa misma
+  función y rechaza parámetros de otro ámbito con error JSON:API 400. La
+  prueba de contrato anterior pasó; el nuevo commit de refactor y pin de la
+  wheel está ejecutando CI. No se afirma validación de runtime desplegada:
+  el PR del servidor no se ha integrado y la aceptación sintética de Cloud Run
+  corre sólo al integrar el PR en `apiv4`.
