@@ -179,6 +179,16 @@ class V4EquivalencesTests(SimpleTestCase):
             ResourceView(resource_kind="geoapp").get_queryset(request)
         prefetched.filter.assert_called_once_with(polymorphic_ctype__model__in={"geoapp", "geostory"})
 
+    def test_authenticated_collection_filters_reject_foreign_domain_filters(self):
+        for path in (
+            "/api/v4/executions/?filter%5Bbbox%5D=0%2C0%2C1%2C1",
+            "/api/v4/harvesters/?filter%5Bresource-type%5D=dataset",
+        ):
+            with self.subTest(path=path):
+                response = self.call("get", path)
+                self.assertEqual(response.status_code, 400)
+                self.assertIn("errors", response.data)
+
     def test_resource_kind_aliases_are_shared_across_related_resource_filters(self):
         from veogeo_geonode_api.query import normalize_resource_kind
 
