@@ -26,7 +26,7 @@ urlpatterns = [
 schema_contracts = {
     "users": resource_contract(
         "users", "username first-name last-name full-name avatar-url profile-url current-user resource-count dataset-count "
-        "map-count document-count geoapp-count email is-staff is-superuser",
+        "map-count document-count geoapp-count service-count email is-staff is-superuser",
         filters=USER_FILTERS,
         sort=UserView.ordering_fields, writable=("email", "first-name", "last-name", "password", "is-staff", "is-superuser"),
         page_size=DEFAULT_PAGE_SIZE,

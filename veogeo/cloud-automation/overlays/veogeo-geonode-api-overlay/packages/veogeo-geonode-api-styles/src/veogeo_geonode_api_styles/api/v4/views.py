@@ -13,6 +13,14 @@ from veogeo_geonode_api.parameters import DEFAULT_PAGE_SIZE as PAGE_SIZE, parse_
 from veogeo_geonode_api.query import IDS_FILTER, filter_ids, positive_id
 
 STYLE_FILTERS = frozenset({"ids", "id", "title", "name", "layer", "dataset"})
+STYLE_FILTER_DESCRIPTIONS = {
+    "ids": "Comma-separated positive numeric style IDs.",
+    "id": "Exact positive numeric style ID.",
+    "title": "Case-insensitive substring of the SLD title.",
+    "name": "Case-insensitive substring of the style name.",
+    "layer": "Exact positive numeric ID of an associated visible dataset.",
+    "dataset": "Alias for layer; exact positive numeric ID of an associated visible dataset.",
+}
 
 
 class StyleView(JSONAPIErrorMixin, APIView):
@@ -21,6 +29,7 @@ class StyleView(JSONAPIErrorMixin, APIView):
     permission_classes = [AllowAny]
     renderer_classes = [JSONAPIRenderer]
     openapi_filter_fields = STYLE_FILTERS
+    openapi_filter_descriptions = STYLE_FILTER_DESCRIPTIONS
     collection = True
 
     def get_openapi_filter_fields(self):

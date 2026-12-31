@@ -48,7 +48,7 @@ schema_contracts = {
         (RegionView, "code name parent-id bbox-x0 bbox-x1 bbox-y0 bbox-y1 srid count"),
         (HierarchicalKeywordView, "name slug path depth numchild count"),
         (ThesaurusKeywordView, "about alt-label label label-id image thesaurus-identifier thesaurus-title thesaurus-uri i18n count"),
-        (GroupCategoryView, "name slug description"),
+        (GroupCategoryView, "name slug description group-count resource-counts detail-url"),
         (LicenseView, "identifier name name-long abbreviation description url"),
         (RestrictionCodeTypeView, "identifier description gn-description is-choice"),
         (SpatialRepresentationTypeView, "identifier description gn-description is-choice"),

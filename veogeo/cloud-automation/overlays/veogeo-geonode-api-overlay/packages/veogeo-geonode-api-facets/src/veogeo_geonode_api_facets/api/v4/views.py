@@ -14,7 +14,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 from veogeo_geonode_api.http import JSONAPIErrorMixin, JSONAPIRenderer
 from veogeo_geonode_api.parameters import DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE, filter_parameters, pagination_parameters, parse_boolean, parse_page, validate_query_parameters
-from veogeo_geonode_api_resources.api.v4.views import FILTERS, ResourceView
+from veogeo_geonode_api_resources.api.v4.views import FILTERS, RESOURCE_FILTER_DESCRIPTIONS, ResourceView
 
 MAX_FACET_PAGE_SIZE = MAX_PAGE_SIZE
 
@@ -119,11 +119,11 @@ class FacetViewBase(JSONAPIErrorMixin, APIView):
 
 class FacetCollectionView(FacetViewBase):
     @extend_schema(parameters=[
-        OpenApiParameter("include-topics", OpenApiTypes.BOOL, description="Include the first 25 topics for each facet."),
+        OpenApiParameter("include-topics", OpenApiTypes.BOOL, description="Include the first 25 topics for each facet. Resource filters require this to be true."),
         OpenApiParameter("include-config", OpenApiTypes.BOOL, description="Include each provider's configuration in resource meta."),
         OpenApiParameter("include-links", OpenApiTypes.BOOL, description="Include links to each facet detail endpoint."),
         OpenApiParameter("lang", OpenApiTypes.STR, description="Language code used for provider labels."),
-        *filter_parameters(FILTERS),
+        *filter_parameters(FILTERS, RESOURCE_FILTER_DESCRIPTIONS),
     ])
     def get(self, request):
         self._validate_parameters(request, {"include-topics", "include-config", "include-links", "lang"})
@@ -160,7 +160,7 @@ class FacetDetailView(FacetViewBase):
         OpenApiParameter("key", OpenApiTypes.STR, many=True, description="Include a topic by key; may be repeated."),
         OpenApiParameter("topic-contains", OpenApiTypes.STR, description="Filter topic labels by substring."),
         OpenApiParameter("include-config", OpenApiTypes.BOOL, description="Include provider configuration in resource meta."),
-        *filter_parameters(FILTERS),
+        *filter_parameters(FILTERS, RESOURCE_FILTER_DESCRIPTIONS),
     ])
     def get(self, request, facet):
         self._validate_parameters(request, {

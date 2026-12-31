@@ -36,7 +36,16 @@ from veogeo_geonode_api.parameters import (
     sort_parameter,
     validate_query_parameters,
 )
-from veogeo_geonode_api.query import csv_values, filter_ids, parse_sort_fields, positive_id
+from veogeo_geonode_api.query import (
+    RESOURCE_KIND_ALIASES,
+    RESOURCE_KIND_ERROR,
+    csv_values,
+    filter_ids,
+    normalize_resource_kind,
+    parse_sort_fields,
+    positive_id,
+    resource_kind_model_names,
+)
 
 from geonode.assets.handlers import asset_handler_registry
 from geonode.assets.models import Asset
@@ -53,22 +62,72 @@ from geonode.utils import UnsafeXMLError, assert_safe_xml, get_supported_dataset
 from veogeo_geonode_storages import InvalidStorageRef, StorageObjectNotFound, StorageRef, storage_access
 
 logger = logging.getLogger(__name__)
-MODEL_KIND = {"dataset": "dataset", "layer": "dataset", "map": "map", "document": "document", "geoapp": "geoapp", "service": "service"}
+MODEL_KIND = RESOURCE_KIND_ALIASES
+RESOURCE_FILTER_DESCRIPTIONS = {
+    "id": "Exact positive numeric resource ID.",
+    "ids": "Comma-separated positive numeric resource IDs; values combine with the other filters using AND.",
+    "exclude-ids": "Comma-separated positive numeric resource IDs to omit.",
+    "owner-ids": "Comma-separated positive user IDs; select resources owned by any listed user.",
+    "categories": "Comma-separated exact category identifiers; a resource may match any listed category.",
+    "keywords": "Comma-separated exact keyword slugs or case-insensitive names; a resource may match any listed keyword.",
+    "regions": "Comma-separated exact region codes; a resource may match any listed region.",
+    "uuid": "Exact resource UUID.",
+    "alternate": "Exact, case-sensitive dataset alternate, including its workspace when present.",
+    "alternates": "Comma-separated exact, case-sensitive dataset alternates; a resource may match any listed value.",
+    "title": "Case-insensitive substring of the resource title.",
+    "owner": "Exact owner username.",
+    "category": "Exact category identifier.",
+    "group": "Exact GroupProfile slug.",
+    "resource-type": "Exact polymorphic resource kind: dataset, map, document, geoapp, or service; layer aliases dataset.",
+    "resource-types": "Comma-separated polymorphic resource kinds from resource-type; layer aliases dataset.",
+    "application-type": "Exact GeoNode application type stored on the resource; exposed as attributes.application-type.",
+    "application-types": "Comma-separated GeoNode application types stored on the resource.",
+    "subtype": "Exact resource subtype, compared without case sensitivity.",
+    "subtypes": "Comma-separated resource subtypes, compared without case sensitivity; a resource may match any listed value.",
+    "keyword": "Exact hierarchical keyword slug or case-insensitive name.",
+    "keyword-all": "Comma-separated hierarchical keyword slugs or names; a resource must match every listed term (1–20 terms).",
+    "thesaurus-keyword": "Exact ThesaurusKeyword.about URI.",
+    "region": "Exact region code.",
+    "published": "Strict boolean for ResourceBase.is_published.",
+    "approved": "Strict boolean for ResourceBase.is_approved.",
+    "featured": "Strict boolean for ResourceBase.featured.",
+    "advertised": "Strict boolean for ResourceBase.advertised.",
+    "favorite": "Strict boolean for the caller's favorite state; anonymous true returns no rows.",
+    "search": "Case-insensitive substring in title or abstract.",
+    "bbox": "WGS84 extent intersection in west,south,east,north degrees; west greater than east crosses the antimeridian.",
+    "metadata-only": "true selects metadata-only resources, false selects regular resources, and any opts into the detail visibility rules.",
+}
 FILTERS = frozenset({
     "id", "ids", "exclude-ids", "owner-ids", "categories", "keywords", "regions",
-    "uuid", "alternate", "alternates", "title", "owner", "category", "group", "type",
-    "resource-type", "resource-types", "subtype", "subtypes",
+    "uuid", "alternate", "alternates", "title", "owner", "category", "group",
+    "resource-type", "resource-types", "application-type", "application-types", "subtype", "subtypes",
     "keyword", "keyword-all", "thesaurus-keyword", "region", "published", "approved", "featured", "advertised",
     "favorite", "search", "bbox", "metadata-only",
 })
-DATASET_ONLY_FILTERS = frozenset({"alternate", "alternates"})
+RESOURCE_FILTER_EXCLUSIONS = {
+    # The route already fixes the polymorphic model kind. Dataset and document
+    # subtypes and GeoApp application types remain useful within those routes.
+    "dataset": frozenset({"resource-type", "resource-types", "application-type", "application-types"}),
+    "map": frozenset({
+        "alternate", "alternates", "resource-type", "resource-types", "application-type", "application-types",
+        "subtype", "subtypes",
+    }),
+    "document": frozenset({"alternate", "alternates", "resource-type", "resource-types", "application-type", "application-types"}),
+    "geoapp": frozenset({
+        "alternate", "alternates", "resource-type", "resource-types", "subtype", "subtypes",
+    }),
+}
 
 
 def resource_filter_fields(resource_kind=None):
-    """Return the shared filter contract for a resource collection scope."""
-    if resource_kind in {None, "dataset"}:
+    """Return the resource filters that can narrow the selected collection."""
+    if resource_kind is None:
         return FILTERS
-    return FILTERS - DATASET_ONLY_FILTERS
+    try:
+        excluded = RESOURCE_FILTER_EXCLUSIONS[resource_kind]
+    except KeyError as error:
+        raise ValueError(f"Unknown resource collection kind: {resource_kind}") from error
+    return FILTERS - excluded
 
 
 def _resource_identifier_query(value):
@@ -116,6 +175,7 @@ class ResourceView(JSONAPIErrorMixin, APIView):
     }
     ordering_fields = {"created", "last-updated", "title", "popular-count", "share-count", "date"}
     openapi_filter_fields = FILTERS
+    openapi_filter_descriptions = RESOURCE_FILTER_DESCRIPTIONS
     openapi_sort_fields = ordering_fields
     openapi_sort_default = "-created"
 
@@ -150,13 +210,28 @@ class ResourceView(JSONAPIErrorMixin, APIView):
             "spatial_representation_type", "polymorphic_ctype"
         ).prefetch_related("keywords", "tkeywords", "regions")
         if self.resource_kind:
-            queryset = queryset.filter(polymorphic_ctype__model=self.resource_kind)
+            queryset = queryset.filter(
+                polymorphic_ctype__model__in=resource_kind_model_names(self.resource_kind)
+            )
         return queryset
 
     @staticmethod
     def _kind(instance):
-        name = instance.polymorphic_ctype.model
-        return MODEL_KIND.get(name, name)
+        content_type = instance.polymorphic_ctype
+        name = content_type.model
+        kind = MODEL_KIND.get(name)
+        if kind:
+            return kind
+        model_class = getattr(content_type, "model_class", lambda: None)()
+        if model_class is not None:
+            from geonode.geoapps.models import GeoApp
+
+            try:
+                if issubclass(model_class, GeoApp):
+                    return "geoapp"
+            except TypeError:
+                pass
+        return name
 
     def filter_queryset(self, request, *, ignore_filters=(), detail=False):
         params = request.query_params
@@ -222,17 +297,29 @@ class ResourceView(JSONAPIErrorMixin, APIView):
                 queryset = queryset.filter(category__identifier__in=csv_values(params, key))
             elif name == "group":
                 queryset = queryset.filter(group__groupprofile__slug=value)
-            elif name == "type":
-                requested_kinds = [token.strip().lower() for token in value.split(",")]
-                allowed_kinds = {"dataset", "layer", "map", "document", "geoapp", "service"}
-                if not requested_kinds or any(kind not in allowed_kinds for kind in requested_kinds):
-                    raise ValidationError({key: "Supported values: dataset, map, document, geoapp, service (layer is a dataset alias)."})
-                kinds = list(dict.fromkeys(MODEL_KIND[token] for token in requested_kinds))
-                queryset = queryset.filter(polymorphic_ctype__model__in=kinds)
             elif name == "resource-type":
-                queryset = queryset.filter(resource_type=value)
+                try:
+                    kind = normalize_resource_kind(value)
+                except ValueError as error:
+                    raise ValidationError({key: str(error)}) from error
+                queryset = queryset.filter(polymorphic_ctype__model__in=resource_kind_model_names(kind))
             elif name == "resource-types":
-                queryset = queryset.filter(resource_type__in=csv_values(params, key))
+                try:
+                    kinds = {
+                        model_name
+                        for token in csv_values(params, key)
+                        for model_name in resource_kind_model_names(normalize_resource_kind(token))
+                    }
+                except ValueError as error:
+                    raise ValidationError({key: str(error)}) from error
+                queryset = queryset.filter(polymorphic_ctype__model__in=sorted(kinds))
+            elif name == "application-type":
+                if not value or len(value) > 1024 or "\x00" in value:
+                    raise ValidationError({key: "Use one nonempty application type of at most 1024 characters."})
+                queryset = queryset.filter(resource_type=value)
+            elif name == "application-types":
+                application_types = csv_values(params, key, max_length=1024)
+                queryset = queryset.filter(resource_type__in=application_types)
             elif name == "subtype":
                 queryset = queryset.filter(subtype__iexact=value)
             elif name == "subtypes":
@@ -1162,10 +1249,11 @@ class LinkedResourcesView(JSONAPIErrorMixin, APIView):
 
     @extend_schema(parameters=[
         *filter_parameters(FILTERS | {"direction"}, {
+            **RESOURCE_FILTER_DESCRIPTIONS,
             "direction": "Relationship direction: outgoing (default) or incoming.",
-            "ids": "Comma-separated positive resource IDs.",
         }),
         sort_parameter(ResourceView.ordering_fields, default="-created"),
+        *pagination_parameters(),
         OpenApiParameter("fields[resources]", str, description="Comma-separated resource attributes and relationships to include."),
         OpenApiParameter("preset", str, description="Named resource field preset."),
     ])
@@ -1180,9 +1268,29 @@ class LinkedResourcesView(JSONAPIErrorMixin, APIView):
         linked_ids = links.values(field) if hasattr(links, "values") else [getattr(link, field) for link in links]
         view = ResourceView()
         visible = view.filter_queryset(request, ignore_filters={"direction"}).filter(pk__in=linked_ids)
+        number, size = parse_page(request.query_params, default_size=PAGE_SIZE)
+        total = visible.count()
+        items = list(visible[(number - 1) * size:number * size])
+        pages = max(1, (total + size - 1) // size)
+        base = {
+            key: value for key, value in request.query_params.items()
+            if key not in {"page[number]", "page[size]"}
+        }
+
+        def page_link(page):
+            return request.build_absolute_uri(request.path + "?" + urlencode({
+                **base, "page[number]": page, "page[size]": size,
+            }))
+
         return Response({
             "jsonapi": {"version": "1.1"},
-            "data": [ResourceView().serialize(request, item) for item in visible],
+            "links": {
+                "self": request.build_absolute_uri(), "first": page_link(1), "last": page_link(pages),
+                "prev": page_link(number - 1) if number > 1 else None,
+                "next": page_link(number + 1) if number < pages else None,
+            },
+            "data": [view.serialize(request, item) for item in items],
+            "meta": {"page": {"number": number, "size": size, "total": total, "pages": pages}},
         })
 
     def _change(self, request, pk, *, remove):
@@ -1462,8 +1570,8 @@ class FavoriteListView(JSONAPIErrorMixin, APIView):
     renderer_classes = [JSONAPIRenderer]
 
     @extend_schema(parameters=[
-        *filter_parameters(FILTERS | {"favorite"}, {
-            "favorite": "Only true is accepted by this current user's favorites collection.",
+        *filter_parameters(FILTERS - {"favorite"}, {
+            **RESOURCE_FILTER_DESCRIPTIONS,
             "ids": "Comma-separated positive resource IDs.",
         }),
         sort_parameter(ResourceView.ordering_fields, default="-created"),
@@ -1474,9 +1582,8 @@ class FavoriteListView(JSONAPIErrorMixin, APIView):
     def get(self, request):
         from geonode.favorite.models import Favorite
 
-        favorite_filter = request.query_params.get("filter[favorite]")
-        if favorite_filter is not None and favorite_filter.lower() != "true":
-            raise ValidationError({"filter[favorite]": "The favorites collection only supports true."})
+        if "filter[favorite]" in request.query_params:
+            raise ValidationError({"filter[favorite]": "The favorites collection already contains only favorites."})
         resource_view = ResourceView()
         queryset = resource_view.filter_queryset(request)
         content_type_models = set(

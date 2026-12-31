@@ -391,9 +391,18 @@ class MetadataOptionsView(JSONAPIErrorMixin, APIView):
         OpenApiParameter("filter[search]", OpenApiTypes.STR, description="Canonical case-insensitive option label search."),
         OpenApiParameter("q", OpenApiTypes.STR, description="Case-insensitive option label search."),
         *pagination_parameters(),
-        OpenApiParameter("thesaurus", OpenApiTypes.STR, description="Required for thesaurus-keywords options."),
-        OpenApiParameter("sysid", OpenApiTypes.STR, description="Legacy alias for thesaurus."),
-        OpenApiParameter("exclude", OpenApiTypes.INT, description="Positive resource ID to exclude for resources options."),
+        OpenApiParameter(
+            "thesaurus", OpenApiTypes.STR,
+            description="Required and accepted only when kind=thesaurus-keywords; use the thesaurus identifier or ID.",
+        ),
+        OpenApiParameter(
+            "sysid", OpenApiTypes.STR,
+            description="Legacy alias for thesaurus; accepted only when kind=thesaurus-keywords.",
+        ),
+        OpenApiParameter(
+            "exclude", OpenApiTypes.INT,
+            description="Positive resource ID to exclude; accepted only when kind=resources.",
+        ),
     ])
     def get(self, request, kind):
         if kind not in self.supported:

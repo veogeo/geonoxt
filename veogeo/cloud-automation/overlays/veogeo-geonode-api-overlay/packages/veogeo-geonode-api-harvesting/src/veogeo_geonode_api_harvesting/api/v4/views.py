@@ -17,6 +17,7 @@ from veogeo_geonode_api.query import parse_sort_fields, positive_id
 
 PAGE_SIZE = DEFAULT_PAGE_SIZE
 HARVESTER_FILTERS = frozenset({"name", "status"})
+HARVESTER_STATUS_VALUES = tuple(value for value, _label in models.Harvester.STATUS_CHOICES)
 SESSION_FILTERS = frozenset({"harvester"})
 HARVESTER_FIELDS = {
     "name": "name",
@@ -156,7 +157,7 @@ class HarvesterView(HarvestingBaseView):
     @extend_schema(parameters=[
         *filter_parameters(HARVESTER_FILTERS, {
             "name": "Case-insensitive substring of the harvester name.",
-            "status": "Exact harvester status value.",
+            "status": "Exact harvester status value: " + ", ".join(HARVESTER_STATUS_VALUES) + ".",
         }),
         *pagination_parameters(),
     ])
@@ -177,7 +178,12 @@ class HarvesterView(HarvestingBaseView):
         if "filter[name]" in request.query_params:
             queryset = queryset.filter(name__icontains=request.query_params["filter[name]"])
         if "filter[status]" in request.query_params:
-            queryset = queryset.filter(status=request.query_params["filter[status]"])
+            status = request.query_params["filter[status]"]
+            if status not in HARVESTER_STATUS_VALUES:
+                raise ValidationError({
+                    "filter[status]": "Use one of the harvester status values listed in the API schema."
+                })
+            queryset = queryset.filter(status=status)
         rows, links, page = self._page(request, queryset)
         return Response({"jsonapi": {"version": "1.1"}, "links": links,
                          "data": [self._serialize(request, item, brief=True) for item in rows],

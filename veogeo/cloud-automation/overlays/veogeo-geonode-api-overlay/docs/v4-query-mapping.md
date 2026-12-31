@@ -18,19 +18,20 @@ No se interpretan Tastypie `__in` / `__icontains`, Dynamic REST
 Los filtros se declaran y validan en la colección que los usa. OpenAPI, el
 endpoint `/{colección}/schema/` y la validación de la vista deben coincidir;
 un parámetro fuera del contrato devuelve JSON:API `400` antes de consultar
-datos. La prueba del contrato recorre todas las colecciones registradas que
+datos una vez superados los controles de autenticación y autorización del
+endpoint. La prueba del contrato recorre todas las colecciones registradas que
 declaran filtros y compara sus nombres en OpenAPI y discovery.
 
 | Colección | Ámbito de filtro | Ejemplos que no se aceptan |
 | --- | --- | --- |
-| `/users/` | Identidad, exclusiones, username, grupo y búsqueda. `resource-type` y `resource-title` limitan los conteos visibles; con `owners-only=true` también acotan qué usuarios aparecen. | `filter[bbox]`: bbox pertenece a la extensión de recursos, no a usuarios. |
-| `/groups/` | GroupProfile: IDs canónicos, IDs de `auth.Group`, slug, título, acceso y categorías. | Filtros de extensión, assets o ejecuciones. |
-| Catálogos (`categories`, `regions`, `keywords`, `thesaurus-keywords`, `group-categories`, `licenses` y tipos de referencia) | Campos del modelo correspondiente. Los filtros `with-resources`, `resource-type` y `resource-title` sólo se publican donde hay relación y conteo de recursos. | `bbox`: los campos bbox de `regions` describen la región; no convierten esa colección en una búsqueda espacial de recursos. |
-| `/resources/`, `/datasets/`, `/maps/`, `/documents/`, `/geoapps/` | Campos compartidos de `ResourceBase`; `bbox` filtra la extensión espacial. `alternate` y `alternates` se publican en `/resources/` y `/datasets/`, donde la semántica restringe resultados a datasets. | `alternate` / `alternates` en `/maps/`, `/documents/` y `/geoapps/`. |
-| `/styles/` | Identidad, título, nombre y asociación a dataset visible (`layer` / `dataset`). | `bbox` y filtros de metadatos de recursos. |
-| `/assets/` | IDs, título y tipo del asset, dentro del alcance de permisos del caller. | `bbox`, categoría o tipo polimórfico de recurso. |
-| `/executions/` | ID del recurso asociado y acción de ejecución; sólo filas visibles para el solicitante. | `bbox`, estilo o categoría. |
-| `/facets/` y `/facets/{name}/` | Los filtros de recursos se aplican al conjunto de recursos usado por el proveedor. En `/facets/` se requiere `include-topics=true` para aplicar filtros. | Filtros de usuario, grupo o estilo. |
+| `/users/` | Identidad, exclusiones, username, grupo y búsqueda. `resource-type` y `resource-title` acotan conteos y, con `owners-only=true`, también los usuarios que aparecen. Acepta `service`; `layer` se normaliza a `dataset`. | Filtros de relaciones espaciales, categorías o assets. |
+| `/groups/` | GroupProfile: sus IDs, IDs separados de `auth.Group`, slug, título exacto, acceso entre sus opciones y categorías. `search` busca subcadenas en título o slug. | Extensión, metadata de recursos, assets o ejecuciones. |
+| Catálogos (`categories`, `regions`, `keywords`, `thesaurus-keywords`, `group-categories`, `licenses` y tipos de referencia) | Campos del modelo correspondiente. `with-resources`, `resource-type` y `resource-title` sólo aparecen donde hay relaciones y conteo; esos dos últimos acotan los recursos contados, no el texto del catálogo. `service` es un tipo válido y `layer` equivale a `dataset`. | Filtros de identidad, bbox o assets que no existan en el modelo listado. Los campos bbox de `regions` describen la región y no activan una búsqueda espacial de recursos. |
+| `/resources/`, `/datasets/`, `/maps/`, `/documents/`, `/geoapps/` | Comparten filtros de metadatos y extensión. `resources` admite kind (`resource-type(s)`), application type (`application-type(s)`), subtype y alternate; `datasets` admite subtype y alternate; `documents` admite subtype; `geoapps` admite application type. | Cada ruta tipada rechaza filtros que repiten el tipo fijado por su path; maps no aceptan `subtype`, documentos/GeoApps no aceptan `alternate`. |
+| `/styles/` | Identidad, título, nombre y asociación a dataset visible (`layer` / `dataset`, alias del mismo ID numérico). | `bbox` y filtros de metadata que no existen en Style. |
+| `/assets/` | IDs, título y `Asset.type` exacto, dentro del alcance de permisos del caller. | `bbox`, categoría o tipo polimórfico de recurso. |
+| `/executions/` | ID numérico del recurso asociado y acción exacta o lista de acciones; sólo filas del solicitante. | `bbox`, estilo o categoría. |
+| `/facets/` y `/facets/{name}/` | Los filtros de recursos se aplican al conjunto que consume el proveedor. En `/facets/` se requiere `include-topics=true` para aplicar filtros; el detalle siempre calcula topics sobre el conjunto filtrado. | Filtros de usuario, grupo o estilo. |
 
 Por ejemplo, `GET /users/?filter[bbox]=-100,19,-99,20` falla con `400`; el
 mismo filtro espacial sí se documenta para `/resources/`, porque allí se
@@ -48,7 +49,7 @@ una lista; cuando se admiten varias opciones se pasan en una sola clave.
 | `id`/`pk` individuales, `id__in` en Tastypie, `filter{pk}` en v2; identificador UUID | `filter[id]`, `filter[ids]=10,20`, `filter[uuid]` | PK individual, lista de PK o UUID exacto. Detalle acepta PK o UUID. No reutilizar una sintaxis de lista sin comprobar el proveedor. |
 | `title__icontains`, `filter{title.icontains}`; búsqueda libre | `filter[title]` o `filter[search]` | El primero busca una subcadena en título; el segundo une título **o** resumen, sin distinguir mayúsculas. Los proveedores de índice y la búsqueda avanzada legacy no se sustituyen con esto. |
 | Filtros por owner, category, group | `filter[owner]`, `filter[category]`, `filter[group]` | Usuario exacto por username, categoría por identifier, GroupProfile por slug a través de la relación FK. No son números de PK. |
-| Dataset/map/document/GeoApp/Service; `filter{resource_type.in}` | `filter[type]=dataset,map,service`, `filter[resource-type]=geostory`, `filter[resource-types]=geostory,dashboard` | `type` filtra el modelo polimórfico; acepta lista separada por comas y alias `layer`. Los servicios son `service`, no `geoapp`. `resource-type` filtra un valor exacto del campo de aplicación en BD, que la respuesta muestra como `application-type`. Para varios tipos de aplicación usar `resource-types`. |
+| Dataset/map/document/GeoApp/Service; `filter{resource_type}` / `filter{resource_type.in}` | Los filtros legacy `resource_type` pasan a `filter[application-type]` / `filter[application-types]`. Para el modelo polimórfico se usa `filter[resource-type]` / `filter[resource-types]`. | `resource-type` filtra el modelo polimórfico, normaliza subclases GeoApp al kind `geoapp` y acepta `layer` como alias de `dataset`. `application-type` filtra el campo GeoNode guardado y expuesto en `attributes.application-type` (por ejemplo `geostory`); `application-types` admite una lista separada por comas. En colecciones tipadas sólo se anuncian los filtros que pueden reducir ese conjunto: datasets admiten `subtype(s)` y `alternate(s)`, documents admiten `subtype(s)`, y GeoApps admiten `application-type(s)`. Maps no admiten filtros de tipo que su ruta ya fija. |
 | `filter{subtype}` / `filter{subtype.in}` | `filter[subtype]`, `filter[subtypes]=vector,raster` | Coincidencia exacta sin distinguir mayúsculas. |
 | `filter{alternate}`, `filter{alternate.in}` usados por MapStore | `filter[alternate]=ws:capa`, `filter[alternates]=ws:a,ws:b` | Comparación exacta y sensible a mayúsculas de `alternate`, con el workspace incluido. Devuelve sólo datasets visibles. Si hay varias coincidencias se devuelven en la colección. |
 | `keywords`, OR / AND | `filter[keyword]`, `filter[keyword-all]=a,b` | Slug exacto o nombre exacto sin distinguir mayúsculas. `keyword-all` hace un filtro por término (AND), 1–20 términos distintos; no hay OR general por lista de keywords. |
@@ -56,7 +57,7 @@ una lista; cuando se admiten varias opciones se pasan en una sola clave.
 | `extent` | `filter[bbox]=oeste,sur,este,norte` | WGS84 en grados, `ll_bbox_polygon__intersects` (PostGIS). Oeste mayor que este cruza el antimeridiano y se consulta con dos polígonos. No admite CRS arbitrario ni el arreglo legacy de múltiples extents. |
 | `metadata_only` | `filter[metadata-only]=true/false` | Elige conjuntos separados; sin filtro, la colección incluye ambos valores según los permisos de GeoNode, igual que v2. `any` pide explícitamente ambos conjuntos. El detalle admite ambos por defecto. |
 | `approved`, `published`, `featured`, `advertised` | `filter[approved]`, `filter[published]`, `filter[featured]`, `filter[advertised]` | Booleanos `true/false` sobre los respectivos campos. Los tres endpoints de listado legacy se consolidan en filtros. |
-| Favoritos | `/favorites/`, `filter[favorite]=true` | La colección requiere login y sólo admite `true`; `false` responde 400. También se combina con los demás filtros de recursos visibles. |
+| Favoritos | `filter[favorite]=true/false` en colecciones de recursos; `/favorites/` | El filtro se aplica donde la colección puede contener recursos favoritos y se combina con los demás filtros. `/favorites/` ya es la lista de favoritos, así que no acepta un filtro redundante `favorite`; requiere login. |
 | `sort[]`, `order_by` | `sort=-created,title` | Lista ordenada con `-` para descendente; restringida a `created,last-updated,title,popular-count,share-count,date`. Desempata por PK. |
 | `include[]`, `exclude[]`, `api_preset` | `fields[resources]=title,category,owner`, `preset=bare/basic` | Proyección de atributos y relaciones; se mantienen el ID y tipo JSON:API. No expande objetos relacionados. Un fieldset explícito tiene prioridad sobre el preset. |
 | `limit/offset`, `page/page_size` | `page[number]=1&page[size]=25` | Página base uno. Recursos admiten 1–100 registros por página. Un offset que no sea múltiplo del tamaño no se traduce exactamente. |
@@ -85,32 +86,32 @@ con `GET /groups/?filter[auth-group-ids]=10,20` y usa el `data[].id` devuelto
 para operar en v4. Para `group_profile/set/…` y para guardar nuevas referencias
 se usa el ID de `GroupProfile` directamente en `filter[ids]`.
 
-Los filtros `alternates`, `subtypes` y `resource-types` aceptan de 1 a 100
-valores separados por coma y respetan el límite de longitud del filtro. Usa
-`alternate` exacto para un nombre que contenga una coma literal.
+Los filtros `alternates`, `subtypes`, `resource-types` y `application-types`
+aceptan de 1 a 100 valores separados por coma y respetan el límite de longitud
+del filtro. Usa `alternate` exacto para un nombre que contenga una coma literal.
 
 ### Otras colecciones y acciones
 
 | Colección v4 | Consulta efectiva |
 | --- | --- |
 | `/groups/` | `filter[title]`, `filter[slug]`, `filter[access]` exactos; `filter[search]` busca subcadena en título o slug; `filter[category]=slug`, `filter[category-ids]=1,2` o `filter[category-slugs]=research,climate`. `sort=title,-created` admite campos separados por coma; por defecto ordena por `title`. No existe filtro por nombre del Django Group. GroupProfile privado sólo visible a miembro o superusuario. |
-| `/users/` (profiles / owners legacy) | `filter[username]` exacto; `filter[search]` OR de subcadena en username, nombre, apellidos; `filter[group]` por slug visible; `filter[owners-only]` restringe a dueños. `filter[resource-type]` y `filter[resource-title]` acotan los conteos de recursos visibles y, si `owners-only=true`, la lista de dueños. `sort=username,-date_joined` admite varios campos separados por coma. |
-| `/categories/` | `identifier`, `is-choice` exactos; `search` sobre identifier, gn_description, description; `sort=identifier,gn_description` según campo y dirección. |
+| `/users/` (profiles / owners legacy) | `filter[username]` exacto; `filter[search]` OR de subcadena en username, nombre y apellidos; `filter[group]` por slug visible; `filter[owners-only]` restringe a dueños. `filter[resource-type]` acepta `dataset/map/document/geoapp/service` (`layer` es alias de dataset) y `filter[resource-title]` limita por subcadena de título; ambos acotan conteos y, si `owners-only=true`, la lista de dueños. Los conteos por tipo incluyen `service-count` y no mezclan servicios con GeoApps. `sort=username,-date_joined` admite campos separados por coma. |
+| `/categories/` | `identifier`, `is-choice` exactos; `search` sobre identifier, gn_description, description; `sort=identifier,gn_description` según campo y dirección. `resource-type/title` sólo acotan conteos y `with-resources` filtra categorías por ese conjunto visible. |
 | `/regions/` | `code` y `parent` (PK) exactos, `name` subcadena, `search` sobre nombre/código; sort `name/code`. |
 | `/keywords/` | `slug` exacto, `name` subcadena; `search` sobre nombre/slug; sort `path/name/slug`. |
 | `/thesaurus-keywords/` | `id` PK exacta, `alt-label` subcadena, `thesaurus` identifier exacto; `search` sobre etiqueta y datos del tesauro; sort `alt_label/id`. |
-| `/group-categories/` | `slug` exacto, `name` subcadena, `search` sobre slug/nombre/descripción; sort `name/slug`. `group-count` cuenta GroupProfiles visibles; `resource-counts` agrupa recursos visibles por tipo y estado, sumando subtipos GeoApp en `geoapp` como el conteo legacy. |
+| `/group-categories/` | `slug` exacto, `name` subcadena, `search` sobre slug/nombre/descripción; sort `name/slug`. `group-count` cuenta GroupProfiles visibles; `resource-counts` agrupa recursos visibles por tipo y estado, suma subtipos GeoApp en `geoapp` y expone `service` por separado. |
 | `/licenses/` | `identifier` exacto, `name` subcadena, `search` sobre identifier/nombre/abreviatura/descripción; sort `name/identifier/abbreviation`. |
 | `/restriction-code-types/`, `/spatial-representation-types/` | `identifier` e `is-choice` exactos; `search` sobre identifier y descripciones; sort `identifier/gn_description`. |
-| Catálogos con conteo (categorías, regiones, keywords, thesaurus keywords y group-categories) | `filter[with-resources]=true/false` usa la relación con recursos visibles. `filter[resource-type]` (`dataset/map/document/geoapp`) y `filter[resource-title]` acotan ese conjunto, no hacen búsqueda sobre el catálogo en sí. |
-| `/styles/` | `id` exacto, `title/name` subcadena; `layer/dataset` alias de PK numérica del dataset. Sólo estilos visibles por sus datasets. |
+| Catálogos con conteo (categorías, regiones, keywords, thesaurus keywords y group-categories) | `filter[with-resources]=true/false` usa la relación con recursos visibles. `filter[resource-type]` (`dataset/map/document/geoapp/service`, con `layer` como alias) y `filter[resource-title]` acotan ese conjunto, no hacen búsqueda sobre el catálogo en sí. |
+| `/styles/` | `id` exacto, `title/name` subcadena; `layer/dataset` son alias para filtrar por el ID numérico de un dataset asociado. Sólo estilos visibles por sus datasets. |
 | `/facets/` y `/facets/{name}/` | Reusa los filtros de recursos para los conteos del proveedor. Colección: flags `include-topics/include-config/include-links`, `lang`; los filtros sólo aplican con `include-topics=true`. Detalle: `key` repetible, `topic-contains`, `lang`, `include-config`, página base uno de 25 por defecto y máximo 100. El adaptador convierte la página a un offset base cero al llamar al proveedor. |
-| `/resources/{id}/linked-resources/` | `filter[direction]=outgoing/incoming` (outgoing por defecto); aplica filtros de recursos y visibilidad al conjunto relacionado. |
+| `/resources/{id}/linked-resources/` | `filter[direction]=outgoing/incoming` (outgoing por defecto); aplica filtros de recursos y visibilidad al conjunto relacionado y pagina con `page[number]` / `page[size]` como `/resources/`. |
 | `/resources/{id}/configuration/` | Lee o actualiza el blob del subtipo con `resource-configurations`; requiere `view_resourcebase` o `change_resourcebase`. Es la ruta común para el `data` antiguo de datasets y documentos; maps/GeoApps mantienen alias tipados. |
 | `/assets/` | `filter[title]` subcadena, `filter[type]` tipo exacto. Colección por dueño salvo superusuario; detalle/descarga aplican sus propios permisos de recursos. |
 | `/executions/` | `filter[resource]` PK del recurso; sólo filas del solicitante. Detalle/estado incluyen excepción para superusuario. |
-| `/harvesters/`, `/harvesting-sessions/` | Harvesters: `filter[name]` subcadena, `filter[status]` exacto. Sesiones: `filter[harvester]` por PK. `/harvesters/{id}/harvestable-resources/` se acota por harvester del path. |
-| `/metadata/options/{kind}/` | `q` texto, `exclude` sólo para recursos, `thesaurus` (alias `sysid`) sólo para keywords de tesauro y paginación JSON:API base uno (25 por defecto, máximo 100). El total y los enlaces cubren todo el conjunto filtrado. El schema/instancia de metadatos usa `lang`. |
+| `/harvesters/`, `/harvesting-sessions/` | Harvesters: `filter[name]` subcadena y `filter[status]` exacto entre `ready`, `updating-harvestable-resources`, `aborting-update-harvestable-resources`, `harvesting-resources`, `aborting-harvesting-resources` o `checking-availability`. Sesiones: `filter[harvester]` por PK. `/harvesters/{id}/harvestable-resources/` se acota por harvester del path. |
+| `/metadata/options/{kind}/` | `q` o `filter[search]` buscan texto; si llegan ambos deben ser iguales. `exclude` sólo aplica a recursos; `thesaurus` (alias `sysid`) sólo aplica a keywords de tesauro. Paginación JSON:API base uno (25 por defecto, máximo 100); el total y los enlaces cubren todo el conjunto filtrado. El schema/instancia de metadatos usa `lang`. |
 | `/uploads/limits/{sizes,parallelism}/` | Paginación JSON:API base uno (25 por defecto, máximo 100); orden fijo por `slug`. |
 | `/management/jobs/` | `filter[command]` acepta la clave de una operación habilitada y filtra por comando, app y argumentos. Orden por fecha y PK descendentes. |
 | `/identity/users/` | Adaptador GeoServer: `page` base uno, grupos de 100. `/identity/users/{identifier}/` busca username exacto y recurre a email exacto. |
