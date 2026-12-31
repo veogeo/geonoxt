@@ -43,7 +43,7 @@ It does not accept Dynamic REST's `filter{field...}` syntax or Tastypie's
 | --- | --- | --- | --- |
 | Tastypie `/api/categories/`; Dynamic REST `/api/v2/categories/` | `/api/v4/categories/` | `id`, `identifier`, `description`, `gn_description`, `is_choice`, `fa_class`, `count` → same ID and `identifier`, `description`, `gn-description`, `is-choice`, `fa-class`, `count` | MapStore uses the v4 adapter. V4 count is always present; legacy Tastypie region-count setting only gated region count. Dynamic REST `with_resources` is supported but now permission-filtered. |
 | Tastypie `/api/regions/`; Dynamic REST `/api/v2/regions/` | `/api/v4/regions/` | `id`, `code`, `name`, parent and bbox fields, `srid`, `count` → same ID and `code`, `name`, `parent-id`, `bbox-x0`, `bbox-x1`, `bbox-y0`, `bbox-y1`, `srid`, `count` | MapStore uses the v4 adapter. Parent is exposed as an ID attribute rather than a nested relationship. |
-| Tastypie `/api/keywords/`; Dynamic REST `/api/v2/keywords/` | `/api/v4/keywords/` | `id`, `name`, `slug`, tree data and `count` → same ID and `name`, `slug`, `path`, `depth`, `numchild`, `count` | MapStore uses the v4 adapter. Dynamic REST previously omitted keywords without visible resource associations; v4 defaults to all taxonomy terms and supplies `count=0` when none are visible. Use `filter[with-resources]=true` for the old visible-term behavior. |
+| Tastypie `/api/keywords/`; Dynamic REST `/api/v2/keywords/` | `/api/v4/keywords/` | `id`, `name`, `slug`, tree data and `count` → same ID and `name`, `slug`, `path`, `depth`, `numchild`, `count` | MapStore uses the v4 adapter. V4 follows `resource_keywords_tree(request.user)`: it includes tagged nodes attached to resources visible to the requester and omits unused system terms. `resource-type` and `resource-title` scope the visible-resource counts; `with-resources` can then include or exclude terms with matches in that scoped set. |
 | Tastypie `/api/thesaurus/keywords/`; Dynamic REST `/api/v2/tkeywords/` | `/api/v4/thesaurus-keywords/` | `id`, `about`, `alt_label`, thesaurus identifier, localized label and i18n → same ID and `about`, `alt-label`, `label`, `label-id`, `image`, `thesaurus-identifier`, `thesaurus-title`, `thesaurus-uri`, `i18n`, `count` | MapStore uses v4 metadata options for autocomplete. Localized labels follow active Django language, falling back to `alt_label`. Other callers must adapt to the JSON:API shape. |
 | Tastypie `/api/groupcategory/` | `/api/v4/group-categories/` | `id`, `name`, `slug`, `description`, `member_count`, `resource_counts`, `detail_url` → same category IDs, `group-count`, `resource-counts`, and `detail-url` | GET list/detail includes visible `group-count` (the legacy `member_count` is a count of groups, not people), permission-filtered per-type `resource-counts`, and `detail-url`; GeoApp subtypes roll up into `geoapp` and services have a separate `service` bucket. Private groups and resources follow GeoNode visibility. |
 | Resource serializer/autocomplete license options | `/api/v4/licenses/` | `identifier`, `name`, `name_long`, `abbreviation`, `description`, `url` | GET list/detail is implemented. MapStore uses the `metadata/options/licenses/` projection for autocomplete; long license text stays outside list responses. |
@@ -54,11 +54,10 @@ It does not accept Dynamic REST's `filter{field...}` syntax or Tastypie's
 1. Categories and regions can use Dynamic REST's `with_resources` filter.
    V4 implements it against resources the caller can see, instead of using a
    raw relation-exists check that could disclose private associations.
-2. Keyword list behavior differed: Tastypie includes zero-count taxonomy
-   terms, while the current Dynamic REST view constructs its queryset from
-   terms attached to visible resources. V4 standardizes on the Tastypie-like
-   complete vocabulary with permission-filtered counts; the explicit
-   `filter[with-resources]` option preserves the narrower list when required.
+2. Keyword lists use GeoNode's visible-resource tree, including tagged nested
+   nodes while omitting unused system terms. Their counts are computed from
+   visible resources and can be further scoped with `resource-type` and
+   `resource-title`; `with-resources` filters the resulting association set.
 3. Thesaurus labels were localized by serializer logic. V4 keeps that behavior
    and prefetches labels to avoid a query per keyword.
 4. Catalog endpoints are installed as a root-mount plugin and are ordered

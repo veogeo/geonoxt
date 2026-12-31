@@ -100,15 +100,15 @@ if [[ -z "$api_address" ]]; then
   collect_browser_diagnostics
   exit 1
 fi
-api_base="http://${api_address}:8000"
+api_base="http://api:8000"
 printf 'Browser API endpoint: %s\n' "$api_base"
 if ! curl --fail --silent --show-error --max-time 5 --retry 30 --retry-connrefused \
-  --retry-delay 1 --retry-max-time 45 "$api_base/api/v4/" >/dev/null; then
-  printf 'The integration runner could not reach the API container address; collecting diagnostics.\n' >&2
+  --retry-delay 1 --retry-max-time 45 --resolve "api:8000:${api_address}" "$api_base/api/v4/" >/dev/null; then
+  printf 'The integration runner could not reach the API through its Compose alias; collecting diagnostics.\n' >&2
   collect_browser_diagnostics
   exit 1
 fi
-if ! V4_IT_API_BASE="$api_base" node "$here/group-browser-check.mjs"; then
+if ! V4_IT_API_BASE="$api_base" V4_IT_API_ADDRESS="$api_address" node "$here/group-browser-check.mjs"; then
   printf 'Group browser verification failed; collecting API and gateway diagnostics.\n' >&2
   collect_browser_diagnostics
   exit 1
