@@ -17,6 +17,10 @@ from provision import configure_datastore
 
 ensure_isolated(settings)
 django.setup()
+required_storage_aliases = {"default", "staticfiles", "datasets", "media", "legacy_assets"}
+assert required_storage_aliases.issubset(settings.STORAGES), (
+    f"The disposable integration must configure Django storage aliases: {sorted(required_storage_aliases)}"
+)
 
 from django.contrib.auth import get_user_model  # noqa: E402
 from django.contrib.auth.models import Group  # noqa: E402
