@@ -12,13 +12,15 @@ from veogeo_geonode_api.http import JSONAPIErrorMixin, JSONAPIRenderer
 from veogeo_geonode_api.parameters import DEFAULT_PAGE_SIZE as PAGE_SIZE, parse_page, validate_query_parameters
 from veogeo_geonode_api.query import IDS_FILTER, filter_ids, positive_id
 
+STYLE_FILTERS = frozenset({"ids", "id", "title", "name", "layer", "dataset"})
+
 
 class StyleView(JSONAPIErrorMixin, APIView):
     """Read-only style projection; visibility follows associated datasets."""
 
     permission_classes = [AllowAny]
     renderer_classes = [JSONAPIRenderer]
-    openapi_filter_fields = {"ids", "id", "title", "name", "layer", "dataset"}
+    openapi_filter_fields = STYLE_FILTERS
 
     def get_queryset(self, request):
         queryset = Style.objects.filter(
@@ -57,7 +59,7 @@ class StyleView(JSONAPIErrorMixin, APIView):
         validate_query_parameters(
             request.query_params,
             allowed=() if pk is not None else {"page[number]", "page[size]"},
-            filter_names={"id", "ids", "title", "name", "layer", "dataset"},
+            filter_names=STYLE_FILTERS,
         )
         request._api_v4_visible_dataset_ids = set(
             get_resources_with_perms(request.user).filter(
@@ -65,7 +67,7 @@ class StyleView(JSONAPIErrorMixin, APIView):
             ).values_list("pk", flat=True)
         )
         queryset = filter_ids(self.get_queryset(request), request.query_params)
-        supported = {"id", "title", "name", "layer", "dataset"}
+        supported = STYLE_FILTERS - {"ids"}
         for key, value in request.query_params.items():
             if key == IDS_FILTER:
                 continue

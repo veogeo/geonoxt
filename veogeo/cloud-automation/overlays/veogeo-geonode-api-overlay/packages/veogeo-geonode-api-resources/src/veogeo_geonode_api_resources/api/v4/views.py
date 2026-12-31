@@ -61,6 +61,7 @@ FILTERS = {
     "keyword", "keyword-all", "thesaurus-keyword", "region", "published", "approved", "featured", "advertised",
     "favorite", "search", "bbox", "metadata-only",
 }
+DATASET_ONLY_FILTERS = {"alternate", "alternates"}
 
 
 def _resource_identifier_query(value):
@@ -110,6 +111,16 @@ class ResourceView(JSONAPIErrorMixin, APIView):
     openapi_sort_fields = ordering_fields
     openapi_sort_default = "-created"
 
+    def supported_filter_fields(self):
+        """Return filters that apply to this concrete resource collection."""
+        filters = set(FILTERS)
+        if self.resource_kind not in {None, "dataset"}:
+            filters.difference_update(DATASET_ONLY_FILTERS)
+        return filters
+
+    def get_openapi_filter_fields(self):
+        return self.supported_filter_fields()
+
     def get_queryset(self, request, *, metadata_only=None, detail=False):
         if metadata_only is None and not detail:
             # The legacy ResourceBase list runs ResourceBasePermissionsFilter
@@ -145,10 +156,11 @@ class ResourceView(JSONAPIErrorMixin, APIView):
     def filter_queryset(self, request, *, ignore_filters=(), detail=False):
         params = request.query_params
         supported = {"include", "fields[resources]", "preset", "sort", "page[number]", "page[size]"}
+        filter_fields = self.supported_filter_fields()
         validate_query_parameters(
             params,
             allowed=supported,
-            filter_names=FILTERS | set(ignore_filters),
+            filter_names=filter_fields | set(ignore_filters),
         )
         metadata_filter = params.get("filter[metadata-only]")
         if metadata_filter is None:
@@ -165,7 +177,7 @@ class ResourceView(JSONAPIErrorMixin, APIView):
             name = key[7:-1]
             if name in ignore_filters:
                 continue
-            if name not in FILTERS:
+            if name not in filter_fields:
                 raise ValidationError({key: "Unsupported resource filter."})
             if name == "id":
                 try:

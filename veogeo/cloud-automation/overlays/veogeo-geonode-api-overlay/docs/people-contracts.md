@@ -35,7 +35,10 @@ require a user ID cannot be accidentally exposed on the collection URL.
 | `filter[owners-only]=true` | Owners collections | Restricts to owners of resources visible to the requester; anonymous callers are always restricted to this scope. |
 | `filter[owners-only]=false` | Profile/user list | Authenticated callers get the `get_available_users` scope; anonymous callers cannot widen their scope with this filter. |
 | `filter[username]`, `filter[group]`, `filter[search]` | Legacy username/group/name filters and Dynamic REST search | `filter[group]` uses GroupProfile slug; `search` covers username and first/last name. |
-| `filter[resource-type]`, `filter[resource-title]` | Legacy `type` and `title__icontains` count options | These constrain visible-resource counts and owner-only membership. |
+| `filter[ids]`, `filter[exclude-ids]` | User ID inclusion/exclusion | Positive local-user IDs, comma-separated for the list filters. |
+| `filter[owners-only]` | Owners collection scope | `true` restricts users to owners of resources visible to the caller; `false` uses the authenticated profile scope. Anonymous requests remain owner-scoped. |
+| `filter[is-superuser]` | Admin user listing | Strict boolean filter. The `is-superuser` attribute remains private to staff/superusers. |
+| `filter[resource-type]`, `filter[resource-title]` | Legacy `type` and `title__icontains` count options | These constrain visible-resource counts and, with `owners-only=true`, owner membership. They are not spatial filters. |
 | `GET /users/{id}/resources/`, `GET /users/{id}/groups/` | Dynamic REST user detail actions | Implemented as authenticated read-only subresources; resources are permission-filtered for both target and requester, groups are intersected with the requester's visible groups. |
 | `POST /users/{id}/actions/remove-group-manager/` | Dynamic REST `remove_from_group_manager` | Staff-only; accepts canonical GroupProfile IDs or `all`; demotion uses `GroupProfile.demote()` inside a transaction. |
 | `POST /users/{id}/actions/transfer-resources/` | Dynamic REST `transfer_resources` | Staff-only; accepts local user IDs and optional resource IDs; transfer uses GeoNode's resource manager inside a transaction. Staff can transfer only from the selected user; superusers may select another source. |
@@ -61,6 +64,11 @@ requests default to the profile scope
 `get_available_users`; clients can request `filter[owners-only]=true` to use
 the owner scope. This is the v4 consolidation rule for the old route
 differences.
+
+The users contract does not include or accept `filter[bbox]`; extent filtering
+belongs to resource collections. The collection discovery schema and OpenAPI
+now share the complete users filter set, including `exclude-ids` and
+`is-superuser`.
 
 ## Still pending before cutover
 

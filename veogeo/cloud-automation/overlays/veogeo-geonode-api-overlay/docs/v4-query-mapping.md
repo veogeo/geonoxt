@@ -13,6 +13,29 @@ esas mismas referencias.
 No se interpretan Tastypie `__in` / `__icontains`, Dynamic REST
 `filter{campo.in}`, ni `include[]` / `exclude[]` de forma genérica.
 
+## Ámbito de filtros por colección
+
+Los filtros se declaran y validan en la colección que los usa. OpenAPI, el
+endpoint `/{colección}/schema/` y la validación de la vista deben coincidir;
+un parámetro fuera del contrato devuelve JSON:API `400` antes de consultar
+datos. La prueba del contrato recorre todas las colecciones registradas que
+declaran filtros y compara sus nombres en OpenAPI y discovery.
+
+| Colección | Ámbito de filtro | Ejemplos que no se aceptan |
+| --- | --- | --- |
+| `/users/` | Identidad, exclusiones, username, grupo y búsqueda. `resource-type` y `resource-title` limitan los conteos visibles; con `owners-only=true` también acotan qué usuarios aparecen. | `filter[bbox]`: bbox pertenece a la extensión de recursos, no a usuarios. |
+| `/groups/` | GroupProfile: IDs canónicos, IDs de `auth.Group`, slug, título, acceso y categorías. | Filtros de extensión, assets o ejecuciones. |
+| Catálogos (`categories`, `regions`, `keywords`, `thesaurus-keywords`, `group-categories`, `licenses` y tipos de referencia) | Campos del modelo correspondiente. Los filtros `with-resources`, `resource-type` y `resource-title` sólo se publican donde hay relación y conteo de recursos. | `bbox`: los campos bbox de `regions` describen la región; no convierten esa colección en una búsqueda espacial de recursos. |
+| `/resources/`, `/datasets/`, `/maps/`, `/documents/`, `/geoapps/` | Campos compartidos de `ResourceBase`; `bbox` filtra la extensión espacial. `alternate` y `alternates` se publican en `/resources/` y `/datasets/`, donde la semántica restringe resultados a datasets. | `alternate` / `alternates` en `/maps/`, `/documents/` y `/geoapps/`. |
+| `/styles/` | Identidad, título, nombre y asociación a dataset visible (`layer` / `dataset`). | `bbox` y filtros de metadatos de recursos. |
+| `/assets/` | IDs, título y tipo del asset, dentro del alcance de permisos del caller. | `bbox`, categoría o tipo polimórfico de recurso. |
+| `/executions/` | ID del recurso asociado y acción de ejecución; sólo filas visibles para el solicitante. | `bbox`, estilo o categoría. |
+| `/facets/` y `/facets/{name}/` | Los filtros de recursos se aplican al conjunto de recursos usado por el proveedor. En `/facets/` se requiere `include-topics=true` para aplicar filtros. | Filtros de usuario, grupo o estilo. |
+
+Por ejemplo, `GET /users/?filter[bbox]=-100,19,-99,20` falla con `400`; el
+mismo filtro espacial sí se documenta para `/resources/`, porque allí se
+aplica a `ll_bbox_polygon` de recursos visibles.
+
 ## Recursos, datasets, mapas, documentos y GeoApps
 
 Comparten `ResourceView`. El filtro tipado de la ruta y la visibilidad
@@ -71,7 +94,7 @@ valores separados por coma y respetan el límite de longitud del filtro. Usa
 | Colección v4 | Consulta efectiva |
 | --- | --- |
 | `/groups/` | `filter[title]`, `filter[slug]`, `filter[access]` exactos; `filter[search]` busca subcadena en título o slug; `filter[category]=slug`, `filter[category-ids]=1,2` o `filter[category-slugs]=research,climate`. `sort=title,-created` admite campos separados por coma; por defecto ordena por `title`. No existe filtro por nombre del Django Group. GroupProfile privado sólo visible a miembro o superusuario. |
-| `/users/` (profiles / owners legacy) | `filter[username]` exacto; `filter[search]` OR de subcadena en username, nombre, apellidos; `filter[group]` por slug visible; `filter[owners-only]` restringe a dueños. `filter[resource-type]` y `filter[resource-title]` acotan los recursos visibles usados para scope de owners y conteos. `sort=username,-date_joined` admite varios campos separados por coma. |
+| `/users/` (profiles / owners legacy) | `filter[username]` exacto; `filter[search]` OR de subcadena en username, nombre, apellidos; `filter[group]` por slug visible; `filter[owners-only]` restringe a dueños. `filter[resource-type]` y `filter[resource-title]` acotan los conteos de recursos visibles y, si `owners-only=true`, la lista de dueños. `sort=username,-date_joined` admite varios campos separados por coma. |
 | `/categories/` | `identifier`, `is-choice` exactos; `search` sobre identifier, gn_description, description; `sort=identifier,gn_description` según campo y dirección. |
 | `/regions/` | `code` y `parent` (PK) exactos, `name` subcadena, `search` sobre nombre/código; sort `name/code`. |
 | `/keywords/` | `slug` exacto, `name` subcadena; `search` sobre nombre/slug; sort `path/name/slug`. |

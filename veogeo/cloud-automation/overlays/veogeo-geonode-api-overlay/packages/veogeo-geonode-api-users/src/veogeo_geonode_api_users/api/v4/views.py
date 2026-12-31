@@ -39,6 +39,15 @@ from veogeo_geonode_api.http import JSONAPIErrorMixin, JSONAPIRenderer
 from veogeo_geonode_api.parameters import DEFAULT_PAGE_SIZE, pagination_parameters, parse_page, validate_query_parameters
 from veogeo_geonode_api.query import IDS_FILTER, csv_values, filter_ids, parse_sort_fields, positive_id
 
+USER_FILTERS = frozenset({
+    "ids", "exclude-ids", "owners-only", "is-superuser", "resource-type", "resource-title",
+    "group", "username", "search",
+})
+USER_FILTER_DESCRIPTIONS = {
+    "resource-type": "Limit visible-resource counts to dataset, map, document, or geoapp; also narrows owners when owners-only=true.",
+    "resource-title": "Limit visible-resource counts to a title substring; also narrows owners when owners-only=true.",
+}
+
 
 def _is_admin(user):
     return user.is_authenticated and (user.is_staff or user.is_superuser)
@@ -61,10 +70,8 @@ class UserView(JSONAPIErrorMixin, APIView):
     renderer_classes = [JSONAPIRenderer]
     search_fields = ("username", "first_name", "last_name")
     ordering_fields = ("username", "date_joined")
-    openapi_filter_fields = {
-        "ids", "exclude-ids", "owners-only", "is-superuser", "resource-type", "resource-title",
-        "group", "username", "search",
-    }
+    openapi_filter_fields = USER_FILTERS
+    openapi_filter_descriptions = USER_FILTER_DESCRIPTIONS
     openapi_sort_fields = ordering_fields
     openapi_sort_default = "username"
 
@@ -79,14 +86,16 @@ class UserView(JSONAPIErrorMixin, APIView):
         return get_resources_with_perms(request.user, options)
 
     def get_queryset(self, request):
-        User = get_user_model()
-        queryset = User._default_manager.exclude(username="AnonymousUser").filter(is_active=True)
+        filters = request.query_params
         is_owner_filter = request.query_params.get("filter[owners-only]", "false").lower()
         if is_owner_filter not in {"true", "false"}:
             raise ValidationError({"filter[owners-only]": "Use true or false."})
 
         if not request.user.is_authenticated:
             is_owner_filter = "true"
+
+        User = get_user_model()
+        queryset = User._default_manager.exclude(username="AnonymousUser").filter(is_active=True)
         if request.user.is_authenticated and is_owner_filter == "false":
             queryset = get_available_users(request.user).filter(is_active=True).exclude(username="AnonymousUser")
 
@@ -98,7 +107,6 @@ class UserView(JSONAPIErrorMixin, APIView):
         if group_slug:
             queryset = queryset.filter(groupmember__group__slug=group_slug)
 
-        filters = request.query_params
         queryset = filter_ids(queryset, filters)
         if "filter[exclude-ids]" in filters:
             try:
@@ -121,17 +129,7 @@ class UserView(JSONAPIErrorMixin, APIView):
                 clause |= Q(**{f"{field}__icontains": search})
             queryset = queryset.filter(clause)
 
-        allowed_filters = {
-            IDS_FILTER,
-            "filter[exclude-ids]",
-            "filter[owners-only]",
-            "filter[is-superuser]",
-            "filter[resource-type]",
-            "filter[resource-title]",
-            "filter[group]",
-            "filter[username]",
-            "filter[search]",
-        }
+        allowed_filters = {IDS_FILTER, *(f"filter[{name}]" for name in USER_FILTERS - {"ids"})}
         unknown = [key for key in filters if key.startswith("filter") and key not in allowed_filters]
         if unknown:
             raise ValidationError({key: "Unsupported user filter." for key in unknown})
@@ -190,7 +188,7 @@ class UserView(JSONAPIErrorMixin, APIView):
         validate_query_parameters(
             request.query_params,
             allowed={"sort", "page[number]", "page[size]"},
-            filter_names=self.openapi_filter_fields,
+            filter_names=USER_FILTERS,
         )
         queryset = self.get_queryset(request)
         sort_fields = parse_sort_fields(request.query_params.get("sort"), default="username")

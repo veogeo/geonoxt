@@ -94,7 +94,9 @@ _subtype_fields = {
 }
 schema_contracts = {
     name: resource_contract(
-        "resources", f"{_resource_fields} {extra}", filters=FILTERS, sort=ResourceView.ordering_fields,
+        "resources", f"{_resource_fields} {extra}",
+        filters=FILTERS if name in {"resources", "datasets"} else FILTERS - {"alternate", "alternates"},
+        sort=ResourceView.ordering_fields,
         relationships=("owner", "category", "group", "keywords", "thesaurus-keywords", "regions", "license",
                        "restriction-code-type", "spatial-representation-type", "executions"),
         writable=(*ResourceView.metadata_fields, "extent"), page_size=PAGE_SIZE,

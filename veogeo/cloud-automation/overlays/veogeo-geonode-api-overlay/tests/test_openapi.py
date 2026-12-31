@@ -1,6 +1,7 @@
 from importlib.util import find_spec
 from types import SimpleNamespace
 from unittest.mock import patch
+from urllib.parse import urlsplit
 
 from django.test import RequestFactory, SimpleTestCase, override_settings
 from django.http import Http404, QueryDict
@@ -206,6 +207,72 @@ class OpenAPIDocumentationTests(SimpleTestCase):
         self.assertEqual(methods & set(paths["/harvesters/{id}/"]), {"get", "put", "patch", "delete"})
         self.assertEqual(methods & set(paths["/uploads/limits/sizes/"]), {"get", "post"})
         self.assertEqual(methods & set(paths["/uploads/limits/sizes/{id}/"]), {"get"})
+
+    def test_discovery_and_openapi_filter_sets_match_each_collection_contract(self):
+        openapi = self.get_api("/api/v4/openapi.json").json()
+        root = self.get_api("/api/v4/").json()
+        for collection, url in root["collections"].items():
+            contract_response = self.client.get(urlsplit(url).path, HTTP_HOST="api")
+            self.assertEqual(contract_response.status_code, 200, collection)
+            contract = contract_response.json()
+            if "filters" not in contract or f"/{collection}/" not in openapi["paths"]:
+                continue
+            operation = openapi["paths"][f"/{collection}/"].get("get", {})
+            documented = {
+                parameter["name"] for parameter in operation.get("parameters", [])
+                if parameter.get("in") == "query" and parameter.get("name", "").startswith("filter[")
+            }
+            with self.subTest(collection=collection):
+                self.assertEqual(documented, set(contract["filters"]))
+
+    def test_filter_sets_are_scoped_to_users_and_resource_subtypes(self):
+        openapi = self.get_api("/api/v4/openapi.json").json()["paths"]
+
+        def filter_names(path):
+            return {
+                parameter["name"] for parameter in openapi[path]["get"].get("parameters", [])
+                if parameter.get("in") == "query" and parameter.get("name", "").startswith("filter[")
+            }
+
+        user_filters = {
+            "filter[ids]", "filter[exclude-ids]", "filter[owners-only]", "filter[is-superuser]",
+            "filter[resource-type]", "filter[resource-title]", "filter[group]", "filter[username]",
+            "filter[search]",
+        }
+        self.assertEqual(filter_names("/users/"), user_filters)
+        self.assertNotIn("filter[bbox]", filter_names("/users/"))
+        self.assertIn("filter[bbox]", filter_names("/resources/"))
+        self.assertIn("filter[alternate]", filter_names("/datasets/"))
+        for path in ("/maps/", "/documents/", "/geoapps/"):
+            with self.subTest(path=path):
+                self.assertNotIn("filter[alternate]", filter_names(path))
+                self.assertNotIn("filter[alternates]", filter_names(path))
+
+        user_contract = self.get_api("/api/v4/users/schema/").json()
+        self.assertEqual(set(user_contract["filters"]), user_filters)
+        user_parameters = {
+            parameter["name"]: parameter
+            for parameter in openapi["/users/"]["get"].get("parameters", [])
+            if parameter.get("in") == "query"
+        }
+        self.assertIn("visible-resource counts", user_parameters["filter[resource-type]"]["description"])
+        self.assertIn("visible-resource counts", user_parameters["filter[resource-title]"]["description"])
+
+    def test_runtime_rejects_filters_from_other_resource_scopes_before_querying(self):
+        for path, query in (
+            ("/api/v4/users/", "filter%5Bbbox%5D=0%2C0%2C1%2C1"),
+            ("/api/v4/groups/", "filter%5Bbbox%5D=0%2C0%2C1%2C1"),
+            ("/api/v4/categories/", "filter%5Bbbox%5D=0%2C0%2C1%2C1"),
+            ("/api/v4/styles/", "filter%5Bbbox%5D=0%2C0%2C1%2C1"),
+            ("/api/v4/assets/", "filter%5Bbbox%5D=0%2C0%2C1%2C1"),
+            ("/api/v4/maps/", "filter%5Balternate%5D=synthetic"),
+            ("/api/v4/documents/", "filter%5Balternates%5D=synthetic"),
+            ("/api/v4/geoapps/", "filter%5Balternate%5D=synthetic"),
+        ):
+            with self.subTest(path=path, query=query):
+                response = self.get_api(f"{path}?{query}")
+                self.assertEqual(response.status_code, 400)
+                self.assertIn("errors", response.json())
 
     def test_sort_grammar_is_shared_and_rejects_duplicate_or_empty_fields(self):
         self.assertEqual(parse_sort_fields("title,-created"), ["title", "-created"])

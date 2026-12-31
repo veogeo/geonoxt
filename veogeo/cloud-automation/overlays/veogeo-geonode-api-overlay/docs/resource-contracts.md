@@ -66,6 +66,13 @@ kind. These are distinct concepts.
 | `sort` | Comma-separated allow-listed fields; prefix `-` for descending |
 | `page[number]`, `page[size]` | Page-number pagination; size 1–100 |
 
+`filter[alternate]` and `filter[alternates]` apply only to `/resources/` and
+`/datasets/`. The broader `/resources/` collection scopes either filter to
+datasets; `/maps/`, `/documents/`, and `/geoapps/` neither advertise nor accept
+those dataset-only filters. `filter[bbox]` applies to a resource collection's
+WGS84 extent; it is not a general-purpose parameter for users, groups, styles,
+assets, or execution records.
+
 Results are always constrained by GeoNode's resource permission filter before query
 filters are applied. A filter cannot widen visibility. Anonymous reads use
 GeoNode's existing resource visibility rules, as the legacy API does; the

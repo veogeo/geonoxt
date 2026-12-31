@@ -74,8 +74,14 @@ class JSONAPIAutoSchema(AutoSchema):
             provider = getattr(self.view, "get_openapi_query_parameters", None)
             if provider is not None:
                 parameters.extend(provider())
-            filter_fields = getattr(self.view, "openapi_filter_fields", ())
-            parameters.extend(filter_parameters(filter_fields))
+            filter_fields_provider = getattr(self.view, "get_openapi_filter_fields", None)
+            filter_fields = (
+                filter_fields_provider()
+                if filter_fields_provider is not None
+                else getattr(self.view, "openapi_filter_fields", ())
+            )
+            filter_descriptions = getattr(self.view, "openapi_filter_descriptions", {})
+            parameters.extend(filter_parameters(filter_fields, filter_descriptions))
             sort_fields = getattr(self.view, "openapi_sort_fields", ())
             if sort_fields:
                 parameters.append(sort_parameter(sort_fields, default=getattr(self.view, "openapi_sort_default", None)))

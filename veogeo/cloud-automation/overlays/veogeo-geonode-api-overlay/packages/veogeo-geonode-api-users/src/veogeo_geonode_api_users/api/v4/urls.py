@@ -4,6 +4,7 @@ from veogeo_geonode_api.schema import resource_contract
 from .bulk import UserBulkView
 from .views import (
     DEFAULT_PAGE_SIZE,
+    USER_FILTERS,
     UserActionView,
     UserCollectionView,
     UserDetailView,
@@ -26,7 +27,7 @@ schema_contracts = {
     "users": resource_contract(
         "users", "username first-name last-name full-name avatar-url profile-url current-user resource-count dataset-count "
         "map-count document-count geoapp-count email is-staff is-superuser",
-        filters=("ids", "owners-only", "resource-type", "resource-title", "group", "username", "search"),
+        filters=USER_FILTERS,
         sort=UserView.ordering_fields, writable=("email", "first-name", "last-name", "password", "is-staff", "is-superuser"),
         page_size=DEFAULT_PAGE_SIZE,
     ),

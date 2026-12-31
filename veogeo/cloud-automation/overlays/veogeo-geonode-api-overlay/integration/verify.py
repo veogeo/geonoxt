@@ -49,7 +49,8 @@ def client(username=None):
 
 
 def request(actor, method, path, expected, **kwargs):
-    response = actor.request(method, API + path, timeout=25, **kwargs)
+    url = path if path.startswith(("http://", "https://")) else API + path
+    response = actor.request(method, url, timeout=25, **kwargs)
     acceptable = (expected,) if isinstance(expected, int) else expected
     if response.status_code not in acceptable:
         raise AssertionError(f"{method} {path}: HTTP {response.status_code}; expected {acceptable}: {response.text[:800]}")
@@ -123,14 +124,15 @@ assert legacy_resolved.pk == group_profile.pk
 group_profile.join(get_user_model().objects.get(username=MEMBER))
 
 owner, member, outsider, anonymous = client(ADMIN), client(MEMBER), client(OUTSIDER), client()
-for docs_path in ("/api/v4/openapi.json", "/api/v4/swagger/", "/api/v4/redoc/"):
+for docs_path in ("/openapi.json", "/swagger/", "/redoc/"):
     docs_response = request(owner, "GET", docs_path, 200)
     assert docs_response.content, f"{docs_path} returned an empty response"
     if docs_path.endswith("/openapi.json"):
         assert docs_response.headers["Content-Type"].split(";")[0] == "application/vnd.oai.openapi+json"
         openapi = docs_response.json()
         assert openapi["openapi"] == "3.1.0" and "/resources/" in openapi["paths"]
-rules = request(owner, "GET", "/api/v2/reqrules", 200).json()["rules"]
+api_origin = API.removesuffix("/api/v4")
+rules = request(owner, "GET", api_origin + "/api/v2/reqrules", 200).json()["rules"]
 bearer_rules = [
     rule for rule in rules
     if rule.get("headers", {}).get("Authorization", "").startswith("Bearer ")
