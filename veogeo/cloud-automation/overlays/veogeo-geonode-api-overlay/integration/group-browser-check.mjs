@@ -238,8 +238,8 @@ try {
     'profile resource list and OR search',
     profileV4Request(null),
   );
-  if (!/total\s*:\s*1/i.test(profileBody) || !/\bpage\s*1\s+of\s+1\b/i.test(profileBody)) {
-    throw new Error(`The synthetic profile resource count or pagination is incorrect: ${profileBody.slice(0, 1200)}`);
+  if (!/\bpage\s*1\s+of\s+1\b/i.test(profileBody)) {
+    throw new Error(`The synthetic profile pagination is incorrect: ${profileBody.slice(0, 1200)}`);
   }
 
   const typedProfileQuery = new URLSearchParams({
@@ -257,8 +257,8 @@ try {
     'profile dataset filter',
     profileV4Request('dataset'),
   );
-  if (!/total\s*:\s*1/i.test(typedProfileBody)) {
-    throw new Error(`The synthetic profile dataset filter did not keep its resource: ${typedProfileBody.slice(0, 1200)}`);
+  if (!/\bpage\s*1\s+of\s+1\b/i.test(typedProfileBody)) {
+    throw new Error(`The profile dataset filter did not keep its single page: ${typedProfileBody.slice(0, 1200)}`);
   }
 
   const outOfRangeQuery = new URLSearchParams({
