@@ -328,8 +328,6 @@ services:
   api:
     <<: *app
     entrypoint: [python, -m, django, runserver, "0.0.0.0:8000", --noreload]
-    ports:
-      - "127.0.0.1:${V4_IT_API_PORT:-18000}:8000"
     depends_on:
       init: {condition: service_completed_successfully}
     healthcheck:
