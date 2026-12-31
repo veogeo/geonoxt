@@ -16,6 +16,13 @@ cleanup() {
 }
 trap cleanup EXIT
 
+collect_browser_diagnostics() {
+  "${compose[@]}" ps --all --no-trunc || true
+  "${compose[@]}" logs --no-color --timestamps --tail=200 api gateway 2>&1 \
+    | sed -E 's#(://[^:/@]+:)[^@/]+@#\1[redacted]@#g; s/((PASSWORD|SECRET|TOKEN)[[:alnum:]_]*[=:][[:space:]]*)[^[:space:],]+/\1[redacted]/Ig; s/(Authorization["=:[:space:]]*Bearer[[:space:]]+)[A-Za-z0-9._~+\/-]+/\1[redacted]/Ig' \
+    || true
+}
+
 export V4_IT_GSC_REGISTRY="${V4_IT_GSC_REGISTRY:-ghcr.io/veogeo}"
 runtime_lock="$workspace/deployments/cloud-run/overlays/geonode-cloud-runtime/environment.lock.json"
 mapfile -t lock_values < <(python3 - "$runtime_lock" <<'PY'
@@ -82,5 +89,17 @@ if ! "${compose[@]}" --profile check run --rm --no-deps verify; then
     || true
   exit 1
 fi
-V4_IT_API_BASE="http://127.0.0.1:$V4_IT_API_PORT" \
-  node "$here/group-browser-check.mjs"
+api_mapping="$("${compose[@]}" port api 8000)"
+api_base="http://$api_mapping"
+printf 'Browser API endpoint: %s\n' "$api_base"
+if ! curl --fail --silent --show-error --max-time 5 --retry 30 --retry-connrefused \
+  --retry-delay 1 --retry-max-time 45 "$api_base/api/v4/" >/dev/null; then
+  printf 'Host could not reach the API through the published Compose port; collecting diagnostics.\n' >&2
+  collect_browser_diagnostics
+  exit 1
+fi
+if ! V4_IT_API_BASE="$api_base" node "$here/group-browser-check.mjs"; then
+  printf 'Group browser verification failed; collecting API and gateway diagnostics.\n' >&2
+  collect_browser_diagnostics
+  exit 1
+fi
