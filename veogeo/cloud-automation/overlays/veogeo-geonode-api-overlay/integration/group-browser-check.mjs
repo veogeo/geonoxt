@@ -192,8 +192,48 @@ try {
     limit: '16',
     offset: '0',
   }).toString();
+  const profileTarget = profilePage(profileQuery);
+  const loginUrl = new URL('/account/login/', base);
+  loginUrl.searchParams.set('next', profileTarget);
+  await call('Page.navigate', { url: loginUrl.toString() });
+  let loginFormReady = false;
+  for (let attempt = 0; attempt < 30; attempt += 1) {
+    await sleep(500);
+    loginFormReady = await evaluate("Boolean(document.querySelector('form[action*=login] input[type=password]'))");
+    if (loginFormReady) break;
+  }
+  if (!loginFormReady) {
+    throw new Error('The synthetic browser could not find the GeoNode login form for the profile check');
+  }
+  const loginSubmitted = await evaluate(`(() => {
+    const form = document.querySelector('form[action*="login"]');
+    const login = form?.querySelector('input[name="login"], input[name="username"], input[type="email"]');
+    const password = form?.querySelector('input[name="password"], input[type="password"]');
+    if (!form || !login || !password) return false;
+    login.value = ${JSON.stringify(browserUsername)};
+    password.value = ${JSON.stringify(browserPassword)};
+    for (const input of [login, password]) {
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+    form.requestSubmit();
+    return true;
+  })()`);
+  if (!loginSubmitted) {
+    throw new Error('The synthetic browser could not submit the GeoNode login form for the profile check');
+  }
+  let profileSessionReady = false;
+  for (let attempt = 0; attempt < 30; attempt += 1) {
+    await sleep(500);
+    profileSessionReady = await evaluate(`new URL(location.href).pathname === ${JSON.stringify(`/people/profile/${encodeURIComponent(profileUsername)}/`)}`);
+    if (profileSessionReady) break;
+  }
+  console.log('BROWSER profile session', profileSessionReady ? 'OK' : 'FAIL');
+  if (!profileSessionReady) {
+    throw new Error('The synthetic browser did not establish a session for the profile check');
+  }
   const profileBody = await visit(
-    profilePage(profileQuery),
+    profileTarget,
     profileTitle,
     'profile resource list and OR search',
     profileV4Request(null),
