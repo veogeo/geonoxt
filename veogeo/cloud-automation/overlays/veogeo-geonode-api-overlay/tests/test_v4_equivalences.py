@@ -180,10 +180,11 @@ class V4EquivalencesTests(SimpleTestCase):
         prefetched.filter.assert_called_once_with(polymorphic_ctype__model__in={"geoapp", "geostory"})
 
     def test_authenticated_collection_filters_reject_foreign_domain_filters(self):
-        self.user = SimpleNamespace(is_authenticated=True, is_superuser=True)
+        self.user = SimpleNamespace(is_authenticated=True, is_active=True, is_superuser=True)
         for path in (
             "/api/v4/executions/?filter%5Bbbox%5D=0%2C0%2C1%2C1",
             "/api/v4/harvesters/?filter%5Bresource-type%5D=dataset",
+            "/api/v4/management/jobs/?filter%5Bbbox%5D=0%2C0%2C1%2C1",
         ):
             with self.subTest(path=path):
                 response = self.call("get", path)
