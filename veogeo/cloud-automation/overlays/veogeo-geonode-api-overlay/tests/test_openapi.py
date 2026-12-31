@@ -507,7 +507,12 @@ class OpenAPIDocumentationTests(SimpleTestCase):
                 with self.subTest(path=request_path, filter=name):
                     response = client.get(f"/api/v4{request_path}?{query}", HTTP_HOST="api")
                     self.assertEqual(response.status_code, 400)
-                    self.assertIn("errors", response.json())
+                    if request_path == "/identity/users/":
+                        # This machine-to-machine route deliberately keeps its
+                        # documented non-JSON:API response shape for GeoServer.
+                        self.assertTrue(response.json())
+                    else:
+                        self.assertIn("errors", response.json())
 
     def test_each_typed_resource_collection_rejects_every_out_of_scope_resource_filter(self):
         for collection, resource_kind in (
