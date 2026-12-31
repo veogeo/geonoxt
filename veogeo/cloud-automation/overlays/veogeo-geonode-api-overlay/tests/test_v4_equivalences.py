@@ -187,7 +187,10 @@ class V4EquivalencesTests(SimpleTestCase):
         with self.assertRaises(ValueError):
             normalize_resource_kind("asset")
 
-        request = SimpleNamespace(query_params=QueryDict("filter%5Bresource-type%5D=service"))
+        request = SimpleNamespace(
+            query_params=QueryDict("filter%5Bresource-type%5D=service"),
+            user=AnonymousUser(),
+        )
         visible = MagicMock()
         filtered = MagicMock()
         visible.filter.return_value = filtered
@@ -552,7 +555,7 @@ class V4EquivalencesTests(SimpleTestCase):
             "count": 2,
         }]
         with (
-            patch.object(catalog.GroupCategoryView, "geoapp_subtype_names", return_value={"dashboard", "geostory"}),
+            patch.object(catalog, "resource_kind_model_names", return_value={"geoapp", "dashboard", "geostory"}),
             patch.object(catalog.GroupProfile, "objects") as groups_manager,
             patch.object(catalog.ResourceBase, "objects") as resources_manager,
             patch.object(catalog, "get_visible_resources", return_value=resource_queryset),

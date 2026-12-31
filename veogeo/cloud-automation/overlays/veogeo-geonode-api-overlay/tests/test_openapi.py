@@ -185,7 +185,9 @@ class OpenAPIDocumentationTests(SimpleTestCase):
         self.assertEqual(resource_query["filter[approved]"]["schema"]["type"], "boolean")
         self.assertEqual(resource_query["filter[published]"]["schema"]["type"], "boolean")
         self.assertEqual(resource_query["filter[metadata-only]"]["schema"]["type"], "string")
-        self.assertIn("true, false, or any", resource_query["filter[metadata-only]"]["description"])
+        self.assertIn("true selects metadata-only resources", resource_query["filter[metadata-only]"]["description"])
+        self.assertIn("false selects regular resources", resource_query["filter[metadata-only]"]["description"])
+        self.assertIn("any opts into the detail visibility rules", resource_query["filter[metadata-only]"]["description"])
         group_query = query("/groups/")
         self.assertEqual(group_query["filter[title]"]["schema"]["type"], "string")
         self.assertIn("Exact GroupProfile title", group_query["filter[title]"]["description"])
@@ -296,8 +298,8 @@ class OpenAPIDocumentationTests(SimpleTestCase):
                 declared = set(resource_contracts[collection]["filters"])
                 expected = scoped_resource_filters[collection]
                 self.assertEqual(resource_filter_fields(resource_kind), expected)
-                self.assertEqual(declared, expected)
-                self.assertEqual(filter_names(f"/{collection}/"), {f"filter[{name}]" for name in expected})
+                self.assertEqual(declared, {f"filter[{name}]" for name in expected})
+                self.assertEqual(filter_names(f"/{collection}/"), declared)
 
         self.assertNotIn("filter[type]", filter_names("/resources/"))
         self.assertNotIn("filter[resource-type]", filter_names("/datasets/"))
@@ -307,7 +309,7 @@ class OpenAPIDocumentationTests(SimpleTestCase):
 
         user_contract = self.get_api("/api/v4/users/schema/").json()
         self.assertEqual(set(user_contract["filters"]), user_filters)
-        self.assertIn("service-count", user_contract["properties"]["attributes"]["properties"])
+        self.assertIn("service-count", user_contract["resource"]["properties"]["attributes"]["properties"])
         user_parameters = {
             parameter["name"]: parameter
             for parameter in openapi["/users/"]["get"].get("parameters", [])
