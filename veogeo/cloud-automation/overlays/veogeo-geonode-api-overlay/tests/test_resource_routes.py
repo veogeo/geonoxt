@@ -156,6 +156,17 @@ class ResourceRoutesTests(SimpleTestCase):
         self.assertIn("date_type", excluded)
         self.assertIn("csw_type", excluded)
 
+    def test_remote_resource_online_projection_matches_legacy_status(self):
+        self.assertTrue(ResourceView._online(SimpleNamespace(subtype="vector")))
+        self.assertTrue(ResourceView._online(SimpleNamespace(
+            subtype="remote", remote_service=SimpleNamespace(probe=200),
+        )))
+        self.assertFalse(ResourceView._online(SimpleNamespace(
+            subtype="remote", remote_service=SimpleNamespace(probe=503),
+        )))
+        self.assertFalse(ResourceView._online(SimpleNamespace(subtype="remote", remote_service=None)))
+        self.assertTrue(ResourceView._online(SimpleNamespace(subtype="remote")))
+
     def test_group_relationship_uses_profile_id_then_maps_to_backing_group_id(self):
         profile_queryset = MagicMock()
         profile_queryset.filter.return_value.distinct.return_value = profile_queryset

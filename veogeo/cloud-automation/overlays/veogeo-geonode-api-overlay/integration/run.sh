@@ -46,6 +46,8 @@ export V4_IT_GROUP_SLUG="v4-browser-group-$V4_IT_TOKEN"
 export V4_IT_GROUP_TITLE="V4 Browser Group $V4_IT_TOKEN"
 export V4_IT_CATEGORY_SLUG="v4-browser-category-$V4_IT_TOKEN"
 export V4_IT_CATEGORY_NAME="V4 Browser Category $V4_IT_TOKEN"
+export V4_IT_PROFILE_TITLE="V4 Profile Resource $V4_IT_TOKEN"
+export V4_IT_PROFILE_SEARCH_TERM="V4 Profile Purpose $V4_IT_TOKEN"
 
 printf 'GeoNoXT revision: %s\n' "$(git -C "$repo" rev-parse HEAD)"
 python3 "$workspace/deployments/cloud-run/overlays/geonode-cloud-runtime/prepare_context.py" \
@@ -131,8 +133,11 @@ if ! V4_IT_API_BASE="$api_base" V4_IT_API_ADDRESS="$api_address" \
   V4_IT_BROWSER_USERNAME="${browser_credentials[0]}" \
   V4_IT_BROWSER_PASSWORD="${browser_credentials[1]}" \
   V4_IT_GROUP_DESCRIPTION="${browser_credentials[2]}" \
+  V4_IT_PROFILE_USERNAME="${browser_credentials[0]}" \
+  V4_IT_PROFILE_TITLE="$V4_IT_PROFILE_TITLE" \
+  V4_IT_PROFILE_SEARCH_TERM="$V4_IT_PROFILE_SEARCH_TERM" \
   node "$here/group-browser-check.mjs"; then
-  printf 'Group browser verification failed; collecting API and gateway diagnostics.\n' >&2
+  printf 'Profile/group browser verification failed; collecting API and gateway diagnostics.\n' >&2
   collect_browser_diagnostics
   exit 1
 fi

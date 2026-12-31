@@ -10,7 +10,7 @@ from uuid import UUID, uuid4
 from avatar.templatetags.avatar_tags import avatar_url
 from django.conf import settings
 from django.contrib.gis.geos import Polygon
-from django.core.exceptions import ValidationError as DjangoValidationError
+from django.core.exceptions import ObjectDoesNotExist, ValidationError as DjangoValidationError
 from django.core.validators import URLValidator
 from django.db import transaction
 from django.db.models import Q
@@ -93,7 +93,7 @@ RESOURCE_FILTER_DESCRIPTIONS = {
     "featured": "Strict boolean for ResourceBase.featured.",
     "advertised": "Strict boolean for ResourceBase.advertised.",
     "favorite": "Strict boolean for the caller's favorite state; anonymous true returns no rows.",
-    "search": "Case-insensitive substring in title or abstract.",
+    "search": "Case-insensitive substring in title, abstract, or purpose.",
     "bbox": "WGS84 extent intersection in west,south,east,north degrees; west greater than east crosses the antimeridian.",
     "metadata-only": "true selects metadata-only resources, false selects regular resources, and any opts into the detail visibility rules.",
 }
@@ -233,6 +233,17 @@ class ResourceView(JSONAPIErrorMixin, APIView):
                 pass
         return name
 
+    @staticmethod
+    def _online(instance):
+        """Retain the legacy list's remote-service availability flag."""
+        if getattr(instance, "subtype", None) not in {"tileStore", "remote"}:
+            return True
+        try:
+            remote_service = instance.remote_service
+        except (AttributeError, ObjectDoesNotExist):
+            return True
+        return bool(remote_service and remote_service.probe == 200)
+
     def filter_queryset(self, request, *, ignore_filters=(), detail=False):
         params = request.query_params
         supported = {"include", "fields[resources]", "preset"}
@@ -370,7 +381,9 @@ class ResourceView(JSONAPIErrorMixin, APIView):
                     ).values("object_id")
                     queryset = queryset.filter(pk__in=favorite_ids) if self._boolean(key, value) else queryset.exclude(pk__in=favorite_ids)
             elif name == "search":
-                queryset = queryset.filter(Q(title__icontains=value) | Q(abstract__icontains=value))
+                queryset = queryset.filter(
+                    Q(title__icontains=value) | Q(abstract__icontains=value) | Q(purpose__icontains=value)
+                )
 
         sort_fields = parse_sort_fields(params.get("sort"), default="-created")
         validated = []
@@ -426,7 +439,8 @@ class ResourceView(JSONAPIErrorMixin, APIView):
             "date": instance.date, "date-type": instance.date_type, "created": instance.created,
             "last-updated": instance.last_updated, "is-published": instance.is_published,
             "is-approved": instance.is_approved, "featured": instance.featured, "advertised": instance.advertised,
-            "metadata-only": instance.metadata_only, "thumbnail-url": thumbnail_url,
+            "metadata-only": instance.metadata_only, "dirty-state": instance.dirty_state,
+            "online": self._online(real), "thumbnail-url": thumbnail_url,
             "detail-url": instance.detail_url, "embed-url": getattr(real, "embed_url", None), "bbox": geometry,
             "language": instance.language,
             "srid": instance.srid, "temporal-extent-start": instance.temporal_extent_start,

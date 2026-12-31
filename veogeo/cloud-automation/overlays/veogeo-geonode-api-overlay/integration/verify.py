@@ -28,7 +28,9 @@ assert required_storage_aliases.issubset(settings.STORAGES), (
 from django.contrib.auth import get_user_model  # noqa: E402
 from django.contrib.auth.models import Group  # noqa: E402
 from django.db import IntegrityError, connections  # noqa: E402
+from geonode.base.models import TopicCategory  # noqa: E402
 from geonode.groups.models import GroupCategory, GroupProfile  # noqa: E402
+from geonode.layers.models import Dataset  # noqa: E402
 from geonode.resource.models import ExecutionRequest  # noqa: E402
 from dynamic_models.models import ModelSchema  # noqa: E402
 from geonoxt.oauth import geonode_cloud_access_token_generator  # noqa: E402
@@ -346,6 +348,67 @@ dataset = {
     ],
 }
 dataset_pk = import_file(owner, "upload", f"v4_{token}.geojson", json.dumps(dataset).encode(), "application/geo+json")
+profile_title = f"V4 Profile Resource {token}"
+profile_search_term = f"V4 Profile Purpose {token}"
+profile_category = TopicCategory.objects.create(
+    identifier=f"v4_profile_{token}",
+    gn_description=f"V4 Profile Category {token}",
+)
+profile_dataset = Dataset.objects.get(pk=dataset_pk)
+profile_dataset.title = profile_title
+profile_dataset.purpose = profile_search_term
+profile_dataset.category = profile_category
+profile_dataset.group = browser_group.group
+profile_dataset.save(update_fields={"title", "purpose", "category", "group"})
+profile_page = request(owner, "GET", "/resources/", 200, params={
+    "filter[owner]": ADMIN,
+    "filter[title]": profile_title,
+    "page[number]": 1,
+    "page[size]": 16,
+    "include": "owner,category,group",
+}).json()
+assert profile_page["meta"]["page"] == {"number": 1, "size": 16, "total": 1, "pages": 1}
+profile_resource = profile_page["data"][0]
+assert profile_resource["id"] == str(dataset_pk)
+profile_attributes = profile_resource["attributes"]
+assert profile_attributes["title"] == profile_title
+assert isinstance(profile_attributes["dirty-state"], bool)
+assert profile_attributes["online"] is True
+profile_owner_id = str(get_user_model().objects.get(username=ADMIN).pk)
+assert profile_resource["relationships"]["owner"]["data"] == {"type": "users", "id": profile_owner_id}
+profile_owner = next(
+    item for item in profile_page["included"]
+    if item["type"] == "users" and item["id"] == profile_owner_id
+)
+assert profile_owner["attributes"]["username"] == ADMIN
+assert profile_owner["attributes"]["full-name"]
+profile_category_id = str(profile_category.pk)
+profile_group_id = str(browser_group.pk)
+assert profile_resource["relationships"]["category"]["data"] == {
+    "type": "categories", "id": profile_category_id,
+}
+assert profile_resource["relationships"]["group"]["data"] == {"type": "groups", "id": profile_group_id}
+profile_category_record = next(
+    item for item in profile_page["included"]
+    if item["type"] == "categories" and item["id"] == profile_category_id
+)
+profile_group_record = next(
+    item for item in profile_page["included"]
+    if item["type"] == "groups" and item["id"] == profile_group_id
+)
+assert profile_category_record["attributes"]["gn-description"] == profile_category.gn_description
+assert profile_group_record["attributes"]["title"] == browser_group_title
+purpose_search = request(owner, "GET", "/resources/", 200, params={
+    "filter[owner]": ADMIN,
+    "filter[search]": profile_search_term,
+    "page[number]": 1,
+    "page[size]": 16,
+}).json()
+assert [item["id"] for item in purpose_search["data"]] == [str(dataset_pk)]
+print(
+    "PASS profile resource v4 owner/search filters, JSON:API relations, fields, and pagination",
+    flush=True,
+)
 item = request(owner, "GET", f"/datasets/{dataset_pk}/", 200).json()["data"]
 attributes = request(owner, "GET", f"/datasets/{dataset_pk}/attributes/?include=statistics", 200).json()["data"]
 assert any("statistics" in field["attributes"] for field in attributes)

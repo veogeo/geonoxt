@@ -124,6 +124,37 @@ def validate_v4_group_consumers(tree: Path) -> None:
             raise RuntimeError(f"V4 group consumer overlay is incomplete in {relative}: {missing}")
 
 
+def validate_v4_profile_consumer(tree: Path) -> None:
+    expected = {
+        "geonode/people/templates/people/profile_detail.html": (
+            "SEARCH_URL = '/api/v4/resources/?filter[owner]=",
+            "|urlencode }}';",
+        ),
+        "geonode/static/geonode/js/search/search.js": (
+            "function v4ResourceParams",
+            "var legacySearchKeys = ['title__icontains', 'abstract__icontains', 'purpose__icontains']",
+            "source.f_method === 'or'",
+            "include: 'owner,category,group'",
+            "function normalizeV4Resource",
+            "ownerAttributes['full-name']",
+            "store_type: resourceType === 'dataset'",
+            "dirty_state: !!attributes['dirty-state']",
+            "$scope.total_counts = page.total || 0;",
+        ),
+    }
+    for relative, markers in expected.items():
+        path = tree / relative
+        if not path.is_file():
+            raise RuntimeError(f"Missing v4 profile consumer file: {relative}")
+        content = path.read_text()
+        missing = [marker for marker in markers if marker not in content]
+        if missing:
+            raise RuntimeError(f"V4 profile consumer overlay is incomplete in {relative}: {missing}")
+    profile_template = (tree / "geonode/people/templates/people/profile_detail.html").read_text()
+    if "resource_name='base'" in profile_template or "/api/base/?owner__username" in profile_template:
+        raise RuntimeError("The profile resource list still points at the legacy base API.")
+
+
 def validate_api_v4_settings_selection(repo_root: Path, overlay_dir: Path) -> None:
     setting_module = "geonoxt.settings_gsxt_api_v4_overlay"
     dockerfile = (overlay_dir / "Dockerfile").read_text()
@@ -253,9 +284,11 @@ def main() -> None:
         apply_patch(staging, overlay_dir / "acl-test-compat.patch")
         apply_patch(staging, overlay_dir / "anonymous-permission-cache.patch")
         apply_patch(staging, overlay_dir / "api-v4-group-consumers.patch")
+        apply_patch(staging, overlay_dir / "api-v4-profile-consumers.patch")
 
         validate_api_v4_composition(staging, api_v4_overlay)
         validate_v4_group_consumers(staging)
+        validate_v4_profile_consumer(staging)
         validate_api_v4_settings_selection(root, overlay_dir)
 
         shutil.rmtree(staging / "docker" / "geoserver-cloud-config", ignore_errors=True)
