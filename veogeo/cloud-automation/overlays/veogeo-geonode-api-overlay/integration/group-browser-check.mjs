@@ -12,8 +12,12 @@ const groupTitle = process.env.V4_IT_GROUP_TITLE;
 const groupDescription = process.env.V4_IT_GROUP_DESCRIPTION;
 const categorySlug = process.env.V4_IT_CATEGORY_SLUG;
 const categoryName = process.env.V4_IT_CATEGORY_NAME;
-if (![base, apiAddress, browserUsername, browserPassword, groupSlug, groupTitle, groupDescription, categorySlug, categoryName].every(Boolean)) {
-  throw new Error('The disposable group browser fixture is not configured');
+const profileUsername = process.env.V4_IT_PROFILE_USERNAME;
+const profileTitle = process.env.V4_IT_PROFILE_TITLE;
+const profileSearchTerm = process.env.V4_IT_PROFILE_SEARCH_TERM;
+if (![base, apiAddress, browserUsername, browserPassword, groupSlug, groupTitle, groupDescription, categorySlug, categoryName,
+  profileUsername, profileTitle, profileSearchTerm].every(Boolean)) {
+  throw new Error('The disposable profile/group browser fixture is not configured');
 }
 
 const dir = await mkdtemp(join(tmpdir(), 'v4-group-browser-'));
@@ -52,7 +56,8 @@ try {
       requests.set(message.params.requestId, request);
       if (
         /^\/api(?:\/v2)?\/(?:groups|group_profile|groupcategory)(?:\/|$)/.test(url.pathname) ||
-        /^\/api\/v2\/users\/[^/]+\/groups(?:\/|$)/.test(url.pathname)
+        /^\/api\/v2\/users\/[^/]+\/groups(?:\/|$)/.test(url.pathname) ||
+        /^\/api(?:\/v2)?\/base(?:\/|$)/.test(url.pathname)
       ) {
         oldApiCalls.push(`${url.pathname}${url.search}`);
       }
@@ -168,8 +173,78 @@ try {
     group: groupDetail.includes(groupTitle), category: groupDetail.includes(categoryName),
   }));
   if (!groupDetailOk) throw new Error('The synthetic group detail page did not render its category');
-  if (oldApiCalls.length) throw new Error(`Legacy group API calls remain in the browser: ${oldApiCalls.join(', ')}`);
-  console.log('BROWSER legacy group API calls', '0');
+
+  const profilePage = query => `/people/profile/${encodeURIComponent(profileUsername)}/?${query}`;
+  const profileV4Request = (resourceType, pageNumber = '1') => request => {
+    if (request.path !== '/api/v4/resources/') return false;
+    const params = new URLSearchParams(request.search);
+    return params.get('filter[owner]') === profileUsername &&
+      params.get('filter[search]') === profileSearchTerm &&
+      params.get('page[size]') === '16' && params.get('page[number]') === pageNumber &&
+      params.get('include') === 'owner,category,group' &&
+      (!resourceType || params.get('filter[resource-types]') === resourceType);
+  };
+  const profileQuery = new URLSearchParams({
+    title__icontains: profileSearchTerm,
+    abstract__icontains: profileSearchTerm,
+    purpose__icontains: profileSearchTerm,
+    f_method: 'or',
+    limit: '16',
+    offset: '0',
+  }).toString();
+  const profileBody = await visit(
+    profilePage(profileQuery),
+    profileTitle,
+    'profile resource list and OR search',
+    profileV4Request(null),
+  );
+  if (!/total\s*:\s*1/i.test(profileBody) || !/\bpage\s*1\s+of\s+1\b/i.test(profileBody)) {
+    throw new Error(`The synthetic profile resource count or pagination is incorrect: ${profileBody.slice(0, 1200)}`);
+  }
+
+  const typedProfileQuery = new URLSearchParams({
+    title__icontains: profileSearchTerm,
+    abstract__icontains: profileSearchTerm,
+    purpose__icontains: profileSearchTerm,
+    f_method: 'or',
+    type__in: 'dataset',
+    limit: '16',
+    offset: '0',
+  }).toString();
+  const typedProfileBody = await visit(
+    profilePage(typedProfileQuery),
+    profileTitle,
+    'profile dataset filter',
+    profileV4Request('dataset'),
+  );
+  if (!/total\s*:\s*1/i.test(typedProfileBody)) {
+    throw new Error(`The synthetic profile dataset filter did not keep its resource: ${typedProfileBody.slice(0, 1200)}`);
+  }
+
+  const outOfRangeQuery = new URLSearchParams({
+    title__icontains: profileSearchTerm,
+    abstract__icontains: profileSearchTerm,
+    purpose__icontains: profileSearchTerm,
+    f_method: 'or',
+    type__in: 'dataset',
+    limit: '16',
+    offset: '16',
+  }).toString();
+  const outOfRangeBody = await visit(
+    profilePage(outOfRangeQuery),
+    profileTitle,
+    'profile out-of-range pagination recovery',
+    request => profileV4Request('dataset', '2')(request) || profileV4Request('dataset', '1')(request),
+  );
+  const profilePageNumbers = [...requests.values()]
+    .filter(request => request.path === '/api/v4/resources/')
+    .map(request => new URLSearchParams(request.search).get('page[number]'));
+  if (!/\bpage\s*1\s+of\s+1\b/i.test(outOfRangeBody) ||
+      !profilePageNumbers.includes('2') || !profilePageNumbers.includes('1')) {
+    throw new Error(`The profile did not recover an out-of-range page: ${JSON.stringify(profilePageNumbers)}`);
+  }
+  if (oldApiCalls.length) throw new Error(`Legacy API calls remain in the browser: ${oldApiCalls.join(', ')}`);
+  console.log('BROWSER legacy profile/group API calls', '0');
 } finally {
   ws?.close();
   chrome.kill();

@@ -6,6 +6,7 @@ from prepare_context import (
     validate_api_v4_composition,
     validate_api_v4_settings_selection,
     validate_v4_group_consumers,
+    validate_v4_profile_consumer,
 )
 from validate_build_context import validate_build_context
 
@@ -127,6 +128,36 @@ class BuildContextGuardTests(unittest.TestCase):
 
             with self.assertRaisesRegex(RuntimeError, "group_list.html.*api/v4/groups"):
                 validate_v4_group_consumers(root)
+
+    def test_v4_profile_consumer_uses_resource_json_api(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            profile = root / "geonode/people/templates/people/profile_detail.html"
+            profile.parent.mkdir(parents=True)
+            profile.write_text(
+                "SEARCH_URL = '/api/v4/resources/?filter[owner]={{ profile.username|urlencode }}';\n"
+            )
+            search = root / "geonode/static/geonode/js/search/search.js"
+            search.parent.mkdir(parents=True)
+            search.write_text(
+                "function v4ResourceParams() {}\n"
+                "var legacySearchKeys = ['title__icontains', 'abstract__icontains', 'purpose__icontains'];\n"
+                "source.f_method === 'or'\n"
+                "include: 'owner,category,group'\n"
+                "function normalizeV4Resource() {}\n"
+                "ownerAttributes['full-name']\n"
+                "store_type: resourceType === 'dataset'\n"
+                "dirty_state: !!attributes['dirty-state']\n"
+                "$scope.total_counts = page.total || 0;\n"
+            )
+
+            validate_v4_profile_consumer(root)
+
+            profile.write_text(
+                "SEARCH_URL = '/api/base/?owner__username=admin';\n"
+            )
+            with self.assertRaisesRegex(RuntimeError, "V4 profile consumer overlay is incomplete"):
+                validate_v4_profile_consumer(root)
 
     def test_api_v4_uses_injected_settings_and_url_modules(self):
         with tempfile.TemporaryDirectory() as directory:

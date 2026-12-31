@@ -85,7 +85,7 @@ del cliente pasó 412/412, además de lint, compilación y wheel. La prueba
 runtime de categorías v2/v4 preserva los 20 IDs e identificadores, y el
 adaptador convierte el sobre JSON:API a la forma que espera MapStore.
 
-La captura y comprobación actual del cliente servido aún muestran:
+La captura y comprobación anterior del cliente servido aún mostraban:
 
 - `/people/profile/admin/` pide
   `/api/base/?owner__username=admin&limit=16&offset=0` (seguimiento #197).
@@ -93,10 +93,15 @@ La captura y comprobación actual del cliente servido aún muestran:
   `/api/group_profile/?limit=16&offset=0`; la vista reporta `Total:` vacío y
   `page 1 of NaN` (seguimiento #221 y #223).
 
-El nuevo wheel ya está publicado, pero el pin de GeoNoXT y la aceptación
-Cloud Run/Chrome siguen pendientes. No se cierra el consumidor de perfil ni
-los listados de grupo/categoría hasta comprobar la UI con una fixture positiva
-después del despliegue.
+El runtime overlay de GeoNoXT incluye ahora el adaptador de perfil para
+`/api/v4/resources/`: convierte `limit/offset`, tabs de tipo y la búsqueda OR
+del perfil a filtros v4, solicita `owner,category,group` y adapta los atributos
+JSON:API a los campos que pinta `_resourcebase_snippet.html`. La prueba de
+navegador usa un dataset sintético cuyo término aparece sólo en `purpose`,
+comprueba el filtro de propietario/tipo, las relaciones incluidas y recupera
+una página fuera de rango. El legacy se considera migrado sólo después de que
+Actions aplique el overlay y la comprobación del navegador pase en la revisión
+Cloud Run correspondiente.
 
 ### Razones
 

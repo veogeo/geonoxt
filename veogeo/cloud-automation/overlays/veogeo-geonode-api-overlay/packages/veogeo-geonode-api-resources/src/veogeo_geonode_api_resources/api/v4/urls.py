@@ -89,7 +89,7 @@ urlpatterns = [
 
 _resource_fields = (
     "uuid resource-type subtype application-type title abstract date date-type created last-updated is-published "
-    "is-approved featured advertised metadata-only thumbnail-url detail-url embed-url bbox extent language srid "
+    "is-approved featured advertised metadata-only dirty-state online thumbnail-url detail-url embed-url bbox extent language srid "
     "temporal-extent-start temporal-extent-end attribution alternate raw-abstract doi edition purpose maintenance-frequency "
     "constraints-other supplemental-information data-quality-statement popular-count share-count rating processed "
     "state source-type metadata-uploaded-preserve download-url download-urls is-copyable links link perms permissions "
