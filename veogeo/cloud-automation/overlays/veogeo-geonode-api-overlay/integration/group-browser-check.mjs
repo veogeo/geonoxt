@@ -38,6 +38,7 @@ try {
   const pending = new Map();
   const requests = new Map();
   const oldApiCalls = [];
+  const consoleErrors = [];
   ws.onmessage = event => {
     const message = JSON.parse(event.data);
     if (message.method === 'Network.requestWillBeSent') {
@@ -55,7 +56,14 @@ try {
       requests.get(message.params.requestId).status = message.params.response.status;
     }
     if (message.method === 'Network.loadingFailed' && requests.has(message.params.requestId)) {
-      requests.get(message.params.requestId).status = 'failed';
+      requests.get(message.params.requestId).status = `failed: ${message.params.errorText}`;
+    }
+    if (message.method === 'Runtime.exceptionThrown') {
+      const exception = message.params.exceptionDetails;
+      consoleErrors.push((exception?.exception?.description || exception?.text || 'JavaScript exception').slice(0, 400));
+    }
+    if (message.method === 'Runtime.consoleAPICalled' && ['error', 'warning'].includes(message.params.type)) {
+      consoleErrors.push(message.params.args.map(argument => argument.value || argument.description || '').join(' ').slice(0, 400));
     }
     if (message.id && pending.has(message.id)) {
       const [resolve, reject] = pending.get(message.id);
@@ -88,14 +96,29 @@ try {
     }
     const matched = [...requests.values()].filter(expectedRequest);
     const ok = body.includes(expectedText) && matched.some(request => request.status === 200);
-    console.log('BROWSER', label, ok ? 'OK' : 'FAIL', JSON.stringify({
+    const result = {
       visibleText: body.includes(expectedText),
       api: matched.map(request => `${request.path}${request.search} ${request.status}`),
-    }));
+    };
+    if (!ok) {
+      result.page = await evaluate(`({url: location.href, title: document.title, body: (document.body?.innerText || '').slice(0, 1200)})`);
+      result.observedApi = [...requests.values()]
+        .filter(request => request.path.startsWith('/api/'))
+        .map(request => `${request.path}${request.search} ${request.status}`);
+      result.legacyApiCalls = oldApiCalls.slice(-20);
+      result.consoleErrors = consoleErrors.slice(-12);
+    }
+    console.log('BROWSER', label, ok ? 'OK' : 'FAIL', JSON.stringify(result));
     if (!ok) throw new Error(`${label} did not render its synthetic fixture through API v4`);
   };
 
-  await visit('/groups/', groupTitle, 'group list', request => request.path === '/api/v4/groups/');
+  await visit(
+    `/groups/?title__icontains=${encodeURIComponent(groupTitle)}`,
+    groupTitle,
+    'group list',
+    request => request.path === '/api/v4/groups/' &&
+      new URLSearchParams(request.search).get('filter[search]') === groupTitle,
+  );
   await visit(
     '/groups/categories/',
     categoryName,

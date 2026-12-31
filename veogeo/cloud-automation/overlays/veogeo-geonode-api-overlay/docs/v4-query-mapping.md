@@ -37,12 +37,22 @@ declaran filtros y compara sus nombres en OpenAPI y discovery.
 | `/management/jobs/` | Clave de comando de una operación habilitada. | Campos de recursos, grupos o assets. |
 | `/resources/{id}/linked-resources/` | Filtros de recursos sobre los recursos vinculados y `filter[direction]` para la dirección de la relación. | Filtros de identidad o de ejecuciones. |
 
-La regla de ámbito cruza dominios: `filter[bbox]` aplica a `/datasets/` y no a
-`/users/`; `filter[status]` aplica a `/harvesters/` y no a `/groups/`;
-`filter[resource-type]` aplica a `/resources/` y no a `/assets/`; y
-`filter[command]` aplica a `/management/jobs/` y no a `/styles/`. En cada caso,
-la colección publica sólo los filtros que puede aplicar y rechaza los demás
-con `400`.
+No hay un allowlist global que se copie a todos los endpoints. Hay tres
+ámbitos separados: `/resources/` y sus colecciones tipadas comparten los
+filtros de `ResourceBase`; facets, favoritos y recursos vinculados reutilizan
+esos filtros porque consultan recursos; y los catálogos sólo comparten
+`resource-type`, `resource-title` y `with-resources` cuando tienen una
+relación real con recursos y exponen conteos asociados. Los demás endpoints
+declaran filtros propios de su entidad. En `/users/`, `resource-type` y
+`resource-title` se limitan a los conteos de recursos y al listado de dueños
+cuando se pide `owners-only`; no convierten la colección de usuarios en una
+colección de recursos.
+
+La regla de ámbito cruza dominios: `filter[status]` sólo describe harvesters;
+`filter[command]` sólo identifica operaciones habilitadas; `filter[type]`
+describe assets; y `filter[application-type]` sólo reduce recursos que pueden
+tener ese atributo, como GeoApps. Cada colección publica sólo los filtros que
+puede aplicar y rechaza los demás con `400`.
 
 ## Recursos, datasets, mapas, documentos y GeoApps
 
