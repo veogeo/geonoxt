@@ -14,7 +14,7 @@ if (![base, groupSlug, groupTitle, categorySlug, categoryName].every(Boolean)) {
 
 const dir = await mkdtemp(join(tmpdir(), 'v4-group-browser-'));
 const chrome = spawn('google-chrome', [
-  '--headless=new', '--no-sandbox', '--disable-dev-shm-usage', '--window-size=1440,1000',
+  '--headless=new', '--no-sandbox', '--disable-dev-shm-usage', '--no-proxy-server', '--window-size=1440,1000',
   '--remote-debugging-port=9222', `--user-data-dir=${dir}`, 'about:blank',
 ], { stdio: 'ignore' });
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
