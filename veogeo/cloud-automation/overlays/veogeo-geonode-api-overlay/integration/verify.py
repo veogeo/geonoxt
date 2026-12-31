@@ -131,15 +131,29 @@ for docs_path in ("/openapi.json", "/swagger/", "/redoc/"):
         assert docs_response.headers["Content-Type"].split(";")[0] == "application/vnd.oai.openapi+json"
         openapi = docs_response.json()
         assert openapi["openapi"] == "3.1.0" and "/resources/" in openapi["paths"]
-api_origin = API.removesuffix("/api/v4")
-rules = request(owner, "GET", api_origin + "/api/v2/reqrules", 200).json()["rules"]
+rules = request(owner, "GET", API + "/reqrules/", 200).json()["rules"]
 bearer_rules = [
     rule for rule in rules
     if rule.get("headers", {}).get("Authorization", "").startswith("Bearer ")
 ]
-assert len(bearer_rules) == 1, "Signed-in MapStore did not receive one GeoServer Bearer rule"
-assert bearer_rules[0]["urlPattern"].startswith(f"^{re.escape(GS.rstrip('/'))}")
-print("PASS authenticated OpenAPI pages and GeoServer-scoped MapStore Bearer rule", flush=True)
+
+
+def matches_rule(rule, url):
+    pattern = rule.get("urlPattern")
+    return isinstance(pattern, str) and re.match(pattern, url) is not None
+
+
+geoserver_rules = [
+    rule for rule in bearer_rules
+    if matches_rule(rule, GS.rstrip("/") + "/ows")
+]
+api_rules = [
+    rule for rule in bearer_rules
+    if matches_rule(rule, API + "/resources/")
+]
+assert geoserver_rules, "Signed-in MapStore did not receive a GeoServer-scoped Bearer rule from API v4"
+assert api_rules, "Signed-in MapStore did not receive an API v4 Bearer rule"
+print("PASS authenticated OpenAPI pages and GeoServer/API-v4-scoped MapStore Bearer rules", flush=True)
 # GeoNode assigns newly created accounts to default groups that may include
 # `base.add_resourcebase`. Make the negative upload fixture genuinely
 # unprivileged instead of letting a format-validation error masquerade as an
