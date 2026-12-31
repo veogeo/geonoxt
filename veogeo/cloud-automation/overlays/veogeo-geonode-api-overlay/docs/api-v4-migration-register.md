@@ -8,23 +8,27 @@ cutover status are recorded here.
 
 ## Latest audit and handoff
 
-**Actualización (2026-12-31):** MapStore PR
-[#49](https://github.com/veogeo/geonoxt-mapstore-client/pull/49) se integró en
-`apiv4` como `008e04027cd9fe9404e2d9bcefb7aa6dbc03df38`; la wheel publicada por
-el run
-[`52890742505`](https://github.com/veogeo/geonoxt-mapstore-client/actions/runs/52890742505)
-es `mapstore-client-5.1.0.dev0-008e04027cd9`, SHA-256
-`a3f75750b8262c24212e72e967cfaf02567816c4bd0d7c3e117215137c1b1e39`. Pasaron
-lint, pruebas, compilación y publicación. GeoNoXT PR #470 fija este artefacto y
-homologa los filtros por semántica de colección: recursos y sus rutas tipadas
-comparten solo campos aplicables; catálogos pueden exponer conteos de recursos;
-identidades/grupos, estilos, assets, ejecuciones, facets, harvesting, jobs y
-opciones de metadatos tienen conjuntos propios. El contrato común de sintaxis,
-orden, paginación y errores no implica compartir filtros de dominio. OpenAPI,
-discovery y runtime derivan/comprueban los conjuntos publicados y rechazan con
-JSON:API 400 parámetros fuera de ámbito. PR #470 sigue pendiente de CI con el
-nuevo pin y de aceptación sintética pos-merge; no se declara despliegue de ese
-candidato.
+**Seguimiento posterior (2026-12-31):** MapStore PR
+[#50](https://github.com/veogeo/geonoxt-mapstore-client/pull/50) se integró en
+`apiv4` como `4d933454d3a422b18c46d48288eb37360469bf6e`. El run de publicación
+[`53011412861`](https://github.com/veogeo/geonoxt-mapstore-client/actions/runs/53011412861)
+pasó lint, 412 pruebas, compilación y build de wheel. La wheel publicada es
+`mapstore-client-5.1.0.dev0-4d933454d3a4`, SHA-256
+`dd62ce688e9f724a6444437e0bf8039a04abf9a11fe2a341ad8d4b3d68b2f9a2`.
+GeoNoXT PR #470 se integró en `apiv4` como
+`0c4673d053d89ad030f592087a37b9cdeec34803`; sus conjuntos de filtros por
+colección ya están en runtime, OpenAPI y discovery. El candidato actual de
+GeoNoXT fija la nueva wheel en ambos locks, el checksum del Dockerfile y el
+patch mantenido. El lock y la descarga de la wheel se verificaron localmente;
+queda integrar ese candidato y correr su aceptación Cloud Run/Chrome.
+
+La traza del cliente servido todavía muestra consumidores legacy activos en
+perfil (`/api/base/?owner__username=admin&limit=16&offset=0`) y grupos
+(`/api/groupcategory/` y `/api/group_profile/?limit=16&offset=0`). Los issues
+de esos consumidores permanecen abiertos hasta comprobar la UI con datos
+sintéticos después del despliegue. El contrato común de sintaxis, orden,
+paginación y errores no implica compartir filtros de dominio; las pruebas de
+OpenAPI/discovery/runtime rechazan con JSON:API 400 parámetros fuera de ámbito.
 
 **Estado actual (2026-12-30):** el destino de esta migración es `apiv4` en
 GeoNoXT, MapStore y GeoServer Cloud. MapStore PR
