@@ -28,6 +28,8 @@ these documented filters and sorts:
 The default order is `-created`; `exec_id` is appended as a stable tie-breaker.
 Unknown filters, malformed IDs, empty action tokens, duplicate sort fields,
 and unsupported sort names return the shared JSON:API 400 error envelope.
+The same filter set is exposed by `/executions/schema/` and OpenAPI; detail and
+status routes accept no collection filters, sorting, or pagination.
 All collection results remain scoped to the authenticated caller. The
 first-party operation panel passes its configured legacy filter spellings
 through the client adapter, which maps `filter{action}`, `filter{action.in}`,

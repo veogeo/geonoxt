@@ -213,6 +213,19 @@ class OpenAPIDocumentationTests(SimpleTestCase):
     def test_discovery_and_openapi_filter_sets_match_each_collection_contract(self):
         openapi = self.get_api("/api/v4/openapi.json").json()
         root = self.get_api("/api/v4/").json()
+        expected_filter_contracts = {
+            "assets": {"filter[ids]", "filter[title]", "filter[type]"},
+            "executions": {"filter[resource]", "filter[action]"},
+            "facets": {f"filter[{name}]" for name in resource_filter_fields()},
+            "harvesters": {"filter[name]", "filter[status]"},
+            "harvesting-sessions": {"filter[harvester]"},
+        }
+        for collection, expected in expected_filter_contracts.items():
+            self.assertIn(collection, root["collections"])
+            contract_response = self.client.get(urlsplit(root["collections"][collection]).path, HTTP_HOST="api")
+            self.assertEqual(contract_response.status_code, 200, collection)
+            self.assertEqual(set(contract_response.json().get("filters", [])), expected, collection)
+
         for collection, url in root["collections"].items():
             contract_response = self.client.get(urlsplit(url).path, HTTP_HOST="api")
             self.assertEqual(contract_response.status_code, 200, collection)

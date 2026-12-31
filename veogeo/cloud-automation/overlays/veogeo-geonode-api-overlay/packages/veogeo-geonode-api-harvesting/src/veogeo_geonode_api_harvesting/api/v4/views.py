@@ -5,8 +5,7 @@ from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import IntegrityError, transaction
 from django.http import Http404
 from django.urls import reverse
-from drf_spectacular.types import OpenApiTypes
-from drf_spectacular.utils import OpenApiParameter, extend_schema
+from drf_spectacular.utils import extend_schema
 from geonode.harvesting import models, tasks
 from rest_framework.exceptions import APIException, PermissionDenied, ValidationError
 from rest_framework.permissions import AllowAny, IsAuthenticated
@@ -17,6 +16,8 @@ from veogeo_geonode_api.parameters import DEFAULT_PAGE_SIZE, filter_parameters, 
 from veogeo_geonode_api.query import parse_sort_fields, positive_id
 
 PAGE_SIZE = DEFAULT_PAGE_SIZE
+HARVESTER_FILTERS = frozenset({"name", "status"})
+SESSION_FILTERS = frozenset({"harvester"})
 HARVESTER_FIELDS = {
     "name": "name",
     "remote-url": "remote_url",
@@ -153,7 +154,7 @@ class HarvesterView(HarvestingBaseView):
         return attrs, owner_linkage
 
     @extend_schema(parameters=[
-        *filter_parameters({"name", "status"}, {
+        *filter_parameters(HARVESTER_FILTERS, {
             "name": "Case-insensitive substring of the harvester name.",
             "status": "Exact harvester status value.",
         }),
@@ -164,7 +165,7 @@ class HarvesterView(HarvestingBaseView):
         validate_query_parameters(
             request.query_params,
             allowed=() if pk is not None else {"page[number]", "page[size]"},
-            filter_names=() if pk is not None else {"name", "status"},
+            filter_names=() if pk is not None else HARVESTER_FILTERS,
         )
         queryset = models.Harvester.objects.select_related("default_owner").all().order_by("name", "pk")
         if pk is not None:
@@ -420,7 +421,7 @@ class HarvestingSessionView(HarvestingBaseView):
         validate_query_parameters(
             request.query_params,
             allowed=() if pk is not None else {"sort", "page[number]", "page[size]"},
-            filter_names=() if pk is not None else {"harvester"},
+            filter_names=() if pk is not None else SESSION_FILTERS,
         )
         include_admin_details = request.user.is_authenticated and request.user.is_superuser
         queryset = models.AsynchronousHarvestingSession.objects.select_related("harvester")
@@ -444,7 +445,7 @@ class HarvestingSessionView(HarvestingBaseView):
 
 class HarvestingSessionListView(HarvestingSessionView):
     @extend_schema(parameters=[
-        OpenApiParameter("filter[harvester]", OpenApiTypes.INT, description="Positive harvester ID."),
+        *filter_parameters(SESSION_FILTERS, {"harvester": "Positive harvester ID."}),
         sort_parameter(HarvestingSessionView.sort_fields, default="-started"),
         *pagination_parameters(),
     ])

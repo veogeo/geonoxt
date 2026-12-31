@@ -23,8 +23,9 @@ from veogeo_geonode_api.http import JSONAPIErrorMixin, JSONAPIRenderer
 from veogeo_geonode_api.parameters import DEFAULT_PAGE_SIZE, pagination_parameters, parse_page, validate_query_parameters
 from veogeo_geonode_api.query import IDS_FILTER, csv_values, filter_ids, parse_sort_fields, positive_id
 
-ALLOWED_FILTERS = {"title", "slug", "access", "category", "category-ids", "category-slugs", "search", "exclude-ids"}
+ALLOWED_FILTERS = frozenset({"title", "slug", "access", "category", "category-ids", "category-slugs", "search", "exclude-ids"})
 AUTH_GROUP_IDS = "filter[auth-group-ids]"
+GROUP_FILTERS = ALLOWED_FILTERS | {"ids", "auth-group-ids"}
 ALLOWED_SORTS = {"title", "created", "last_modified"}
 
 
@@ -294,7 +295,7 @@ class GroupListView(JSONAPIErrorMixin, APIView):
 
     permission_classes = [AllowAny]
     renderer_classes = [JSONAPIRenderer]
-    openapi_filter_fields = ALLOWED_FILTERS | {"ids", "auth-group-ids"}
+    openapi_filter_fields = GROUP_FILTERS
     openapi_sort_fields = ALLOWED_SORTS
     openapi_sort_default = "title"
 
@@ -302,7 +303,7 @@ class GroupListView(JSONAPIErrorMixin, APIView):
         validate_query_parameters(
             request.query_params,
             allowed={"sort", "page[number]", "page[size]"},
-            filter_names=ALLOWED_FILTERS | {"ids", "auth-group-ids"},
+            filter_names=GROUP_FILTERS,
         )
         queryset = _filtered_groups(request).annotate(
             member_count=Count("groupmember", distinct=True),

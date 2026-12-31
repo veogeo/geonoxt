@@ -12,6 +12,7 @@ from veogeo_geonode_api.http import JSONAPIErrorMixin, JSONAPIRenderer
 from veogeo_geonode_api.parameters import DEFAULT_PAGE_SIZE as PAGE_SIZE, filter_parameters, pagination_parameters, parse_page, sort_parameter, validate_query_parameters
 from veogeo_geonode_api.query import csv_values, parse_sort_fields, positive_id
 
+EXECUTION_FILTERS = frozenset({"resource", "action"})
 SORT_FIELDS = {
     "action": "action",
     "created": "created",
@@ -42,7 +43,7 @@ class ExecutionListView(JSONAPIErrorMixin, APIView):
     renderer_classes = [JSONAPIRenderer]
 
     @extend_schema(parameters=[
-        *filter_parameters({"resource", "action"}, {
+        *filter_parameters(EXECUTION_FILTERS, {
             "resource": "Positive numeric GeoNode resource ID.",
             "action": "Exact GeoNode execution action, such as upload, or a comma-separated list of actions.",
         }),
@@ -53,7 +54,7 @@ class ExecutionListView(JSONAPIErrorMixin, APIView):
         validate_query_parameters(
             request.query_params,
             allowed={"page[number]", "page[size]", "sort"},
-            filter_names={"resource", "action"},
+            filter_names=EXECUTION_FILTERS,
         )
         resource_id = request.query_params.get("filter[resource]")
         if resource_id is not None:

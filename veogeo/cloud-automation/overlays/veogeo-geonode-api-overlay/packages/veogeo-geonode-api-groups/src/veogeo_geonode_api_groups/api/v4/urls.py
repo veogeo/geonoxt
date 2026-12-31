@@ -2,7 +2,7 @@ from django.urls import path
 from veogeo_geonode_api.schema import resource_contract
 
 from .bulk import GroupBulkView
-from .views import ALLOWED_FILTERS, ALLOWED_SORTS, DEFAULT_PAGE_SIZE, GroupDetailView, GroupListView, GroupRelationshipView
+from .views import ALLOWED_SORTS, DEFAULT_PAGE_SIZE, GROUP_FILTERS, GroupDetailView, GroupListView, GroupRelationshipView
 
 app_name = "veogeo_groups_v4"
 
@@ -17,7 +17,7 @@ urlpatterns = [
 schema_contracts = {
     "groups": {"id-source": "GroupProfile.pk", **resource_contract(
         "groups", "title slug description email access keywords member-count manager-count logo-url detail-url created last-modified",
-        filters=ALLOWED_FILTERS | {"ids", "auth-group-ids"}, sort=ALLOWED_SORTS, relationships=("categories",),
+        filters=GROUP_FILTERS, sort=ALLOWED_SORTS, relationships=("categories",),
         writable=("title", "description", "email", "access", "keywords", "relationships.categories"), page_size=DEFAULT_PAGE_SIZE,
     )},
 }
