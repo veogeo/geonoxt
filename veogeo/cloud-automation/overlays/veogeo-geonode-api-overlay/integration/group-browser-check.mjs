@@ -5,11 +5,13 @@ import { join } from 'node:path';
 
 const base = process.env.V4_IT_API_BASE;
 const apiAddress = process.env.V4_IT_API_ADDRESS;
+const browserUsername = process.env.V4_IT_BROWSER_USERNAME;
+const browserPassword = process.env.V4_IT_BROWSER_PASSWORD;
 const groupSlug = process.env.V4_IT_GROUP_SLUG;
 const groupTitle = process.env.V4_IT_GROUP_TITLE;
 const categorySlug = process.env.V4_IT_CATEGORY_SLUG;
 const categoryName = process.env.V4_IT_CATEGORY_NAME;
-if (![base, apiAddress, groupSlug, groupTitle, categorySlug, categoryName].every(Boolean)) {
+if (![base, apiAddress, browserUsername, browserPassword, groupSlug, groupTitle, categorySlug, categoryName].every(Boolean)) {
   throw new Error('The disposable group browser fixture is not configured');
 }
 
@@ -85,6 +87,9 @@ try {
   await call('Runtime.enable');
   await call('Network.enable');
   await call('Network.setCacheDisabled', { cacheDisabled: true });
+  // The runtime defaults to API_LOCKDOWN; use the disposable admin for list reads.
+  const authorization = Buffer.from(`${browserUsername}:${browserPassword}`).toString('base64');
+  await call('Network.setExtraHTTPHeaders', { headers: { Authorization: `Basic ${authorization}` } });
 
   const visit = async (path, expectedText, label, expectedRequest) => {
     requests.clear();
@@ -107,6 +112,16 @@ try {
       result.observedApi = [...requests.values()]
         .filter(request => request.path.startsWith('/api/'))
         .map(request => `${request.path}${request.search} ${request.status}`);
+      result.apiResponses = [];
+      for (const [requestId, request] of requests) {
+        if (!expectedRequest(request)) continue;
+        try {
+          const response = await call('Network.getResponseBody', { requestId });
+          result.apiResponses.push({ path: request.path, body: response.body.slice(0, 1800) });
+        } catch (error) {
+          result.apiResponses.push({ path: request.path, error: String(error).slice(0, 180) });
+        }
+      }
       result.legacyApiCalls = oldApiCalls.slice(-20);
       result.consoleErrors = consoleErrors.slice(-12);
     }
