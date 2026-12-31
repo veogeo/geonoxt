@@ -77,7 +77,7 @@ fi
 if ! "${compose[@]}" --profile check run --rm --no-deps verify; then
   printf 'Synthetic fixture verification failed; collecting API and worker diagnostics before cleanup.\n' >&2
   "${compose[@]}" ps --all --no-trunc || true
-  "${compose[@]}" logs --no-color --timestamps --tail=240 api worker 2>&1 \
+  "${compose[@]}" logs --no-color --timestamps --tail=400 api worker gateway wfs restconfig acl 2>&1 \
     | sed -E 's#(://[^:/@]+:)[^@/]+@#\1[redacted]@#g; s/((PASSWORD|SECRET|TOKEN)[[:alnum:]_]*[=:][[:space:]]*)[^[:space:],]+/\1[redacted]/Ig; s/(Authorization["=:[:space:]]*Bearer[[:space:]]+)[A-Za-z0-9._~+\/-]+/\1[redacted]/Ig' \
     || true
   exit 1
