@@ -42,7 +42,6 @@ export V4_IT_GEONODE_IMAGE="${V4_IT_GEONODE_IMAGE:-${lock_values[1]}}"
 export V4_IT_GEONODE_CONTEXT="$scratch"
 export V4_IT_IMAGE="$project:local"
 export V4_IT_TOKEN="${V4_IT_TOKEN:-${project#veogeo-v4-it-}}"
-export V4_IT_API_PORT="${V4_IT_API_PORT:-18000}"
 export V4_IT_GROUP_SLUG="v4-browser-group-$V4_IT_TOKEN"
 export V4_IT_GROUP_TITLE="V4 Browser Group $V4_IT_TOKEN"
 export V4_IT_CATEGORY_SLUG="v4-browser-category-$V4_IT_TOKEN"
@@ -89,11 +88,23 @@ if ! "${compose[@]}" --profile check run --rm --no-deps verify; then
     || true
   exit 1
 fi
-api_base="http://127.0.0.1:${V4_IT_API_PORT}"
+api_container="$("${compose[@]}" ps --quiet api)"
+if [[ -z "$api_container" ]]; then
+  printf 'The API container has no running Compose container; collecting diagnostics.\n' >&2
+  collect_browser_diagnostics
+  exit 1
+fi
+api_address="$(docker inspect --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$api_container")"
+if [[ -z "$api_address" ]]; then
+  printf 'The API container has no Compose network address; collecting diagnostics.\n' >&2
+  collect_browser_diagnostics
+  exit 1
+fi
+api_base="http://${api_address}:8000"
 printf 'Browser API endpoint: %s\n' "$api_base"
 if ! curl --fail --silent --show-error --max-time 5 --retry 30 --retry-connrefused \
   --retry-delay 1 --retry-max-time 45 "$api_base/api/v4/" >/dev/null; then
-  printf 'Host could not reach the API through the published Compose port; collecting diagnostics.\n' >&2
+  printf 'The integration runner could not reach the API container address; collecting diagnostics.\n' >&2
   collect_browser_diagnostics
   exit 1
 fi
