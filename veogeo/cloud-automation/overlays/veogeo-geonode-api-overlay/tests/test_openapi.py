@@ -1,13 +1,14 @@
 from importlib.util import find_spec
 from types import SimpleNamespace
 from unittest.mock import patch
-from urllib.parse import urlsplit
+from urllib.parse import urlencode, urlsplit
 
 from django.test import RequestFactory, SimpleTestCase, override_settings
 from django.http import Http404, QueryDict
 from django.urls import resolve
 from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
+from rest_framework.test import APIClient
 from veogeo_geonode_api.public_docs import _public_contract, public_asset, public_schema, public_swagger
 from veogeo_geonode_api.parameters import parse_boolean, parse_page, validate_query_parameters
 from veogeo_geonode_api.query import parse_sort_fields
@@ -440,6 +441,73 @@ class OpenAPIDocumentationTests(SimpleTestCase):
                 response = self.get_api(f"{path}?{query_string}")
                 self.assertEqual(response.status_code, 400)
                 self.assertIn("errors", response.json())
+
+    def test_runtime_filter_allowlists_match_every_collection_operation(self):
+        paths = self.get_api("/api/v4/openapi.json").json()["paths"]
+        collection_operations = (
+            ("/assets/", "/assets/"),
+            ("/categories/", "/categories/"),
+            ("/datasets/", "/datasets/"),
+            ("/documents/", "/documents/"),
+            ("/executions/", "/executions/"),
+            ("/facets/", "/facets/"),
+            ("/facets/categories/", "/facets/{facet}/"),
+            ("/favorites/", "/favorites/"),
+            ("/geoapps/", "/geoapps/"),
+            ("/group-categories/", "/group-categories/"),
+            ("/groups/", "/groups/"),
+            ("/harvesters/", "/harvesters/"),
+            ("/harvesting-sessions/", "/harvesting-sessions/"),
+            ("/identity/users/", "/identity/users/"),
+            ("/keywords/", "/keywords/"),
+            ("/licenses/", "/licenses/"),
+            ("/management/jobs/", "/management/jobs/"),
+            ("/maps/", "/maps/"),
+            ("/metadata/options/resources/", "/metadata/options/{kind}/"),
+            ("/regions/", "/regions/"),
+            ("/resources/", "/resources/"),
+            ("/restriction-code-types/", "/restriction-code-types/"),
+            ("/spatial-representation-types/", "/spatial-representation-types/"),
+            ("/styles/", "/styles/"),
+            ("/thesaurus-keywords/", "/thesaurus-keywords/"),
+            ("/users/", "/users/"),
+        )
+
+        def filters_for(operation_path):
+            return {
+                parameter["name"][7:-1]
+                for parameter in paths[operation_path]["get"].get("parameters", [])
+                if parameter.get("in") == "query"
+                and parameter.get("name", "").startswith("filter[")
+                and parameter["name"].endswith("]")
+            }
+
+        all_filters = set().union(*(filters_for(operation) for _, operation in collection_operations))
+        all_filters.add("__unsupported__")
+        client = APIClient()
+        client.force_authenticate(user=SimpleNamespace(
+            pk=1,
+            id=1,
+            username="api-v4-contract-admin",
+            is_authenticated=True,
+            is_anonymous=False,
+            is_active=True,
+            is_staff=True,
+            is_superuser=True,
+            has_perm=lambda *_args, **_kwargs: True,
+            has_module_perms=lambda *_args, **_kwargs: True,
+        ))
+
+        for request_path, operation_path in collection_operations:
+            supported = filters_for(operation_path)
+            for name in sorted(all_filters - supported):
+                query = urlencode({f"filter[{name}]": "synthetic"})
+                if request_path == "/facets/":
+                    query = f"include-topics=true&{query}"
+                with self.subTest(path=request_path, filter=name):
+                    response = client.get(f"/api/v4{request_path}?{query}", HTTP_HOST="api")
+                    self.assertEqual(response.status_code, 400)
+                    self.assertIn("errors", response.json())
 
     def test_each_typed_resource_collection_rejects_every_out_of_scope_resource_filter(self):
         for collection, resource_kind in (
