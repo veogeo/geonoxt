@@ -411,7 +411,7 @@ wfs_query = {
 }
 
 
-def wfs_transaction(actor, layer_name, access_token):
+def wfs_transaction(layer_name, access_token):
     transaction = f'''<?xml version="1.0" encoding="UTF-8"?>
 <wfs:Transaction service="WFS" version="1.1.0"
   xmlns:wfs="http://www.opengis.net/wfs"
@@ -424,7 +424,10 @@ def wfs_transaction(actor, layer_name, access_token):
     </ogc:PropertyIsEqualTo></ogc:Filter>
   </wfs:Update>
 </wfs:Transaction>'''
-    response = actor.post(
+    # Keep this request independent from the GeoNode API's Basic-auth session.
+    # requests applies Session.auth after request headers and would replace the
+    # GeoServer Cloud Bearer token with the fixture's Basic credentials.
+    response = requests.post(
         f"{GS}/wfs", data=transaction.encode(),
         headers={
             "Authorization": f"Bearer {access_token}",
@@ -484,7 +487,7 @@ with requests.Session() as member_bearer:
     member_bearer.headers["Authorization"] = f"Bearer {jwt}"
     request(member_bearer, "GET", f"/datasets/{dataset_pk}/", 200)
 await_feature_count(MEMBER, 2)
-wfs_transaction(owner, layer_name, bearer(ADMIN))
+wfs_transaction(layer_name, bearer(ADMIN))
 with geoserver() as manager:
     updated_fixture = manager.get(
         f"{GS}/{WORKSPACE}/wfs", params={**wfs_query, "typeNames": typename}, timeout=25,

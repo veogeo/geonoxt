@@ -32,10 +32,17 @@ declaran filtros y compara sus nombres en OpenAPI y discovery.
 | `/assets/` | IDs, título y `Asset.type` exacto, dentro del alcance de permisos del caller. | `bbox`, categoría o tipo polimórfico de recurso. |
 | `/executions/` | ID numérico del recurso asociado y acción exacta o lista de acciones; sólo filas del solicitante. | `bbox`, estilo o categoría. |
 | `/facets/` y `/facets/{name}/` | Los filtros de recursos se aplican al conjunto que consume el proveedor. En `/facets/` se requiere `include-topics=true` para aplicar filtros; el detalle siempre calcula topics sobre el conjunto filtrado. | Filtros de usuario, grupo o estilo. |
+| `/harvesters/` y `/harvesting-sessions/` | Nombre y estado del harvester; las sesiones filtran por ID de harvester. Las colecciones relacionadas al harvester quedan acotadas por el ID del path. | Categorías, bbox o campos de recursos que no son parte de la cosecha. |
+| `/metadata/options/{kind}/` | Búsqueda de opciones; `exclude` sólo para `resources`; `thesaurus`/`sysid` sólo para `thesaurus-keywords`. | Parámetros de cosecha, grupos o extensión espacial. |
+| `/management/jobs/` | Clave de comando de una operación habilitada. | Campos de recursos, grupos o assets. |
+| `/resources/{id}/linked-resources/` | Filtros de recursos sobre los recursos vinculados y `filter[direction]` para la dirección de la relación. | Filtros de identidad o de ejecuciones. |
 
-Por ejemplo, `GET /users/?filter[bbox]=-100,19,-99,20` falla con `400`; el
-mismo filtro espacial sí se documenta para `/resources/`, porque allí se
-aplica a `ll_bbox_polygon` de recursos visibles.
+La regla de ámbito cruza dominios: `filter[bbox]` aplica a `/datasets/` y no a
+`/users/`; `filter[status]` aplica a `/harvesters/` y no a `/groups/`;
+`filter[resource-type]` aplica a `/resources/` y no a `/assets/`; y
+`filter[command]` aplica a `/management/jobs/` y no a `/styles/`. En cada caso,
+la colección publica sólo los filtros que puede aplicar y rechaza los demás
+con `400`.
 
 ## Recursos, datasets, mapas, documentos y GeoApps
 
