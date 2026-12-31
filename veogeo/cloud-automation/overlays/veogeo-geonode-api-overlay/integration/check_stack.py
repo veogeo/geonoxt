@@ -26,6 +26,9 @@ for service in cloud:
     assert {"bootstrap-standalone", "bus-pubsub", "pgconfig", "acl"} == set(env["SPRING_PROFILES_ACTIVE"].split(","))
     assert env["PGCONFIG_HOST"] == "postgis"
     assert env["PGCONFIG_DATABASE"] == "geoserver_v4_it"
+    assert int(env["PGCONFIG_MAXCONNECTIONS"]) >= 4, (
+        f"{service} pgconfig pool needs room for concurrent synthetic import/catalog requests"
+    )
     assert env["PGCONFIG_INITIALIZE"] == ("true" if service == "restconfig" else "false")
     assert env["GEOSERVER_BASE_PATH"] == ""
     assert env["ACL_URL"] == "http://acl:8180/acl/api"

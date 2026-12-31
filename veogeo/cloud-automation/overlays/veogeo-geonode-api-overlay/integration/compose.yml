@@ -119,7 +119,9 @@ x-gs-env: &gs-env
   PGCONFIG_USERNAME: v4_suite
   PGCONFIG_PASSWORD: v4_fixture_db
   PGCONFIG_INITIALIZE: "false"
-  PGCONFIG_MAXCONNECTIONS: "2"
+  # The synthetic import flow fans out concurrent catalog reads through
+  # GeoServer Cloud; two connections starve the config store under that load.
+  PGCONFIG_MAXCONNECTIONS: "4"
   PGCONFIG_MINCONNECTIONS: "0"
   ACL_URL: http://acl:8180/acl/api
   ACL_USERNAME: geoserver
