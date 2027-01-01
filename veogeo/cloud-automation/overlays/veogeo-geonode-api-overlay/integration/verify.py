@@ -433,9 +433,6 @@ assert profile_shape_page["meta"]["page"]["size"] == 16
 profile_shape_resource = next(
     item for item in profile_shape_page["data"] if item["id"] == str(dataset_pk)
 )
-profile_shape_service = next(
-    item for item in profile_shape_page["data"] if item["id"] == str(profile_service.pk)
-)
 assert profile_shape_resource["relationships"]["owner"]["data"] == {
     "type": "users", "id": profile_owner_id,
 }
@@ -445,15 +442,119 @@ assert profile_shape_resource["relationships"]["category"]["data"] == {
 assert profile_shape_resource["relationships"]["group"]["data"] == {
     "type": "groups", "id": profile_group_id,
 }
-assert profile_shape_service["attributes"]["resource-type"] == "service"
-assert profile_shape_service["attributes"]["is-copyable"] is False
-profile_service_detail = request(
+
+
+def assert_profile_service_projection(context, envelope, resource):
+    assert isinstance(envelope, dict), f"{context}: JSON:API envelope is missing or invalid"
+    jsonapi = envelope.get("jsonapi")
+    assert isinstance(jsonapi, dict) and jsonapi.get("version") == "1.1", (
+        f"{context}: expected JSON:API version 1.1, got {jsonapi!r}"
+    )
+    assert isinstance(resource, dict), f"{context}: Service resource object is missing or invalid"
+    assert resource.get("type") == "resources", (
+        f"{context}: expected JSON:API type 'resources', got {resource.get('type')!r}"
+    )
+    assert resource.get("id") == str(profile_service.pk), (
+        f"{context}: expected Service ID {profile_service.pk}, got {resource.get('id')!r}"
+    )
+
+    attributes = resource.get("attributes")
+    assert isinstance(attributes, dict), f"{context}: Service attributes are missing or invalid"
+    assert attributes.get("resource-type") == "service", (
+        f"{context}: expected resource-type 'service', got {attributes.get('resource-type')!r}"
+    )
+    assert attributes.get("is-copyable") is False, (
+        f"{context}: Service must not be copyable, got {attributes.get('is-copyable')!r}"
+    )
+
+    expected_relationships = {
+        "owner": ("users", profile_owner_id),
+        "category": ("categories", profile_category_id),
+        "group": ("groups", profile_group_id),
+    }
+    relationships = resource.get("relationships")
+    assert isinstance(relationships, dict), f"{context}: Service relationships are missing or invalid"
+    included = envelope.get("included")
+    assert isinstance(included, list), f"{context}: included resource list is missing or invalid"
+    for name, (related_type, related_id) in expected_relationships.items():
+        relationship = relationships.get(name)
+        assert isinstance(relationship, dict), f"{context}: relationship {name!r} is missing"
+        expected_data = {"type": related_type, "id": related_id}
+        assert relationship.get("data") == expected_data, (
+            f"{context}: relationship {name!r} expected {expected_data!r}, "
+            f"got {relationship.get('data')!r}"
+        )
+        included_matches = [
+            item for item in included
+            if isinstance(item, dict) and item.get("type") == related_type and item.get("id") == related_id
+        ]
+        assert len(included_matches) == 1, (
+            f"{context}: expected one included {related_type} record {related_id}, "
+            f"got {len(included_matches)}"
+        )
+        included_attributes = included_matches[0].get("attributes")
+        assert isinstance(included_attributes, dict), (
+            f"{context}: included {related_type} record {related_id} has no attributes"
+        )
+
+        if name == "owner":
+            assert included_attributes.get("username") == ADMIN, (
+                f"{context}: included owner should be {ADMIN!r}, "
+                f"got {included_attributes.get('username')!r}"
+            )
+            assert included_attributes.get("full-name"), f"{context}: included owner has no full name"
+        elif name == "category":
+            expected_category = {
+                "identifier": profile_category.identifier,
+                "name": profile_category.gn_description or profile_category.identifier,
+                "gn-description": profile_category.gn_description,
+            }
+            for field, value in expected_category.items():
+                assert included_attributes.get(field) == value, (
+                    f"{context}: included category {field!r} expected {value!r}, "
+                    f"got {included_attributes.get(field)!r}"
+                )
+        else:
+            expected_group = {
+                "title": browser_group_title,
+                "slug": browser_group.slug,
+                "description": browser_group.description,
+                "email": browser_group.email,
+                "access": browser_group.access,
+            }
+            for field, value in expected_group.items():
+                assert included_attributes.get(field) == value, (
+                    f"{context}: included group {field!r} expected {value!r}, "
+                    f"got {included_attributes.get(field)!r}"
+                )
+
+
+profile_shape_records = profile_shape_page.get("data")
+assert isinstance(profile_shape_records, list), "Profile collection response has no resource list"
+profile_shape_service = next(
+    (
+        item for item in profile_shape_records
+        if isinstance(item, dict) and item.get("id") == str(profile_service.pk)
+    ),
+    None,
+)
+assert profile_shape_service is not None, (
+    f"Authenticated profile collection omitted synthetic Service {profile_service.pk}"
+)
+assert_profile_service_projection("profile collection Service", profile_shape_page, profile_shape_service)
+
+profile_service_detail_response = request(
     owner, "GET", f"/resources/{profile_service.pk}/", 200,
     params={"include": "owner,category,group"},
-).json()["data"]
-assert profile_service_detail["id"] == str(profile_service.pk)
-assert profile_service_detail["attributes"]["resource-type"] == "service"
-assert profile_service_detail["attributes"]["is-copyable"] is False
+).json()
+assert isinstance(profile_service_detail_response, dict), (
+    f"Service detail {profile_service.pk} response is not a JSON:API object"
+)
+profile_service_detail = profile_service_detail_response.get("data")
+assert isinstance(profile_service_detail, dict), (
+    f"Service detail {profile_service.pk} response has no resource object"
+)
+assert_profile_service_projection("profile detail Service", profile_service_detail_response, profile_service_detail)
 anonymous_profile_shape_page = request(
     anonymous, "GET", "/resources/", 200, params=profile_shape_params,
 ).json()

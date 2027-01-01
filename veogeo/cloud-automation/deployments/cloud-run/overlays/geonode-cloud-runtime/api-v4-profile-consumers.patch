@@ -333,7 +333,7 @@ diff --git a/geonode/static/geonode/js/search/search.js b/geonode/static/geonode
 diff --git a/geonode/base/templates/base/_resourcebase_snippet.html b/geonode/base/templates/base/_resourcebase_snippet.html
 --- a/geonode/base/templates/base/_resourcebase_snippet.html
 +++ b/geonode/base/templates/base/_resourcebase_snippet.html
-@@ -2,7 +2,22 @@
+@@ -2,7 +2,20 @@
  {% verbatim %}
  
  <div class="row resourcebase-snippet">
@@ -342,9 +342,7 @@ diff --git a/geonode/base/templates/base/_resourcebase_snippet.html b/geonode/ba
 +    {% endverbatim %}
 +    <div>{% trans "Resources could not be loaded." %}</div>
 +    <button type="button" class="btn btn-warning btn-sm" ng-click="retry_resource_query()">
-+      {% endverbatim %}
 +      {% trans "Try again" %}
-+      {% verbatim %}
 +    </button>
 +    {% verbatim %}
 +  </div>
