@@ -120,32 +120,51 @@ try {
   apiRequests.clear();
   const profileStart=Date.now();
   await call('Page.navigate',{url:base+'/people/profile/admin/?limit=16&offset=0'});
-  const profileState=await waitForCards();
+  let profileState=await snapshot();
   let profileRequests=[];
+  let profileView=null;
   do {
+    await sleep(250);
+    profileState=await snapshot();
     profileRequests=Array.from(apiRequests.values()).filter(({url})=>{
       try{return new URL(url).searchParams.get('filter[owner]')==='admin';}catch{return false;}
     });
-    if(profileRequests.some(({status,finished})=>status===200&&finished)) break;
-    await sleep(250);
+    profileView=await evaluate(`(()=>{const text=document.body?.innerText||'';return {
+      path:location.pathname,
+      pageLabelNaN:/page\\s+\\d+\\s+of\\s+NaN/i.test(text),
+      pageLoadingError:/Page Loading Error/i.test(text),
+      heading:document.querySelector('h1')?.innerText||null
+    };})()`);
+    const redirectedToLogin=/^\/account\/login\/?$/i.test(profileView?.path||'');
+    if(profileRequests.some(({status,finished})=>status===200&&finished)||redirectedToLogin) break;
   } while(Date.now()-profileStart<20000);
   const profileSuccess=profileRequests.find(({status,finished})=>status===200&&finished);
   const profileLast=profileRequests[profileRequests.length-1];
   const profileUrl=profileSuccess?.url?new URL(profileSuccess.url):profileLast?.url?new URL(profileLast.url):null;
-  const profileView=await evaluate(`(()=>{const text=document.body?.innerText||'';return {pageLabelNaN:/page\\s+\\d+\\s+of\\s+NaN/i.test(text),heading:document.querySelector('h1')?.innerText||null};})()`);
   const profileResult={
+    mode:profileView?.path&&/^\/account\/login\/?$/i.test(profileView.path)?'anonymous-login-gate':'authenticated',
+    path:profileView?.path??null,
     status:profileSuccess?.status??profileLast?.status??null,
     owner:profileUrl?.searchParams.get('filter[owner]')??null,
     page:profileUrl?.searchParams.get('page[number]')??null,
     pageSize:profileUrl?.searchParams.get('page[size]')??null,
     sort:profileUrl?.searchParams.get('sort')??null,
     attempts:profileRequests.map(({status,finished})=>({status,finished})),
-    visibleCards:profileState.cards??0,
+    visibleCards:profileState?.cards??0,
     pageLabelNaN:profileView?.pageLabelNaN??false,
+    pageLoadingError:profileView?.pageLoadingError??false,
     elapsedMs:Date.now()-profileStart
   };
-  console.log('CATALOGUE profile owner filter',JSON.stringify(profileResult),JSON.stringify(failures.slice(0,12)));
-  if(profileResult.status!==200||profileResult.owner!=='admin'||profileResult.page!=='1'||profileResult.pageSize!=='16'||profileResult.sort!=='-date'||profileResult.visibleCards===0||profileResult.pageLabelNaN) failed=true;
+  if(profileResult.mode==='anonymous-login-gate') {
+    // This Cloud Run browser has no GeoNode session. The authenticated profile
+    // consumer (owner filter, pagination and 500 retries) is covered by the
+    // disposable synthetic browser suite earlier in this workflow.
+    console.log('CATALOGUE profile login gate',JSON.stringify(profileResult),JSON.stringify(failures.slice(0,12)));
+    if(profileResult.pageLabelNaN||profileResult.pageLoadingError) failed=true;
+  } else {
+    console.log('CATALOGUE profile owner filter',JSON.stringify(profileResult),JSON.stringify(failures.slice(0,12)));
+    if(profileResult.status!==200||profileResult.owner!=='admin'||profileResult.page!=='1'||profileResult.pageSize!=='16'||profileResult.sort!=='-date'||profileResult.visibleCards===0||profileResult.pageLabelNaN||profileResult.pageLoadingError) failed=true;
+  }
   failures.length=0;
   apiRequests.clear();
   const bbox='-97.0312,-71.9654,97.0312,71.9654';
