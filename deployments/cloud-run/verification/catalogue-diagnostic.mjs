@@ -13,15 +13,52 @@ try {
   if(!tab) throw Error('Chrome unavailable');
   ws=new WebSocket(tab.webSocketDebuggerUrl);
   await new Promise((r,j)=>{ws.onopen=r;ws.onerror=j;});
-  let id=0,opened=false,failed=false;const pending=new Map(), failures=[],apiRequests=new Map();
+  let id=0,failed=false,mainFrameId=null,forceRootDiscoveryFailure=false,rootDiscoveryRequests=0,forcedRootStatus=null;const pending=new Map(), failures=[],apiRequests=new Map(),mobileNavigations=[],windowOpenEvents=[],rootProbeRequests=[];
   ws.onmessage=ev=>{
     const m=JSON.parse(ev.data);
-    if(m.method==='Page.windowOpen') opened=true;
+    if(m.method==='Fetch.requestPaused') {
+      const requestId=m.params.requestId;
+      const path=(()=>{try{return new URL(m.params.request.url).pathname;}catch{return '';}})();
+      if(path==='/api/v4/') {
+        rootDiscoveryRequests+=1;
+        const rootRequest={networkId:m.params.networkId||null,status:null,finished:false,forced:false};
+        rootProbeRequests.push(rootRequest);
+        if(forceRootDiscoveryFailure) {
+          forceRootDiscoveryFailure=false;
+          forcedRootStatus=503;
+          rootRequest.forced=true;
+          void call('Fetch.fulfillRequest',{requestId,responseCode:503,responseHeaders:[{name:'content-type',value:'application/json'}],body:Buffer.from(JSON.stringify({detail:'synthetic cold-start response'})).toString('base64')}).catch(error=>failures.push('Fetch fulfill '+String(error?.message||error)));
+        } else {
+          void call('Fetch.continueRequest',{requestId}).catch(error=>failures.push('Fetch continue '+String(error?.message||error)));
+        }
+      } else {
+        void call('Fetch.continueRequest',{requestId}).catch(error=>failures.push('Fetch continue '+String(error?.message||error)));
+      }
+    }
+    if(m.method==='Page.windowOpen') windowOpenEvents.push({url:m.params.url||null,target:m.params.windowName||''});
+    if(m.method==='Page.frameNavigated' && !m.params.frame.parentId) {
+      mainFrameId=m.params.frame.id;
+      mobileNavigations.push(m.params.frame.url);
+    }
+    if(m.method==='Page.navigatedWithinDocument' && (!mainFrameId || m.params.frameId===mainFrameId)) {
+      mobileNavigations.push(m.params.url);
+    }
     if(m.method==='Network.requestWillBeSent' && m.params.request?.url?.includes('/api/v4/resources/')) {
-      apiRequests.set(m.params.requestId,{url:m.params.request.url,status:null});
+      apiRequests.set(m.params.requestId,{requestId:m.params.requestId,url:m.params.request.url,status:null,finished:false});
     }
     if(m.method==='Network.responseReceived' && apiRequests.has(m.params.requestId)) {
       apiRequests.get(m.params.requestId).status=m.params.response.status;
+    }
+    if(m.method==='Network.responseReceived') {
+      const rootRequest=rootProbeRequests.find(request=>request.networkId===m.params.requestId);
+      if(rootRequest) rootRequest.status=m.params.response.status;
+    }
+    if(m.method==='Network.loadingFinished' && apiRequests.has(m.params.requestId)) {
+      apiRequests.get(m.params.requestId).finished=true;
+    }
+    if(m.method==='Network.loadingFinished') {
+      const rootRequest=rootProbeRequests.find(request=>request.networkId===m.params.requestId);
+      if(rootRequest) rootRequest.finished=true;
     }
     if(m.id && pending.has(m.id)){const [r,j]=pending.get(m.id);pending.delete(m.id);m.error?j(Error(m.error.message)):r(m.result);}
     if(m.method==='Runtime.exceptionThrown') failures.push('exception '+(m.params.exceptionDetails.exception?.description||m.params.exceptionDetails.text).split('\n')[0].slice(0,300));
@@ -66,10 +103,16 @@ try {
   failures.length=0;
   await call('Page.navigate',{url:'about:blank'});
   await call('Network.clearBrowserCache');
-  await call('Page.navigate',{url:base+'/#/'});
+  await call('Fetch.enable',{patterns:[{urlPattern:'*://*/api/v4/*',requestStage:'Request'}]});
+  rootDiscoveryRequests=0;forcedRootStatus=null;rootProbeRequests.length=0;forceRootDiscoveryFailure=true;
+  await call('Page.navigate',{url:base+'/catalogue/#/'});
   const cold=await waitForCards();
-  console.log('CATALOGUE cold',JSON.stringify(cold),JSON.stringify(failures.slice(0,12)));
-  if(!cold.cards) failed=true;
+  const bootstrapError=await evaluate("document.querySelector('[role=alert]')?.innerText??null");
+  await call('Fetch.disable');
+  const rootResponseSequence=rootProbeRequests.map(({status,finished,forced})=>({status,finished,forced}));
+  const coldRecovery={...cold,forcedRootStatus,rootDiscoveryRequests,rootResponseSequence,bootstrapError};
+  console.log('CATALOGUE cold retry',JSON.stringify(coldRecovery),JSON.stringify(failures.slice(0,12)));
+  if(!cold.cards||forcedRootStatus!==503||rootDiscoveryRequests<2||!rootResponseSequence.some(request=>request.forced&&request.status===503&&request.finished)||!rootResponseSequence.some(request=>!request.forced&&request.status===200&&request.finished)||bootstrapError) failed=true;
   failures.length=0;
   await call('Page.reload');await sleep(12000);
   console.log('CATALOGUE reload',JSON.stringify(await snapshot()),JSON.stringify(failures.slice(0,12)));
@@ -81,38 +124,73 @@ try {
   do {
     const matchingRequests=Array.from(apiRequests.values()).filter(({url})=>{
       const parsed=new URL(url);
-      return parsed.searchParams.has('extent') || parsed.searchParams.has('filter[bbox]') || parsed.searchParams.get('filter[subtypes]')==='raster';
+      return parsed.searchParams.has('filter[bbox]') && parsed.searchParams.get('filter[subtypes]')==='raster';
     });
-    filteredRequest=matchingRequests.find(({status})=>status===200)||matchingRequests.reverse().find(({status})=>status!==null);
-    if(filteredRequest?.status===200 || (filteredRequest?.status!==null && filteredRequest?.status!==undefined && ![500,502,503,504].includes(filteredRequest.status))) break;
+    filteredRequest=matchingRequests.find(({status,finished})=>status===200&&finished)||matchingRequests.reverse().find(({status})=>status!==null);
+    if(filteredRequest?.status===200&&filteredRequest.finished || (filteredRequest?.status!==null && filteredRequest?.status!==undefined && ![500,502,503,504].includes(filteredRequest.status))) break;
     await sleep(250);
   } while(Date.now()-filterStart<20000);
   const filteredState=await waitForCards();
   const filteredUrl=filteredRequest?.url?new URL(filteredRequest.url):null;
+  let filteredPayload=null,filteredPayloadError=null;
+  if(filteredRequest?.status===200&&filteredRequest.finished) {
+    try {
+      const response=await call('Network.getResponseBody',{requestId:filteredRequest.requestId});
+      const body=response.base64Encoded?Buffer.from(response.body,'base64').toString('utf8'):response.body;
+      filteredPayload=JSON.parse(body);
+    } catch(error) { filteredPayloadError=String(error?.message||error); }
+  }
+  const responseItems=Array.isArray(filteredPayload?.data)?filteredPayload.data:[];
+  const datasetItems=responseItems.filter(item=>{
+    const attributes=item?.attributes||{};
+    return item?.type==='datasets'||item?.type==='dataset'||attributes['resource-type']==='dataset'||attributes.resource_type==='dataset';
+  });
+  const rasterItems=datasetItems.filter(item=>item?.attributes?.subtype==='raster');
+  const visibleCardTexts=await evaluate("Array.from(document.querySelectorAll('.ms-resource-card')).map(card=>card.innerText.trim())");
+  const visibleCardLinks=await evaluate("Array.from(document.querySelectorAll('.ms-resource-card')).map(card=>card.querySelector('a._absolute[href]')?.href||null).filter(Boolean)");
+  const returnedTitles=rasterItems.map(item=>item?.attributes?.title).filter(title=>typeof title==='string'&&title);
+  const visibleTitleMatches=returnedTitles.filter(title=>visibleCardTexts.some(text=>text.includes(title)));
+  const returnedDetailRoutes=rasterItems.map(item=>item?.attributes?.['detail-url']).filter(route=>typeof route==='string'&&route).map(route=>{const url=new URL(route,base);return url.pathname+url.hash;});
+  const visibleDetailRouteMatches=returnedDetailRoutes.filter(route=>visibleCardLinks.some(link=>{const url=new URL(link,base);return url.pathname+url.hash===route;}));
   const filterResult={
     status:filteredRequest?.status??null,
     bbox:filteredUrl?.searchParams.get('filter[bbox]')??null,
+    subtype:filteredUrl?.searchParams.get('filter[subtypes]')??null,
     legacyExtent:filteredUrl?.searchParams.has('extent')??false,
+    responseItems:responseItems.length,
+    datasetItems:datasetItems.length,
+    rasterItems:rasterItems.length,
+    allItemsAreRaster:responseItems.length>0&&rasterItems.length===responseItems.length,
+    visibleTitleMatches,
+    visibleDetailRouteMatches,
+    responseBodyError:filteredPayloadError,
     pageLoadingError:await evaluate("document.body?.innerText.includes('Page Loading Error')??false"),
     visibleCards:filteredState.cards??0,
     elapsedMs:Date.now()-filterStart
   };
   console.log('CATALOGUE bbox filter',JSON.stringify(filterResult));
-  if(filterResult.status!==200||filterResult.bbox!==bbox||filterResult.legacyExtent||filterResult.pageLoadingError||filterResult.visibleCards===0) failed=true;
+  if(filterResult.status!==200||filterResult.bbox!==bbox||filterResult.subtype!=='raster'||filterResult.legacyExtent||filterResult.responseItems===0||filterResult.datasetItems===0||filterResult.rasterItems===0||!filterResult.allItemsAreRaster||filterResult.visibleTitleMatches.length===0||filterResult.visibleDetailRouteMatches.length===0||filterResult.responseBodyError||filterResult.pageLoadingError||filterResult.visibleCards===0) failed=true;
   failures.length=0;
   await call('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:3,mobile:true});
   await call('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:5});
   await call('Page.navigate',{url:base+'/catalogue/#/'});const mobile=await waitForCards();
   console.log('CATALOGUE mobile ready',JSON.stringify(mobile));
-  const point=await evaluate(`(()=>{const c=Array.from(document.querySelectorAll('.ms-resource-card')).find(e=>{const r=e.getBoundingClientRect();return r.width>0&&r.height>0&&r.bottom>0&&r.top<innerHeight;});if(!c)return null;const r=c.getBoundingClientRect();const a=c.querySelector('a[href]');return {x:Math.round(r.left+r.width/2),y:Math.round(Math.max(1,r.top)+Math.min(80,r.height/3,innerHeight-Math.max(1,r.top))),href:a?.getAttribute('href'),target:a?.target};})()`);
+  const point=await evaluate(`(()=>{const c=Array.from(document.querySelectorAll('.ms-resource-card')).find(e=>{const r=e.getBoundingClientRect();return r.width>0&&r.height>0&&r.bottom>0&&r.top<innerHeight;});if(!c)return null;const a=c.querySelector('a._absolute[href]')||c.querySelector('a[href]');const r=(a||c).getBoundingClientRect();const top=Math.max(0,r.top);return {x:Math.max(0,Math.min(innerWidth-1,Math.round(r.left+r.width/2))),y:Math.max(0,Math.min(innerHeight-1,Math.round(top+Math.min(80,r.height/3,Math.max(0,innerHeight-1-top))))),href:a?.href,target:a?.target||'_self',interactive:c.classList.contains('_interactive'),active:c.classList.contains('_active')};})()`);
   console.log('CATALOGUE mobile target',JSON.stringify(point),'page',JSON.stringify(await snapshot()));
   if(point){
-    opened=false;
+    windowOpenEvents.length=0;
+    const frameTree=await call('Page.getFrameTree');
+    mainFrameId=frameTree.frameTree.frame.id;
+    mobileNavigations.length=0;
     const before=await evaluate('location.pathname+location.hash');
     const tap=async()=>{await call('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:point.x,y:point.y}]});await call('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});await sleep(3000);};
-    await tap();const first=await evaluate('location.pathname+location.hash'),firstOpened=opened;
-    console.log('CATALOGUE mobile navigation',JSON.stringify({before,first,after:await evaluate('location.pathname+location.hash')}));
-    if(first===before && !firstOpened) failed=true;
+    await tap();const first=await evaluate('location.pathname+location.hash');
+    const expected=point.href?new URL(point.href,base).pathname+new URL(point.href,base).hash:null;
+    const observed=mobileNavigations.map(url=>{const parsed=new URL(url,base);return parsed.pathname+parsed.hash;});
+    const targetNavigationCount=observed.filter(url=>url===expected).length;
+    const navigationResult={before,first,expected,observed,targetNavigationCount,windowOpenEvents,interactive:point.interactive,active:point.active};
+    console.log('CATALOGUE mobile navigation',JSON.stringify(navigationResult));
+    if(!point.interactive||first===before||!expected||first!==expected||targetNavigationCount!==1) failed=true;
   } else failed=true;
   console.log('CATALOGUE mobile errors',JSON.stringify(failures.slice(0,12)));
   if(failed && process.env.CHECK_CATALOGUE_STRICT==='1') throw Error('Cold homepage or first touch failed');
