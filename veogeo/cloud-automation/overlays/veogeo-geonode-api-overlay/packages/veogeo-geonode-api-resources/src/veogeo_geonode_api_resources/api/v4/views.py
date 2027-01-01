@@ -244,6 +244,18 @@ class ResourceView(JSONAPIErrorMixin, APIView):
             return True
         return bool(remote_service and remote_service.probe == 200)
 
+    @staticmethod
+    def _group_profile(instance):
+        """Return the public profile for an auth group when one exists."""
+        if not getattr(instance, "group_id", None):
+            return None
+        try:
+            return getattr(instance.group, "groupprofile", None)
+        except ObjectDoesNotExist:
+            # ResourceBase.group references auth.Group, and system groups do
+            # not necessarily have a corresponding GroupProfile.
+            return None
+
     def filter_queryset(self, request, *, ignore_filters=(), detail=False):
         params = request.query_params
         supported = {"include", "fields[resources]", "preset"}
@@ -422,7 +434,7 @@ class ResourceView(JSONAPIErrorMixin, APIView):
         geometry = getattr(instance, "ll_bbox_polygon", None)
         if geometry is not None and hasattr(geometry, "geojson"):
             geometry = json.loads(geometry.geojson)
-        group_profile = getattr(instance.group, "groupprofile", None) if instance.group_id else None
+        group_profile = self._group_profile(instance)
 
         def identifier(resource_type, value):
             return {"type": resource_type, "id": str(value.pk)} if value is not None else None
@@ -637,7 +649,7 @@ class ResourceView(JSONAPIErrorMixin, APIView):
         values = []
         seen = set()
         for instance in instances:
-            group = getattr(getattr(instance, "group", None), "groupprofile", None)
+            group = ResourceView._group_profile(instance)
             candidates = {
                 "owner": ("users", [instance.owner] if instance.owner_id else []),
                 "category": ("categories", [instance.category] if instance.category_id else []),

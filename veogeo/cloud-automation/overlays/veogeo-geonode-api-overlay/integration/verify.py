@@ -398,6 +398,27 @@ profile_group_record = next(
 )
 assert profile_category_record["attributes"]["gn-description"] == profile_category.gn_description
 assert profile_group_record["attributes"]["title"] == browser_group_title
+
+# A resource may reference an auth.Group created by a system integration
+# without a public GroupProfile. It must still serialize in profile lists.
+unprofiled_group = Group.objects.create(name=f"V4 raw auth group {token}")
+profile_dataset.group = unprofiled_group
+profile_dataset.save(update_fields={"group"})
+unprofiled_profile_page = request(owner, "GET", "/resources/", 200, params={
+    "filter[owner]": ADMIN,
+    "filter[title]": profile_title,
+    "page[number]": 1,
+    "page[size]": 16,
+    "sort": "-date",
+    "include": "owner,category,group",
+}).json()
+unprofiled_profile_resource = unprofiled_profile_page["data"][0]
+assert unprofiled_profile_resource["relationships"]["group"]["data"] is None
+assert not any(item["type"] == "groups" for item in unprofiled_profile_page.get("included", []))
+profile_dataset.group = browser_group.group
+profile_dataset.save(update_fields={"group"})
+print("PASS profile collection serialization without a GroupProfile", flush=True)
+
 purpose_search = request(owner, "GET", "/resources/", 200, params={
     "filter[owner]": ADMIN,
     "filter[search]": profile_search_term,

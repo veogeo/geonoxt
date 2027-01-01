@@ -202,10 +202,31 @@ class ResourceRoutesTests(SimpleTestCase):
         instance.regions.all.return_value = []
         request = SimpleNamespace(query_params={"include": "group"}, build_absolute_uri=lambda value: value)
 
+        self.assertIs(ResourceView._group_profile(instance), group)
         included = ResourceView.included(request, [instance])
 
         self.assertEqual(included[0]["id"], "24")
         self.assertIsNone(included[0]["attributes"]["logo-url"])
+
+    def test_included_unprofiled_auth_group_does_not_break_resource_serialization(self):
+        class UnprofiledGroup:
+            @property
+            def groupprofile(self):
+                raise GroupProfile.DoesNotExist()
+
+        instance = SimpleNamespace(
+            group=UnprofiledGroup(), group_id=91, owner_id=None, category_id=None,
+            keywords=MagicMock(), tkeywords=MagicMock(), regions=MagicMock(), license_id=None,
+            restriction_code_type_id=None, spatial_representation_type_id=None,
+        )
+        instance.keywords.all.return_value = []
+        instance.tkeywords.all.return_value = []
+        instance.regions.all.return_value = []
+        request = SimpleNamespace(query_params={"include": "group"}, build_absolute_uri=lambda value: value)
+
+        included = ResourceView.included(request, [instance])
+
+        self.assertEqual(included, [])
 
     def test_included_category_and_keyword_use_fields_available_on_geonode_models(self):
         category = SimpleNamespace(

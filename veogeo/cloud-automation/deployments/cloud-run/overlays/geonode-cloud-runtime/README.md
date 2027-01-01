@@ -126,15 +126,17 @@ updates that assertion and adds `geonoxt.tests.test_dependency_contracts` to
 the pre-merge image suite; candidate acceptance and deployed route verification
 remain pending.
 
-Selected APIV4 MapStore wheel for the next GeoNoXT image (2026-12-31): client
-PR #50 merged on `apiv4` as `4d933454d3a422b18c46d48288eb37360469bf6e`.
-Actions run `53011412861` passed lint, 412 client tests, production compile,
+Selected APIV4 MapStore wheel for the next GeoNoXT image (2027-01-01): client
+PR #51 merged on `apiv4` as `5adc57c23ce5b4aed761c65002c87f0ea0c275c1`.
+Actions run `53102272979` passed lint, 413 client tests, production compile,
 and wheel build. It published release
-`mapstore-client-5.1.0.dev0-4d933454d3a4`, SHA-256
-`dd62ce688e9f724a6444437e0bf8039a04abf9a11fe2a341ad8d4b3d68b2f9a2`. Both
-GeoNoXT locks, the runtime Dockerfile checksum and the maintained dependency
-patch pin this artifact. The downloaded wheel hash and canonical lock check
-passed locally.
+`mapstore-client-5.1.0.dev0-5adc57c23ce5`, SHA-256
+`dd8430f7a88564a5c27890cc004d2f3c93d8ebfb3918f0d8aff5bd65713f4e11`. Both
+GeoNoXT locks and the runtime Dockerfile checksum pin this artifact. This
+client release maps catalogue `extent` to v4 `filter[bbox]`, retries transient
+collection GET failures, and preserves first-tap resource navigation and card
+highlighting on touch devices. Post-deploy Chrome acceptance is tracked by
+GeoNoXT PR #489.
 
 GeoNoXT API/filter PR #470 is merged on `apiv4`. The current candidate branch
 `codex/apiv4-group-category-browser-contract` adds a synthetic group-category

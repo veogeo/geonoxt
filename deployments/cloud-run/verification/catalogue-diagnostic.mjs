@@ -13,10 +13,16 @@ try {
   if(!tab) throw Error('Chrome unavailable');
   ws=new WebSocket(tab.webSocketDebuggerUrl);
   await new Promise((r,j)=>{ws.onopen=r;ws.onerror=j;});
-  let id=0,opened=false,failed=false;const pending=new Map(), failures=[];
+  let id=0,opened=false,failed=false;const pending=new Map(), failures=[],apiRequests=new Map();
   ws.onmessage=ev=>{
     const m=JSON.parse(ev.data);
     if(m.method==='Page.windowOpen') opened=true;
+    if(m.method==='Network.requestWillBeSent' && m.params.request?.url?.includes('/api/v4/resources/')) {
+      apiRequests.set(m.params.requestId,{url:m.params.request.url,status:null});
+    }
+    if(m.method==='Network.responseReceived' && apiRequests.has(m.params.requestId)) {
+      apiRequests.get(m.params.requestId).status=m.params.response.status;
+    }
     if(m.id && pending.has(m.id)){const [r,j]=pending.get(m.id);pending.delete(m.id);m.error?j(Error(m.error.message)):r(m.result);}
     if(m.method==='Runtime.exceptionThrown') failures.push('exception '+(m.params.exceptionDetails.exception?.description||m.params.exceptionDetails.text).split('\n')[0].slice(0,300));
     if(m.method==='Runtime.consoleAPICalled' && m.params.type==='error') failures.push('console '+m.params.args.map(x=>String(x.value||x.description||'').slice(0,180)).join(' '));
@@ -67,6 +73,31 @@ try {
   failures.length=0;
   await call('Page.reload');await sleep(12000);
   console.log('CATALOGUE reload',JSON.stringify(await snapshot()),JSON.stringify(failures.slice(0,12)));
+  failures.length=0;
+  apiRequests.clear();
+  const bbox='-97.0312,-71.9654,97.0312,71.9654';
+  await call('Page.navigate',{url:base+'/#/?f=store-raster&f=dataset&extent='+encodeURIComponent(bbox)});
+  const filterStart=Date.now();let filteredRequest;
+  do {
+    const matchingRequests=Array.from(apiRequests.values()).filter(({url})=>{
+      const parsed=new URL(url);
+      return parsed.searchParams.has('extent') || parsed.searchParams.has('filter[bbox]') || parsed.searchParams.get('filter[subtypes]')==='raster';
+    });
+    filteredRequest=matchingRequests.find(({status})=>status===200)||matchingRequests.reverse().find(({status})=>status!==null);
+    if(filteredRequest?.status===200 || (filteredRequest?.status!==null && filteredRequest?.status!==undefined && ![500,502,503,504].includes(filteredRequest.status))) break;
+    await sleep(250);
+  } while(Date.now()-filterStart<20000);
+  await sleep(1000);
+  const filteredUrl=filteredRequest?.url?new URL(filteredRequest.url):null;
+  const filterResult={
+    status:filteredRequest?.status??null,
+    bbox:filteredUrl?.searchParams.get('filter[bbox]')??null,
+    legacyExtent:filteredUrl?.searchParams.has('extent')??false,
+    pageLoadingError:await evaluate("document.body?.innerText.includes('Page Loading Error')??false"),
+    elapsedMs:Date.now()-filterStart
+  };
+  console.log('CATALOGUE bbox filter',JSON.stringify(filterResult));
+  if(filterResult.status!==200||filterResult.bbox!==bbox||filterResult.legacyExtent||filterResult.pageLoadingError) failed=true;
   failures.length=0;
   await call('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:3,mobile:true});
   await call('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:5});
