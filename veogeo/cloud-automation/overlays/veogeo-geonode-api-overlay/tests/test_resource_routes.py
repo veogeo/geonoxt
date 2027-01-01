@@ -202,7 +202,7 @@ class ResourceRoutesTests(SimpleTestCase):
         instance.regions.all.return_value = []
         request = SimpleNamespace(query_params={"include": "group"}, build_absolute_uri=lambda value: value)
 
-        self.assertIsNone(ResourceView._group_profile(instance))
+        self.assertIs(ResourceView._group_profile(instance), group)
         included = ResourceView.included(request, [instance])
 
         self.assertEqual(included[0]["id"], "24")
