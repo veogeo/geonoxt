@@ -70,7 +70,7 @@ jobs:
           from pathlib import Path
           m=json.loads((Path(os.environ['BUNDLE'])/'deployments/cloud-run/overlays/geonode-cloud-runtime/environment.lock.json').read_text())['mapstore']
           print('commit='+m['commit'])
-          print('tag=mapstore-client-'+m['version']+'-'+m['commit'][:12])
+          print('tag='+m['release'])
           print('wheel='+m['wheel_filename'])
           PY
       - name: Checkout pinned MapStore provenance
