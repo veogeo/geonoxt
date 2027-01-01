@@ -38,8 +38,17 @@ jobs:
           set -euo pipefail
           deploy=false
           if [[ "$GITHUB_EVENT_NAME" == push ]]; then
-            matches=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls" --jq "[.[] | select(.base.ref == \"apiv4\" and .merged_at != null and .merge_commit_sha == \"$GITHUB_SHA\")] | length")
-            if [[ "$matches" -gt 0 ]]; then deploy=true; fi
+            # GitHub can briefly lag when associating a new squash merge commit
+            # with its pull request. Retry so a real merge does not get silently
+            # treated like an unmerged branch push.
+            for attempt in {1..10}; do
+              matches=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls" --jq "[.[] | select(.base.ref == \"apiv4\" and .merged_at != null and .merge_commit_sha == \"$GITHUB_SHA\")] | length")
+              if [[ "$matches" -gt 0 ]]; then
+                deploy=true
+                break
+              fi
+              if [[ "$attempt" -lt 10 ]]; then sleep 3; fi
+            done
           fi
           echo "deploy=$deploy" >> "$GITHUB_OUTPUT"
 
@@ -61,7 +70,7 @@ jobs:
           from pathlib import Path
           m=json.loads((Path(os.environ['BUNDLE'])/'deployments/cloud-run/overlays/geonode-cloud-runtime/environment.lock.json').read_text())['mapstore']
           print('commit='+m['commit'])
-          print('tag=mapstore-client-'+m['version']+'-'+m['commit'][:12])
+          print('tag='+m['release'])
           print('wheel='+m['wheel_filename'])
           PY
       - name: Checkout pinned MapStore provenance

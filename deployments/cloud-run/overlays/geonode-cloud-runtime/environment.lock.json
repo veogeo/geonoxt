@@ -48,15 +48,15 @@
     "package": "django-geonode-mapstore-client",
     "version": "5.1.0.dev0",
     "repository": "https://github.com/veogeo/geonoxt-mapstore-client",
-    "commit": "3127073e8b32be46177e59f4d0988c94c723197a",
-    "artifact": "GitHub Actions workflow run 53177431311; release mapstore-client-5.1.0.dev0-3127073e8b32",
-    "sha256": "47c63f410fe4b3dc856be5224fc732c43e4f43e66725afea47612259a463854b",
+    "commit": "168f06b7922759fd09d9a067586e86a06328c3bf",
+    "artifact": "GitHub Actions workflow run 53192155781; release mapstore-client-manual-5.1.0.dev0-168f06b79227",
+    "sha256": "aa51e845864318be47f52ecae114391737784f09036f27c4546701fda9038a1f",
     "mapstore2_repository": "https://github.com/geosolutions-it/MapStore2",
     "mapstore2_base": "36e173bb52b05b7c7a5d2ae3717d95b3a7a90390",
     "mapstore2_commit": "36e173bb52b05b7c7a5d2ae3717d95b3a7a90390",
     "wheel_filename": "django_geonode_mapstore_client-5.1.0.dev0-py3-none-any.whl",
-    "release": "mapstore-client-5.1.0.dev0-3127073e8b32",
-    "wheel": "https://github.com/veogeo/geonoxt-mapstore-client/releases/download/mapstore-client-5.1.0.dev0-3127073e8b32/django_geonode_mapstore_client-5.1.0.dev0-py3-none-any.whl"
+    "release": "mapstore-client-manual-5.1.0.dev0-168f06b79227",
+    "wheel": "https://github.com/veogeo/geonoxt-mapstore-client/releases/download/mapstore-client-manual-5.1.0.dev0-168f06b79227/django_geonode_mapstore_client-5.1.0.dev0-py3-none-any.whl"
   },
   "geoserver_cloud": {
     "commit": "9948204e1e3c9db1c3e12b316611e5b219b7db70",

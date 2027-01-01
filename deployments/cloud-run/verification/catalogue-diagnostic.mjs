@@ -118,6 +118,36 @@ try {
   console.log('CATALOGUE reload',JSON.stringify(await snapshot()),JSON.stringify(failures.slice(0,12)));
   failures.length=0;
   apiRequests.clear();
+  const profileStart=Date.now();
+  await call('Page.navigate',{url:base+'/people/profile/admin/?limit=16&offset=0'});
+  const profileState=await waitForCards();
+  let profileRequests=[];
+  do {
+    profileRequests=Array.from(apiRequests.values()).filter(({url})=>{
+      try{return new URL(url).searchParams.get('filter[owner]')==='admin';}catch{return false;}
+    });
+    if(profileRequests.some(({status,finished})=>status===200&&finished)) break;
+    await sleep(250);
+  } while(Date.now()-profileStart<20000);
+  const profileSuccess=profileRequests.find(({status,finished})=>status===200&&finished);
+  const profileLast=profileRequests[profileRequests.length-1];
+  const profileUrl=profileSuccess?.url?new URL(profileSuccess.url):profileLast?.url?new URL(profileLast.url):null;
+  const profileView=await evaluate(`(()=>{const text=document.body?.innerText||'';return {pageLabelNaN:/page\\s+\\d+\\s+of\\s+NaN/i.test(text),heading:document.querySelector('h1')?.innerText||null};})()`);
+  const profileResult={
+    status:profileSuccess?.status??profileLast?.status??null,
+    owner:profileUrl?.searchParams.get('filter[owner]')??null,
+    page:profileUrl?.searchParams.get('page[number]')??null,
+    pageSize:profileUrl?.searchParams.get('page[size]')??null,
+    sort:profileUrl?.searchParams.get('sort')??null,
+    attempts:profileRequests.map(({status,finished})=>({status,finished})),
+    visibleCards:profileState.cards??0,
+    pageLabelNaN:profileView?.pageLabelNaN??false,
+    elapsedMs:Date.now()-profileStart
+  };
+  console.log('CATALOGUE profile owner filter',JSON.stringify(profileResult),JSON.stringify(failures.slice(0,12)));
+  if(profileResult.status!==200||profileResult.owner!=='admin'||profileResult.page!=='1'||profileResult.pageSize!=='16'||profileResult.sort!=='-date'||profileResult.visibleCards===0||profileResult.pageLabelNaN) failed=true;
+  failures.length=0;
+  apiRequests.clear();
   const bbox='-97.0312,-71.9654,97.0312,71.9654';
   await call('Page.navigate',{url:base+'/catalogue/#/?f=store-raster&f=dataset&extent='+encodeURIComponent(bbox)});
   const filterStart=Date.now();let filteredRequest;
@@ -175,8 +205,9 @@ try {
   await call('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:5});
   await call('Page.navigate',{url:base+'/catalogue/#/'});const mobile=await waitForCards();
   console.log('CATALOGUE mobile ready',JSON.stringify(mobile));
-  const point=await evaluate(`(()=>{const c=Array.from(document.querySelectorAll('.ms-resource-card')).find(e=>{const r=e.getBoundingClientRect();return r.width>0&&r.height>0&&r.bottom>0&&r.top<innerHeight;});if(!c)return null;const a=c.querySelector('a._absolute[href]')||c.querySelector('a[href]');const r=(a||c).getBoundingClientRect();const top=Math.max(0,r.top);return {x:Math.max(0,Math.min(innerWidth-1,Math.round(r.left+r.width/2))),y:Math.max(0,Math.min(innerHeight-1,Math.round(top+Math.min(80,r.height/3,Math.max(0,innerHeight-1-top))))),href:a?.href,target:a?.target||'_self',interactive:c.classList.contains('_interactive'),active:c.classList.contains('_active')};})()`);
+  const point=await evaluate(`(()=>{const c=Array.from(document.querySelectorAll('.ms-resource-card')).find(e=>{const r=e.getBoundingClientRect();return r.width>0&&r.height>0&&r.bottom>0&&r.top<innerHeight;});if(!c)return null;const a=c.querySelector('a._absolute[href]')||c.querySelector('a[href]');const r=(a||c).getBoundingClientRect();const top=Math.max(0,r.top);const x=Math.max(0,Math.min(innerWidth-1,Math.round(r.left+r.width/2)));const y=Math.max(0,Math.min(innerHeight-1,Math.round(top+Math.min(80,r.height/3,Math.max(0,innerHeight-1-top)))));const grid=c.closest('.ms-resources-container-grid');const existingMask=grid?.querySelector(':scope > ._overlay')||null;let syntheticLoadingMask=false;if(grid&&!existingMask){const mask=document.createElement('div');mask.className='_absolute _fill _overlay _corner-tl';mask.dataset.catalogueDiagnosticMask='true';grid.append(mask);syntheticLoadingMask=true;}const loadingMask=grid?.querySelector(':scope > ._overlay')||null;const hit=document.elementFromPoint(x,y);return {x,y,href:a?.href,target:a?.target||'_self',interactive:c.classList.contains('_interactive'),active:c.classList.contains('_active'),loadingMaskPresent:!!loadingMask,syntheticLoadingMask,hitWithinCard:!!hit&&c.contains(hit),hitTag:hit?.tagName??null,hitClass:typeof hit?.className==='string'?hit.className:null};})()`);
   console.log('CATALOGUE mobile target',JSON.stringify(point),'page',JSON.stringify(await snapshot()));
+  if(point) console.log('CATALOGUE mobile overlay hit',JSON.stringify({loadingMaskPresent:point.loadingMaskPresent,syntheticLoadingMask:point.syntheticLoadingMask,hitWithinCard:point.hitWithinCard,hitTag:point.hitTag,hitClass:point.hitClass}));
   if(point){
     windowOpenEvents.length=0;
     const frameTree=await call('Page.getFrameTree');
@@ -190,7 +221,7 @@ try {
     const targetNavigationCount=observed.filter(url=>url===expected).length;
     const navigationResult={before,first,expected,observed,targetNavigationCount,windowOpenEvents,interactive:point.interactive,active:point.active};
     console.log('CATALOGUE mobile navigation',JSON.stringify(navigationResult));
-    if(!point.interactive||first===before||!expected||first!==expected||targetNavigationCount!==1) failed=true;
+    if(!point.interactive||!point.loadingMaskPresent||!point.hitWithinCard||first===before||!expected||first!==expected||targetNavigationCount!==1) failed=true;
   } else failed=true;
   console.log('CATALOGUE mobile errors',JSON.stringify(failures.slice(0,12)));
   if(failed && process.env.CHECK_CATALOGUE_STRICT==='1') throw Error('Cold homepage or first touch failed');
