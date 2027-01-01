@@ -102,9 +102,14 @@ try {
   })).result?.value;
   handleFetchPaused = async paused => {
     const url = new URL(paused.request.url);
+    const params = url.searchParams;
+    const exactProfileRequest = params.get('filter[metadata-only]') === 'false' &&
+      params.get('page[size]') === '16' && params.get('page[number]') === '1' &&
+      params.get('sort') === '-date' && params.get('include') === 'owner,category,group' &&
+      !params.has('filter[search]');
     const isTargetProfileCollection = url.pathname === '/api/v4/resources/' &&
-      url.searchParams.get('filter[owner]') === profileUsername &&
-      url.searchParams.get('filter[search]') === profileSearchTerm;
+      params.get('filter[owner]') === profileUsername &&
+      (params.get('filter[search]') === profileSearchTerm || exactProfileRequest);
     if (!profileFaultMode || !isTargetProfileCollection) {
       return call('Fetch.continueRequest', { requestId: paused.requestId });
     }
@@ -370,6 +375,23 @@ try {
       meta: { page: { number: 1, size: 16, total: 1, pages: 1 } },
     });
     profileFaultMode = 'retry-success';
+    profileFaultAttempts = 0;
+    const retriedExactProfileBody = await visit(
+      profilePage(exactProfileQuery),
+      profileTitle,
+      'exact profile retries two 500s then succeeds',
+      exactProfileV4Request,
+    );
+    const exactRetryStatuses = [...requests.values()]
+      .filter(exactProfileV4Request)
+      .map(request => request.status);
+    if (!/\bpage\s*1\s+of\s+1\b/i.test(retriedExactProfileBody) ||
+        profileFaultAttempts !== 3 || exactRetryStatuses.filter(status => status === 500).length !== 2 ||
+        exactRetryStatuses.filter(status => status === 200).length !== 1) {
+      throw new Error(`The exact profile request did not recover after two transient failures: ${JSON.stringify({ profileFaultAttempts, exactRetryStatuses })}`);
+    }
+    console.log('BROWSER exact profile retry 500->500->200 OK');
+
     profileFaultAttempts = 0;
     const retriedProfileBody = await visit(
       profileTarget,
