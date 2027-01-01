@@ -119,6 +119,22 @@ RESOURCE_FILTER_EXCLUSIONS = {
 }
 
 
+def _resource_manager_for_projection(instance):
+    """Resolve the resource manager used by the generic JSON:API projection.
+
+    GeoNode registers managers for datasets, documents, maps, and GeoApps.
+    Other ResourceBase subclasses (such as harvested Services) still have a
+    valid generic projection; use the base manager for their copyability flag.
+    Preserve errors other than the registry's explicit missing-manager case.
+    """
+    try:
+        return resource_manager_registry.get_for_instance(instance)
+    except ValueError as error:
+        if str(error) != "No resource manager registered for instance":
+            raise
+        return resource_manager_registry.get_for_model(ResourceBase)
+
+
 def resource_filter_fields(resource_kind=None):
     """Return the resource filters that can narrow the selected collection."""
     if resource_kind is None:
@@ -536,8 +552,8 @@ class ResourceView(JSONAPIErrorMixin, APIView):
             attrs["download-url"] = self._document_preview_url(request, real) or default_download_url
         else:
             attrs["download-url"] = default_download_url
-        attrs["is-copyable"] = resource_manager_registry.get_for_instance(instance).user_can_copy(
-            instance, user=request.user
+        attrs["is-copyable"] = _resource_manager_for_projection(instance).user_can_copy(
+            instance, user=request.user,
         )
         attrs["links"] = self._links(request, instance)
         attrs["link"] = request.build_absolute_uri(

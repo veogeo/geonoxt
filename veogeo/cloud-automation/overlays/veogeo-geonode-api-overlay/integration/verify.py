@@ -32,6 +32,7 @@ from geonode.base.models import TopicCategory  # noqa: E402
 from geonode.groups.models import GroupCategory, GroupProfile  # noqa: E402
 from geonode.layers.models import Dataset  # noqa: E402
 from geonode.resource.models import ExecutionRequest  # noqa: E402
+from geonode.services.models import Service  # noqa: E402
 from dynamic_models.models import ModelSchema  # noqa: E402
 from geonoxt.oauth import geonode_cloud_access_token_generator  # noqa: E402
 
@@ -360,6 +361,21 @@ profile_dataset.purpose = profile_search_term
 profile_dataset.category = profile_category
 profile_dataset.group = browser_group.group
 profile_dataset.save(update_fields={"title", "purpose", "category", "group"})
+profile_service = Service.objects.create(
+    owner=get_user_model().objects.get(username=ADMIN),
+    title=f"V4 Profile Service {token}",
+    abstract="Synthetic service for the authenticated profile collection.",
+    category=profile_category,
+    group=browser_group.group,
+    resource_type="service",
+    type="WMS",
+    method="I",
+    base_url="https://example.invalid/geoserver/wms",
+    name=f"v4_profile_service_{token}",
+    metadata_only=False,
+    is_published=True,
+    is_approved=True,
+)
 profile_page = request(owner, "GET", "/resources/", 200, params={
     "filter[owner]": ADMIN,
     "filter[title]": profile_title,
@@ -398,6 +414,183 @@ profile_group_record = next(
 )
 assert profile_category_record["attributes"]["gn-description"] == profile_category.gn_description
 assert profile_group_record["attributes"]["title"] == browser_group_title
+
+# Match the authenticated profile collection request seen in the browser. Keep
+# this request separate from the title-scoped assertion above so visibility,
+# ordering, and relationship serialization are exercised together.
+profile_shape_params = {
+    "filter[owner]": ADMIN,
+    "filter[metadata-only]": "false",
+    "page[number]": 1,
+    "page[size]": 16,
+    "sort": "-date",
+    "include": "owner,category,group",
+}
+profile_shape_page = request(owner, "GET", "/resources/", 200, params=profile_shape_params).json()
+assert profile_shape_page["jsonapi"]["version"] == "1.1"
+assert profile_shape_page["meta"]["page"]["number"] == 1
+assert profile_shape_page["meta"]["page"]["size"] == 16
+profile_shape_resource = next(
+    item for item in profile_shape_page["data"] if item["id"] == str(dataset_pk)
+)
+assert profile_shape_resource["relationships"]["owner"]["data"] == {
+    "type": "users", "id": profile_owner_id,
+}
+assert profile_shape_resource["relationships"]["category"]["data"] == {
+    "type": "categories", "id": profile_category_id,
+}
+assert profile_shape_resource["relationships"]["group"]["data"] == {
+    "type": "groups", "id": profile_group_id,
+}
+
+
+def assert_profile_service_projection(context, envelope, resource):
+    assert isinstance(envelope, dict), f"{context}: JSON:API envelope is missing or invalid"
+    jsonapi = envelope.get("jsonapi")
+    assert isinstance(jsonapi, dict) and jsonapi.get("version") == "1.1", (
+        f"{context}: expected JSON:API version 1.1, got {jsonapi!r}"
+    )
+    assert isinstance(resource, dict), f"{context}: Service resource object is missing or invalid"
+    assert resource.get("type") == "resources", (
+        f"{context}: expected JSON:API type 'resources', got {resource.get('type')!r}"
+    )
+    assert resource.get("id") == str(profile_service.pk), (
+        f"{context}: expected Service ID {profile_service.pk}, got {resource.get('id')!r}"
+    )
+
+    attributes = resource.get("attributes")
+    assert isinstance(attributes, dict), f"{context}: Service attributes are missing or invalid"
+    assert attributes.get("resource-type") == "service", (
+        f"{context}: expected resource-type 'service', got {attributes.get('resource-type')!r}"
+    )
+    assert attributes.get("is-copyable") is False, (
+        f"{context}: Service must not be copyable, got {attributes.get('is-copyable')!r}"
+    )
+
+    expected_relationships = {
+        "owner": ("users", profile_owner_id),
+        "category": ("categories", profile_category_id),
+        "group": ("groups", profile_group_id),
+    }
+    relationships = resource.get("relationships")
+    assert isinstance(relationships, dict), f"{context}: Service relationships are missing or invalid"
+    included = envelope.get("included")
+    assert isinstance(included, list), f"{context}: included resource list is missing or invalid"
+    for name, (related_type, related_id) in expected_relationships.items():
+        relationship = relationships.get(name)
+        assert isinstance(relationship, dict), f"{context}: relationship {name!r} is missing"
+        expected_data = {"type": related_type, "id": related_id}
+        assert relationship.get("data") == expected_data, (
+            f"{context}: relationship {name!r} expected {expected_data!r}, "
+            f"got {relationship.get('data')!r}"
+        )
+        included_matches = [
+            item for item in included
+            if isinstance(item, dict) and item.get("type") == related_type and item.get("id") == related_id
+        ]
+        assert len(included_matches) == 1, (
+            f"{context}: expected one included {related_type} record {related_id}, "
+            f"got {len(included_matches)}"
+        )
+        included_attributes = included_matches[0].get("attributes")
+        assert isinstance(included_attributes, dict), (
+            f"{context}: included {related_type} record {related_id} has no attributes"
+        )
+
+        if name == "owner":
+            assert included_attributes.get("username") == ADMIN, (
+                f"{context}: included owner should be {ADMIN!r}, "
+                f"got {included_attributes.get('username')!r}"
+            )
+            assert included_attributes.get("full-name"), f"{context}: included owner has no full name"
+        elif name == "category":
+            expected_category = {
+                "identifier": profile_category.identifier,
+                "name": profile_category.gn_description or profile_category.identifier,
+                "gn-description": profile_category.gn_description,
+            }
+            for field, value in expected_category.items():
+                assert included_attributes.get(field) == value, (
+                    f"{context}: included category {field!r} expected {value!r}, "
+                    f"got {included_attributes.get(field)!r}"
+                )
+        else:
+            expected_group = {
+                "title": browser_group_title,
+                "slug": browser_group.slug,
+                "description": browser_group.description,
+                "email": browser_group.email,
+                "access": browser_group.access,
+            }
+            for field, value in expected_group.items():
+                assert included_attributes.get(field) == value, (
+                    f"{context}: included group {field!r} expected {value!r}, "
+                    f"got {included_attributes.get(field)!r}"
+                )
+
+
+profile_shape_records = profile_shape_page.get("data")
+assert isinstance(profile_shape_records, list), "Profile collection response has no resource list"
+profile_shape_service = next(
+    (
+        item for item in profile_shape_records
+        if isinstance(item, dict) and item.get("id") == str(profile_service.pk)
+    ),
+    None,
+)
+assert profile_shape_service is not None, (
+    f"Authenticated profile collection omitted synthetic Service {profile_service.pk}"
+)
+assert_profile_service_projection("profile collection Service", profile_shape_page, profile_shape_service)
+
+profile_service_detail_response = request(
+    owner, "GET", f"/resources/{profile_service.pk}/", 200,
+    params={"include": "owner,category,group"},
+).json()
+assert isinstance(profile_service_detail_response, dict), (
+    f"Service detail {profile_service.pk} response is not a JSON:API object"
+)
+profile_service_detail = profile_service_detail_response.get("data")
+assert isinstance(profile_service_detail, dict), (
+    f"Service detail {profile_service.pk} response has no resource object"
+)
+assert_profile_service_projection("profile detail Service", profile_service_detail_response, profile_service_detail)
+anonymous_profile_shape_page = request(
+    anonymous, "GET", "/resources/", 200, params=profile_shape_params,
+).json()
+assert anonymous_profile_shape_page["jsonapi"]["version"] == "1.1"
+print("PASS authenticated profile request shape and anonymous contrast", flush=True)
+
+# Keep the authenticated-only execution relationship as a separate probe. The
+# browser profile request above does not ask for executions.
+profile_execution = ExecutionRequest.objects.create(
+    user=get_user_model().objects.get(username=ADMIN),
+    status=ExecutionRequest.STATUS_RUNNING,
+    func_name="synthetic_profile_execution",
+    input_params={"uuid": str(profile_dataset.uuid)},
+    output_params={},
+    geonode_resource=profile_dataset,
+    step="synthetic profile fixture",
+    name=f"V4 Profile Execution {token}",
+)
+execution_shape_params = {
+    **profile_shape_params,
+    "include": "owner,category,group,executions",
+}
+execution_shape_page = request(
+    owner, "GET", "/resources/", 200, params=execution_shape_params,
+).json()
+assert any(
+    item["type"] == "executions" and item["id"] == str(profile_execution.exec_id)
+    for item in execution_shape_page.get("included", [])
+)
+anonymous_execution_shape_page = request(
+    anonymous, "GET", "/resources/", 200, params=execution_shape_params,
+).json()
+assert not any(
+    item["type"] == "executions" for item in anonymous_execution_shape_page.get("included", [])
+)
+print("PASS separate authenticated executions include probe", flush=True)
 
 # A resource may reference an auth.Group created by a system integration
 # without a public GroupProfile. It must still serialize in profile lists.

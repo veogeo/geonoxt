@@ -76,7 +76,7 @@ try {
   failures.length=0;
   apiRequests.clear();
   const bbox='-97.0312,-71.9654,97.0312,71.9654';
-  await call('Page.navigate',{url:base+'/#/?f=store-raster&f=dataset&extent='+encodeURIComponent(bbox)});
+  await call('Page.navigate',{url:base+'/catalogue/#/?f=store-raster&f=dataset&extent='+encodeURIComponent(bbox)});
   const filterStart=Date.now();let filteredRequest;
   do {
     const matchingRequests=Array.from(apiRequests.values()).filter(({url})=>{
@@ -87,21 +87,22 @@ try {
     if(filteredRequest?.status===200 || (filteredRequest?.status!==null && filteredRequest?.status!==undefined && ![500,502,503,504].includes(filteredRequest.status))) break;
     await sleep(250);
   } while(Date.now()-filterStart<20000);
-  await sleep(1000);
+  const filteredState=await waitForCards();
   const filteredUrl=filteredRequest?.url?new URL(filteredRequest.url):null;
   const filterResult={
     status:filteredRequest?.status??null,
     bbox:filteredUrl?.searchParams.get('filter[bbox]')??null,
     legacyExtent:filteredUrl?.searchParams.has('extent')??false,
     pageLoadingError:await evaluate("document.body?.innerText.includes('Page Loading Error')??false"),
+    visibleCards:filteredState.cards??0,
     elapsedMs:Date.now()-filterStart
   };
   console.log('CATALOGUE bbox filter',JSON.stringify(filterResult));
-  if(filterResult.status!==200||filterResult.bbox!==bbox||filterResult.legacyExtent||filterResult.pageLoadingError) failed=true;
+  if(filterResult.status!==200||filterResult.bbox!==bbox||filterResult.legacyExtent||filterResult.pageLoadingError||filterResult.visibleCards===0) failed=true;
   failures.length=0;
   await call('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:3,mobile:true});
   await call('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:5});
-  await call('Page.navigate',{url:base+'/all#/'});const mobile=await waitForCards();
+  await call('Page.navigate',{url:base+'/catalogue/#/'});const mobile=await waitForCards();
   console.log('CATALOGUE mobile ready',JSON.stringify(mobile));
   const point=await evaluate(`(()=>{const c=Array.from(document.querySelectorAll('.ms-resource-card')).find(e=>{const r=e.getBoundingClientRect();return r.width>0&&r.height>0&&r.bottom>0&&r.top<innerHeight;});if(!c)return null;const r=c.getBoundingClientRect();const a=c.querySelector('a[href]');return {x:Math.round(r.left+r.width/2),y:Math.round(Math.max(1,r.top)+Math.min(80,r.height/3,innerHeight-Math.max(1,r.top))),href:a?.getAttribute('href'),target:a?.target};})()`);
   console.log('CATALOGUE mobile target',JSON.stringify(point),'page',JSON.stringify(await snapshot()));

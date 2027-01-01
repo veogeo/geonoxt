@@ -8,23 +8,21 @@ cutover status are recorded here.
 
 ## Seguimiento vigente (2027-01-01)
 
-MapStore PR [#52](https://github.com/veogeo/geonoxt-mapstore-client/pull/52)
+MapStore PR [#53](https://github.com/veogeo/geonoxt-mapstore-client/pull/53)
 quedó integrado en `apiv4` como
-`042cd13edfbd9cc6095315e85da1cb08b8b9ac75`. Actions run
-[`53124773239`](https://github.com/veogeo/geonoxt-mapstore-client/actions/runs/53124773239)
-pasó lint, pruebas, compilación y publicación de la wheel
-`mapstore-client-5.1.0.dev0-042cd13edfbd`, SHA-256
-`b93e0b2118245fde4632592ed78be4c5099b95ee3998e9688dbab6d252db53d7`.
-El cliente convierte el `extent` del catálogo a `filter[bbox]`, reintenta
-lecturas GET transitorias y navega al recurso en el primer toque, conservando
-el resaltado de la tarjeta.
+`5d4a3c0a1bbc916f509a630b5c1c27aeb5b0df28`. Actions run
+[`53139775795`](https://github.com/veogeo/geonoxt-mapstore-client/actions/runs/53139775795)
+pasó lint, 419 pruebas Chrome Headless, compilación y publicación de la wheel
+`mapstore-client-5.1.0.dev0-5d4a3c0a1bbc`, SHA-256 `f9649af322cc01772d3c381d1a160ee5a16bc27c842a222d1c469f0fc7dc20f7`. El cliente normaliza `config.params` del
+provider de catálogo a `filter[bbox]`, reintenta lecturas GET transitorias y
+mantiene la navegación en el primer toque y el resaltado activo.
 
-GeoNoXT PR #490 incluye los reintentos y estados de carga/error para la
-colección v4 del perfil, protege `offset` en enlaces profundos y fija la wheel
-publicada. Su build pre-merge y suite de contratos API v4 en imagen pasaron.
-El merge, la aceptación Cloud Run y la repetición de la comprobación de
-navegador quedan pendientes; el runtime desplegado aún no se debe declarar
-validado con esta revisión.
+GeoNoXT PR [#491](https://github.com/veogeo/geonoxt/pull/491) pinnea esta
+wheel y añade fallback de serialización para recursos `Service` sin manager
+específico, con fixture sintética en las pruebas de integración. Su build y
+contrato API v4 pre-merge pasaron; los fallos `main`/`upload` corresponden a
+fallos de baseline documentados en PR #490. La aceptación Cloud Run y navegador
+queda pendiente del merge y despliegue.
 
 ## Latest audit and handoff
 
