@@ -175,8 +175,9 @@ try {
   await call('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:5});
   await call('Page.navigate',{url:base+'/catalogue/#/'});const mobile=await waitForCards();
   console.log('CATALOGUE mobile ready',JSON.stringify(mobile));
-  const point=await evaluate(`(()=>{const c=Array.from(document.querySelectorAll('.ms-resource-card')).find(e=>{const r=e.getBoundingClientRect();return r.width>0&&r.height>0&&r.bottom>0&&r.top<innerHeight;});if(!c)return null;const a=c.querySelector('a._absolute[href]')||c.querySelector('a[href]');const r=(a||c).getBoundingClientRect();const top=Math.max(0,r.top);return {x:Math.max(0,Math.min(innerWidth-1,Math.round(r.left+r.width/2))),y:Math.max(0,Math.min(innerHeight-1,Math.round(top+Math.min(80,r.height/3,Math.max(0,innerHeight-1-top))))),href:a?.href,target:a?.target||'_self',interactive:c.classList.contains('_interactive'),active:c.classList.contains('_active')};})()`);
+  const point=await evaluate(`(()=>{const c=Array.from(document.querySelectorAll('.ms-resource-card')).find(e=>{const r=e.getBoundingClientRect();return r.width>0&&r.height>0&&r.bottom>0&&r.top<innerHeight;});if(!c)return null;const a=c.querySelector('a._absolute[href]')||c.querySelector('a[href]');const r=(a||c).getBoundingClientRect();const top=Math.max(0,r.top);const x=Math.max(0,Math.min(innerWidth-1,Math.round(r.left+r.width/2)));const y=Math.max(0,Math.min(innerHeight-1,Math.round(top+Math.min(80,r.height/3,Math.max(0,innerHeight-1-top)))));const grid=c.closest('.ms-resources-container-grid');const existingMask=grid?.querySelector(':scope > ._overlay')||null;let syntheticLoadingMask=false;if(grid&&!existingMask){const mask=document.createElement('div');mask.className='_absolute _fill _overlay _corner-tl';mask.dataset.catalogueDiagnosticMask='true';grid.append(mask);syntheticLoadingMask=true;}const loadingMask=grid?.querySelector(':scope > ._overlay')||null;const hit=document.elementFromPoint(x,y);return {x,y,href:a?.href,target:a?.target||'_self',interactive:c.classList.contains('_interactive'),active:c.classList.contains('_active'),loadingMaskPresent:!!loadingMask,syntheticLoadingMask,hitWithinCard:!!hit&&c.contains(hit),hitTag:hit?.tagName??null,hitClass:typeof hit?.className==='string'?hit.className:null};})()`);
   console.log('CATALOGUE mobile target',JSON.stringify(point),'page',JSON.stringify(await snapshot()));
+  if(point) console.log('CATALOGUE mobile overlay hit',JSON.stringify({loadingMaskPresent:point.loadingMaskPresent,syntheticLoadingMask:point.syntheticLoadingMask,hitWithinCard:point.hitWithinCard,hitTag:point.hitTag,hitClass:point.hitClass}));
   if(point){
     windowOpenEvents.length=0;
     const frameTree=await call('Page.getFrameTree');
@@ -190,7 +191,7 @@ try {
     const targetNavigationCount=observed.filter(url=>url===expected).length;
     const navigationResult={before,first,expected,observed,targetNavigationCount,windowOpenEvents,interactive:point.interactive,active:point.active};
     console.log('CATALOGUE mobile navigation',JSON.stringify(navigationResult));
-    if(!point.interactive||first===before||!expected||first!==expected||targetNavigationCount!==1) failed=true;
+    if(!point.interactive||!point.loadingMaskPresent||!point.hitWithinCard||first===before||!expected||first!==expected||targetNavigationCount!==1) failed=true;
   } else failed=true;
   console.log('CATALOGUE mobile errors',JSON.stringify(failures.slice(0,12)));
   if(failed && process.env.CHECK_CATALOGUE_STRICT==='1') throw Error('Cold homepage or first touch failed');
