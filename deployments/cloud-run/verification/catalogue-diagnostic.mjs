@@ -135,14 +135,14 @@ try {
       pageLoadingError:/Page Loading Error/i.test(text),
       heading:document.querySelector('h1')?.innerText||null
     };})()`);
-    const redirectedToLogin=/^\\/account\\/login\\/?$/i.test(profileView?.path||'');
+    const redirectedToLogin=/^\/account\/login\/?$/i.test(profileView?.path||'');
     if(profileRequests.some(({status,finished})=>status===200&&finished)||redirectedToLogin) break;
   } while(Date.now()-profileStart<20000);
   const profileSuccess=profileRequests.find(({status,finished})=>status===200&&finished);
   const profileLast=profileRequests[profileRequests.length-1];
   const profileUrl=profileSuccess?.url?new URL(profileSuccess.url):profileLast?.url?new URL(profileLast.url):null;
   const profileResult={
-    mode:profileView?.path&&/^\\/account\\/login\\/?$/i.test(profileView.path)?'anonymous-login-gate':'authenticated',
+    mode:profileView?.path&&/^\/account\/login\/?$/i.test(profileView.path)?'anonymous-login-gate':'authenticated',
     path:profileView?.path??null,
     status:profileSuccess?.status??profileLast?.status??null,
     owner:profileUrl?.searchParams.get('filter[owner]')??null,
