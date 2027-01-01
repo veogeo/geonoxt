@@ -171,7 +171,7 @@ diff --git a/geonode/static/geonode/js/search/search.js b/geonode/static/geonode
          };
      }
  
-@@ -421,26 +571,87 @@
+@@ -421,26 +571,96 @@
          $scope.query = $location.search();
          $scope.query.limit = $scope.query.limit || CLIENT_RESULTS_LIMIT;
          $scope.query.offset = $scope.query.offset || 0;
@@ -190,6 +190,7 @@ diff --git a/geonode/static/geonode/js/search/search.js b/geonode/static/geonode
 +        var resourceRequestSequence = 0;
 +        var hasLoadedV4CollectionPage = false;
 +        var resourceRetryTimer = null;
++        var RESOURCE_REQUEST_TIMEOUT_MS = 5000;
          function query_api(data) {
 +            var resourceCollection = v4ResourceCollection(Configs.url);
              var collection = v4GroupCollection(Configs.url);
@@ -205,10 +206,14 @@ diff --git a/geonode/static/geonode/js/search/search.js b/geonode/static/geonode
 +            if (resourceCollection) {
 +                $scope.query_error = false;
 +                $scope.query_loading = true;
++                $scope.numpages = $scope.numpages || 1;
 +            }
 +
 +            function sendRequest(retryCount) {
-+                $http.get(Configs.url, {params: requestParams}).then(function (response) {
++                $http.get(Configs.url, {
++                    params: requestParams,
++                    timeout: RESOURCE_REQUEST_TIMEOUT_MS
++                }).then(function (response) {
 +                    if (!resourceCollection || requestSequence === resourceRequestSequence) {
 +                        successCallback(response);
 +                    }
@@ -217,7 +222,11 @@ diff --git a/geonode/static/geonode/js/search/search.js b/geonode/static/geonode
 +                        return;
 +                    }
 +                    var retryDelays = [250, 1000];
-+                    var retryableStatus = error && [0, 500, 502, 503, 504].indexOf(error.status) !== -1;
++                    var status = error ? Number(error.status) : NaN;
++                    var retryableStatus = error && (
++                        status === 0 || status === -1 || (status >= 500 && status <= 599) ||
++                        error.xhrStatus === 'timeout'
++                    );
 +                    if (resourceCollection && retryableStatus && retryCount < retryDelays.length) {
 +                        resourceRetryTimer = setTimeout(function () {
 +                            resourceRetryTimer = null;
@@ -262,7 +271,7 @@ diff --git a/geonode/static/geonode/js/search/search.js b/geonode/static/geonode
                      $scope.$root.query_data = body;
                  } else {
                      $scope.results = response.data.objects;
-@@ -461,9 +672,23 @@
+@@ -461,9 +672,26 @@
              };
  
              function errorCallback(error) {
@@ -276,6 +285,9 @@ diff --git a/geonode/static/geonode/js/search/search.js b/geonode/static/geonode
                  //error code
              };
          };
++        $scope.retry_resource_query = function () {
++            query_api($scope.query);
++        };
 +        $scope.$on('$destroy', function () {
 +            resourceRequestSequence += 1;
 +            if (resourceRetryTimer) {
@@ -321,14 +333,19 @@ diff --git a/geonode/static/geonode/js/search/search.js b/geonode/static/geonode
 diff --git a/geonode/base/templates/base/_resourcebase_snippet.html b/geonode/base/templates/base/_resourcebase_snippet.html
 --- a/geonode/base/templates/base/_resourcebase_snippet.html
 +++ b/geonode/base/templates/base/_resourcebase_snippet.html
-@@ -2,7 +2,17 @@
+@@ -2,7 +2,22 @@
  {% verbatim %}
  
  <div class="row resourcebase-snippet">
 -  <div ng-if="results.length == 0" ng-cloak>
 +  <div class="alert alert-warning" role="alert" ng-if="query_error" ng-cloak>
 +    {% endverbatim %}
-+    <div>{% trans "Resources could not be loaded. Please refresh the page to try again." %}</div>
++    <div>{% trans "Resources could not be loaded." %}</div>
++    <button type="button" class="btn btn-warning btn-sm" ng-click="retry_resource_query()">
++      {% endverbatim %}
++      {% trans "Try again" %}
++      {% verbatim %}
++    </button>
 +    {% verbatim %}
 +  </div>
 +  <div class="text-center" role="status" ng-if="query_loading" ng-cloak>

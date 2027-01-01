@@ -443,6 +443,63 @@ class ResourceRoutesTests(SimpleTestCase):
         self.assertEqual(serialized["attributes"]["perms"], ["view_resourcebase", "download_resourcebase"])
         self.assertEqual(serialized["attributes"]["download-url"], "https://catalog.example/api/v4/assets/37/download")
         self.assertFalse(serialized["attributes"]["favorite"])
+        manager_registry.get_for_model.assert_not_called()
+
+    def test_service_projection_uses_base_manager_when_no_service_manager_is_registered(self):
+        from uuid import UUID
+
+        instance = MagicMock()
+        instance.pk = 50
+        instance.uuid = UUID("29b73f24-55d8-4663-a57e-4d824f14c65e")
+        instance.polymorphic_ctype.model = "service"
+        instance.get_real_instance.return_value = SimpleNamespace(subtype=None)
+        instance.ll_bbox_polygon = None
+        instance.group_id = None
+        instance.group = None
+        instance.owner_id = None
+        instance.owner = None
+        instance.category_id = None
+        instance.category = None
+        instance.license_id = None
+        instance.license = None
+        instance.restriction_code_type_id = None
+        instance.restriction_code_type = None
+        instance.spatial_representation_type_id = None
+        instance.spatial_representation_type = None
+        instance.thumbnail_url = None
+        instance.thumbnail_path = None
+        instance.keywords.all.return_value = []
+        instance.tkeywords.all.return_value = []
+        instance.regions.all.return_value = []
+        for role in (
+            "poc", "metadata_author", "processor", "publisher", "custodian", "distributor",
+            "resource_user", "resource_provider", "originator", "principal_investigator",
+        ):
+            setattr(instance, role, [])
+        request = SimpleNamespace(
+            user=SimpleNamespace(is_authenticated=False),
+            query_params={"include": "owner,category,group"},
+            build_absolute_uri=lambda path: f"https://catalog.example{path}",
+        )
+        base_manager = MagicMock()
+        base_manager.user_can_copy.return_value = False
+        with (
+            patch.object(ResourceView, "_download_urls", return_value=[]),
+            patch.object(ResourceView, "_links", return_value=[]),
+            patch("veogeo_geonode_api_resources.api.v4.views.permissions_registry.get_perms", return_value=[]),
+            patch("veogeo_geonode_api_resources.api.v4.views.resource_manager_registry") as manager_registry,
+        ):
+            manager_registry.get_for_instance.side_effect = ValueError("No resource manager registered for instance")
+            manager_registry.get_for_model.return_value = base_manager
+            serialized = ResourceView().serialize(request, instance)
+
+        self.assertEqual(serialized["type"], "resources")
+        self.assertEqual(serialized["id"], "50")
+        self.assertEqual(serialized["attributes"]["resource-type"], "service")
+        self.assertFalse(serialized["attributes"]["is-copyable"])
+        manager_registry.get_for_instance.assert_called_once_with(instance)
+        manager_registry.get_for_model.assert_called_once_with(ResourceBase)
+        base_manager.user_can_copy.assert_called_once_with(instance, user=request.user)
 
     def test_document_preview_uses_inline_asset_route_and_keeps_archive_download(self):
         from uuid import UUID

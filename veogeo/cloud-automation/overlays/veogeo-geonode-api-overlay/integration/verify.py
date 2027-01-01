@@ -32,6 +32,7 @@ from geonode.base.models import TopicCategory  # noqa: E402
 from geonode.groups.models import GroupCategory, GroupProfile  # noqa: E402
 from geonode.layers.models import Dataset  # noqa: E402
 from geonode.resource.models import ExecutionRequest  # noqa: E402
+from geonode.services.models import Service  # noqa: E402
 from dynamic_models.models import ModelSchema  # noqa: E402
 from geonoxt.oauth import geonode_cloud_access_token_generator  # noqa: E402
 
@@ -360,6 +361,21 @@ profile_dataset.purpose = profile_search_term
 profile_dataset.category = profile_category
 profile_dataset.group = browser_group.group
 profile_dataset.save(update_fields={"title", "purpose", "category", "group"})
+profile_service = Service.objects.create(
+    owner=get_user_model().objects.get(username=ADMIN),
+    title=f"V4 Profile Service {token}",
+    abstract="Synthetic service for the authenticated profile collection.",
+    category=profile_category,
+    group=browser_group.group,
+    resource_type="service",
+    type="WMS",
+    method="I",
+    base_url="https://example.invalid/geoserver/wms",
+    name=f"v4_profile_service_{token}",
+    metadata_only=False,
+    is_published=True,
+    is_approved=True,
+)
 profile_page = request(owner, "GET", "/resources/", 200, params={
     "filter[owner]": ADMIN,
     "filter[title]": profile_title,
@@ -398,6 +414,82 @@ profile_group_record = next(
 )
 assert profile_category_record["attributes"]["gn-description"] == profile_category.gn_description
 assert profile_group_record["attributes"]["title"] == browser_group_title
+
+# Match the authenticated profile collection request seen in the browser. Keep
+# this request separate from the title-scoped assertion above so visibility,
+# ordering, and relationship serialization are exercised together.
+profile_shape_params = {
+    "filter[owner]": ADMIN,
+    "filter[metadata-only]": "false",
+    "page[number]": 1,
+    "page[size]": 16,
+    "sort": "-date",
+    "include": "owner,category,group",
+}
+profile_shape_page = request(owner, "GET", "/resources/", 200, params=profile_shape_params).json()
+assert profile_shape_page["jsonapi"]["version"] == "1.1"
+assert profile_shape_page["meta"]["page"]["number"] == 1
+assert profile_shape_page["meta"]["page"]["size"] == 16
+profile_shape_resource = next(
+    item for item in profile_shape_page["data"] if item["id"] == str(dataset_pk)
+)
+profile_shape_service = next(
+    item for item in profile_shape_page["data"] if item["id"] == str(profile_service.pk)
+)
+assert profile_shape_resource["relationships"]["owner"]["data"] == {
+    "type": "users", "id": profile_owner_id,
+}
+assert profile_shape_resource["relationships"]["category"]["data"] == {
+    "type": "categories", "id": profile_category_id,
+}
+assert profile_shape_resource["relationships"]["group"]["data"] == {
+    "type": "groups", "id": profile_group_id,
+}
+assert profile_shape_service["attributes"]["resource-type"] == "service"
+assert profile_shape_service["attributes"]["is-copyable"] is False
+profile_service_detail = request(
+    owner, "GET", f"/resources/{profile_service.pk}/", 200,
+    params={"include": "owner,category,group"},
+).json()["data"]
+assert profile_service_detail["id"] == str(profile_service.pk)
+assert profile_service_detail["attributes"]["resource-type"] == "service"
+assert profile_service_detail["attributes"]["is-copyable"] is False
+anonymous_profile_shape_page = request(
+    anonymous, "GET", "/resources/", 200, params=profile_shape_params,
+).json()
+assert anonymous_profile_shape_page["jsonapi"]["version"] == "1.1"
+print("PASS authenticated profile request shape and anonymous contrast", flush=True)
+
+# Keep the authenticated-only execution relationship as a separate probe. The
+# browser profile request above does not ask for executions.
+profile_execution = ExecutionRequest.objects.create(
+    user=get_user_model().objects.get(username=ADMIN),
+    status=ExecutionRequest.STATUS_RUNNING,
+    func_name="synthetic_profile_execution",
+    input_params={"uuid": str(profile_dataset.uuid)},
+    output_params={},
+    geonode_resource=profile_dataset,
+    step="synthetic profile fixture",
+    name=f"V4 Profile Execution {token}",
+)
+execution_shape_params = {
+    **profile_shape_params,
+    "include": "owner,category,group,executions",
+}
+execution_shape_page = request(
+    owner, "GET", "/resources/", 200, params=execution_shape_params,
+).json()
+assert any(
+    item["type"] == "executions" and item["id"] == str(profile_execution.exec_id)
+    for item in execution_shape_page.get("included", [])
+)
+anonymous_execution_shape_page = request(
+    anonymous, "GET", "/resources/", 200, params=execution_shape_params,
+).json()
+assert not any(
+    item["type"] == "executions" for item in anonymous_execution_shape_page.get("included", [])
+)
+print("PASS separate authenticated executions include probe", flush=True)
 
 # A resource may reference an auth.Group created by a system integration
 # without a public GroupProfile. It must still serialize in profile lists.

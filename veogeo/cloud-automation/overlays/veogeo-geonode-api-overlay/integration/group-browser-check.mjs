@@ -48,8 +48,19 @@ try {
   const requests = new Map();
   const oldApiCalls = [];
   const consoleErrors = [];
+  let profileFaultMode = null;
+  let profileFaultAttempts = 0;
+  let profileSyntheticSuccessBody = null;
+  const heldProfileFetchRequests = new Set();
+  const fetchInterceptionErrors = [];
+  let handleFetchPaused;
   ws.onmessage = event => {
     const message = JSON.parse(event.data);
+    if (message.method === 'Fetch.requestPaused' && handleFetchPaused) {
+      handleFetchPaused(message.params).catch(error => {
+        fetchInterceptionErrors.push(String(error).slice(0, 240));
+      });
+    }
     if (message.method === 'Network.requestWillBeSent') {
       const url = new URL(message.params.request.url);
       const request = { path: url.pathname, search: url.search, status: null };
@@ -89,6 +100,35 @@ try {
   const evaluate = async expression => (await call('Runtime.evaluate', {
     expression, returnByValue: true,
   })).result?.value;
+  handleFetchPaused = async paused => {
+    const url = new URL(paused.request.url);
+    const isTargetProfileCollection = url.pathname === '/api/v4/resources/' &&
+      url.searchParams.get('filter[owner]') === profileUsername &&
+      url.searchParams.get('filter[search]') === profileSearchTerm;
+    if (!profileFaultMode || !isTargetProfileCollection) {
+      return call('Fetch.continueRequest', { requestId: paused.requestId });
+    }
+    profileFaultAttempts += 1;
+    if (profileFaultAttempts <= 2) {
+      const body = JSON.stringify({ errors: [{ status: '500', title: 'Synthetic transient error' }] });
+      return call('Fetch.fulfillRequest', {
+        requestId: paused.requestId,
+        responseCode: 500,
+        responseHeaders: [{ name: 'Content-Type', value: 'application/vnd.api+json' }],
+        body: Buffer.from(body).toString('base64'),
+      });
+    }
+    if (profileFaultMode === 'timeout') {
+      heldProfileFetchRequests.add(paused.requestId);
+      return;
+    }
+    return call('Fetch.fulfillRequest', {
+      requestId: paused.requestId,
+      responseCode: 200,
+      responseHeaders: [{ name: 'Content-Type', value: 'application/vnd.api+json' }],
+      body: Buffer.from(profileSyntheticSuccessBody).toString('base64'),
+    });
+  };
   await call('Page.enable');
   await call('Runtime.enable');
   await call('Network.enable');
@@ -184,6 +224,16 @@ try {
       params.get('include') === 'owner,category,group' &&
       (!resourceType || params.get('filter[resource-types]') === resourceType);
   };
+  const exactProfileV4Request = request => {
+    if (request.path !== '/api/v4/resources/') return false;
+    const params = new URLSearchParams(request.search);
+    return params.get('filter[owner]') === profileUsername &&
+      params.get('filter[metadata-only]') === 'false' &&
+      params.get('page[size]') === '16' && params.get('page[number]') === '1' &&
+      params.get('sort') === '-date' &&
+      params.get('include') === 'owner,category,group' &&
+      !params.has('filter[search]');
+  };
   const profileQuery = new URLSearchParams({
     title__icontains: profileSearchTerm,
     abstract__icontains: profileSearchTerm,
@@ -242,6 +292,19 @@ try {
     throw new Error(`The synthetic profile pagination is incorrect: ${profileBody.slice(0, 1200)}`);
   }
 
+  const exactProfileQuery = new URLSearchParams({
+    metadata_only: 'false',
+    include: 'owner,category,group',
+    limit: '16',
+    offset: '0',
+  }).toString();
+  await visit(
+    profilePage(exactProfileQuery),
+    profileTitle,
+    'profile exact authenticated resource request',
+    exactProfileV4Request,
+  );
+
   const typedProfileQuery = new URLSearchParams({
     title__icontains: profileSearchTerm,
     abstract__icontains: profileSearchTerm,
@@ -282,6 +345,129 @@ try {
   if (!/\bpage\s*1\s+of\s+1\b/i.test(outOfRangeBody) ||
       !profilePageNumbers.includes('2') || !profilePageNumbers.includes('1')) {
     throw new Error(`The profile did not recover an out-of-range page: ${JSON.stringify(profilePageNumbers)}`);
+  }
+
+  const profileCollectionPattern = `${new URL(base).origin}/api/v4/resources/*`;
+  await call('Fetch.enable', { patterns: [{ urlPattern: profileCollectionPattern, requestStage: 'Request' }] });
+  try {
+    profileSyntheticSuccessBody = JSON.stringify({
+      data: [{
+        type: 'resources',
+        id: 'synthetic-profile-retry',
+        attributes: {
+          title: profileTitle,
+          abstract: profileSearchTerm,
+          'resource-type': 'dataset',
+          'detail-url': '/datasets/synthetic-profile-retry/',
+          'thumbnail-url': '',
+          'is-approved': true,
+          'is-published': true,
+        },
+        relationships: { owner: { data: null }, category: { data: null }, group: { data: null } },
+      }],
+      included: [],
+      links: {},
+      meta: { page: { number: 1, size: 16, total: 1, pages: 1 } },
+    });
+    profileFaultMode = 'retry-success';
+    profileFaultAttempts = 0;
+    const retriedProfileBody = await visit(
+      profileTarget,
+      profileTitle,
+      'profile retries two 500s then succeeds',
+      profileV4Request(null),
+    );
+    const retryStatuses = [...requests.values()]
+      .filter(profileV4Request(null))
+      .map(request => request.status);
+    if (!/\bpage\s*1\s+of\s+1\b/i.test(retriedProfileBody) ||
+        profileFaultAttempts !== 3 || retryStatuses.filter(status => status === 500).length !== 2 ||
+        retryStatuses.filter(status => status === 200).length !== 1) {
+      throw new Error(`The profile did not recover after two transient failures: ${JSON.stringify({ profileFaultAttempts, retryStatuses })}`);
+    }
+    console.log('BROWSER profile transient retry 500->500->200 OK');
+
+    profileFaultMode = 'timeout';
+    profileFaultAttempts = 0;
+    requests.clear();
+    await call('Page.navigate', { url: new URL(profileTarget, base).toString() });
+    let terminalState = null;
+    for (let attempt = 0; attempt < 20; attempt += 1) {
+      await sleep(500);
+      terminalState = await evaluate(`(() => {
+        const root = document.querySelector('.resourcebase-snippet');
+        return {
+          error: Boolean(root?.querySelector('[role="alert"]')),
+          loading: Boolean(root?.querySelector('[role="status"]')),
+          body: document.body?.innerText || ''
+        };
+      })()`);
+      if (terminalState?.error && !terminalState.loading) break;
+    }
+    const timedOutProfileRequests = [...requests.values()].filter(profileV4Request(null));
+    const pendingProfileRequests = timedOutProfileRequests.filter(request => request.status === null);
+    if (profileFaultAttempts !== 3 || !terminalState?.error || terminalState.loading ||
+        !/\bpage\s*1\s+of\s+1\b/i.test(terminalState.body) || pendingProfileRequests.length) {
+      throw new Error(`The final profile timeout did not settle into its error state: ${JSON.stringify({
+        profileFaultAttempts,
+        terminalState: terminalState && { error: terminalState.error, loading: terminalState.loading, body: terminalState.body.slice(0, 500) },
+        pendingProfileRequests: pendingProfileRequests.length,
+        requestStatuses: timedOutProfileRequests.map(request => request.status),
+      })}`);
+    }
+    console.log('BROWSER profile final timeout settles loading/error', 'OK');
+
+    profileFaultMode = 'retry-success';
+    profileFaultAttempts = 0;
+    requests.clear();
+    const retryClicked = await evaluate(`(() => {
+      const button = document.querySelector('.resourcebase-snippet [ng-click="retry_resource_query()"]');
+      if (!button) return false;
+      button.click();
+      return true;
+    })()`);
+    if (!retryClicked) throw new Error('The profile error state did not expose a retry button');
+    let manualRetryState = null;
+    for (let attempt = 0; attempt < 20; attempt += 1) {
+      await sleep(500);
+      manualRetryState = await evaluate(`(() => {
+        const root = document.querySelector('.resourcebase-snippet');
+        return {
+          error: Boolean(root?.querySelector('[role="alert"]')),
+          loading: Boolean(root?.querySelector('[role="status"]')),
+          body: document.body?.innerText || ''
+        };
+      })()`);
+      if (manualRetryState?.body.includes(profileTitle) && !manualRetryState.loading) break;
+    }
+    const manualRetryStatuses = [...requests.values()]
+      .filter(profileV4Request(null))
+      .map(request => request.status);
+    if (profileFaultAttempts !== 3 || manualRetryState?.error || manualRetryState?.loading ||
+        !manualRetryState?.body.includes(profileTitle) ||
+        manualRetryStatuses.filter(status => status === 500).length !== 2 ||
+        manualRetryStatuses.filter(status => status === 200).length !== 1) {
+      throw new Error(`The retry button did not recover the profile after timeout: ${JSON.stringify({
+        profileFaultAttempts,
+        manualRetryStatuses,
+        manualRetryState: manualRetryState && { error: manualRetryState.error, loading: manualRetryState.loading },
+      })}`);
+    }
+    console.log('BROWSER profile manual retry after terminal error', 'OK');
+    if (fetchInterceptionErrors.length) {
+      throw new Error(`The profile request fault interception failed: ${fetchInterceptionErrors.join('; ')}`);
+    }
+  } finally {
+    profileFaultMode = null;
+    for (const requestId of heldProfileFetchRequests) {
+      try {
+        await call('Fetch.failRequest', { requestId, errorReason: 'Aborted' });
+      } catch {
+        // A timed-out browser request may already have released its interception ID.
+      }
+    }
+    heldProfileFetchRequests.clear();
+    await call('Fetch.disable').catch(() => {});
   }
   if (oldApiCalls.length) throw new Error(`Legacy API calls remain in the browser: ${oldApiCalls.join(', ')}`);
   console.log('BROWSER legacy profile/group API calls', '0');
