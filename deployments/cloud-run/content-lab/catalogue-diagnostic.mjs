@@ -81,9 +81,9 @@ try {
   failures.length=0;
   await call('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:3,mobile:true});
   await call('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:5});
-  await call('Page.navigate',{url:base+'/all#/'});const mobile=await waitForCards();
+  await call('Page.navigate',{url:base+'/catalogue/#/'});const mobile=await waitForCards();
   console.log('CATALOGUE mobile ready',JSON.stringify(mobile));
-  const point=await evaluate(`(()=>{const c=Array.from(document.querySelectorAll('.ms-resource-card')).find(e=>{const r=e.getBoundingClientRect();return r.width>0&&r.height>0&&r.bottom>0&&r.top<innerHeight;});if(!c)return null;const r=c.getBoundingClientRect();const a=c.querySelector('a[href]');return {x:Math.round(r.left+r.width/2),y:Math.round(Math.max(1,r.top)+Math.min(80,r.height/3,innerHeight-Math.max(1,r.top))),href:a?.getAttribute('href'),target:a?.target};})()`);
+  const point=await evaluate(`(()=>{const c=Array.from(document.querySelectorAll('.ms-resource-card')).find(e=>{const r=e.getBoundingClientRect();return r.width>0&&r.height>0&&r.bottom>0&&r.top<innerHeight;});if(!c)return null;const a=c.querySelector('a._absolute[href]')||c.querySelector('a[href]');const r=(a||c).getBoundingClientRect();const top=Math.max(0,r.top);return {x:Math.max(0,Math.min(innerWidth-1,Math.round(r.left+r.width/2))),y:Math.max(0,Math.min(innerHeight-1,Math.round(top+Math.min(80,r.height/3,Math.max(0,innerHeight-1-top))))),href:a?.href,target:a?.target||'_self'};})()`);
   console.log('CATALOGUE mobile target',JSON.stringify(point),'page',JSON.stringify(await snapshot()));
   if(point){
     const hit=await evaluate(`(()=>{const e=document.elementFromPoint(${point?.x??0},${point?.y??0});const card=e?.closest('.ms-resource-card');const describe=node=>node?{tag:node.tagName?.toLowerCase(),role:node.getAttribute?.('role'),className:typeof node.className==='string'?node.className.slice(0,140):'',href:node.href||null}:null;return {target:describe(e),card:describe(card),control:describe(e?.closest('button,input,select,textarea,[role="button"],[role="menuitem"]'))};})()`);
