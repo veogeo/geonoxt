@@ -13,10 +13,13 @@ try {
   if(!tab) throw Error('Chrome unavailable');
   ws=new WebSocket(tab.webSocketDebuggerUrl);
   await new Promise((r,j)=>{ws.onopen=r;ws.onerror=j;});
-  let id=0,opened=false,failed=false;const pending=new Map(), failures=[];
+  let id=0,opened=false,failed=false;const pending=new Map(), failures=[],mobileTrace=[];
   ws.onmessage=ev=>{
     const m=JSON.parse(ev.data);
     if(m.method==='Page.windowOpen') opened=true;
+    if(m.method==='Runtime.bindingCalled' && m.params.name==='catalogueTapTrace') {
+      try { mobileTrace.push(JSON.parse(m.params.payload)); } catch {}
+    }
     if(m.id && pending.has(m.id)){const [r,j]=pending.get(m.id);pending.delete(m.id);m.error?j(Error(m.error.message)):r(m.result);}
     if(m.method==='Runtime.exceptionThrown') failures.push('exception '+(m.params.exceptionDetails.exception?.description||m.params.exceptionDetails.text).split('\n')[0].slice(0,300));
     if(m.method==='Runtime.consoleAPICalled' && m.params.type==='error') failures.push('console '+m.params.args.map(x=>String(x.value||x.description||'').slice(0,180)).join(' '));
@@ -28,6 +31,9 @@ try {
   const call=(method,params={})=>new Promise((r,j)=>{const n=++id;pending.set(n,[r,j]);ws.send(JSON.stringify({id:n,method,params}));});
   const evaluate=async expression=>(await call('Runtime.evaluate',{expression,returnByValue:true})).result?.value;
   await call('Page.enable');await call('Runtime.enable');await call('Network.enable');
+  await call('Runtime.addBinding',{name:'catalogueTapTrace'});
+  const traceSource=`(()=>{window.__catalogueTapTraceEnabled=false;const describe=node=>node instanceof Element?{tag:node.tagName.toLowerCase(),role:node.getAttribute('role'),className:typeof node.className==='string'?node.className.slice(0,140):''}:null;for(const type of ['pointerdown','pointerup','touchstart','touchend','click'])document.addEventListener(type,event=>{if(!window.__catalogueTapTraceEnabled)return;const target=event.target instanceof Element?event.target:event.target?.parentElement;const card=target?.closest('.ms-resource-card');if(!card)return;const control=target.closest('button,input,select,textarea,[role="button"],[role="menuitem"]');const touch=event.changedTouches?.[0]||event.touches?.[0]||event;catalogueTapTrace(JSON.stringify({type:event.type,isTrusted:event.isTrusted,pointerType:event.pointerType||null,detail:event.detail,clientX:Number.isFinite(touch.clientX)?touch.clientX:null,clientY:Number.isFinite(touch.clientY)?touch.clientY:null,target:describe(target),card:describe(card),matchedControl:describe(control),path:event.composedPath().slice(0,8).map(describe).filter(Boolean)}));},true)})()`;
+  await call('Page.addScriptToEvaluateOnNewDocument',{source:traceSource});
   const base='https://geonoxt-dev-geonode-346buzolaa-uc.a.run.app';
   const snapshot=()=>evaluate(`(()=>({url:location.pathname+location.hash,ready:document.readyState,
     home:document.querySelector('#gn-home-resources-grid')?.children.length??null,
@@ -80,11 +86,15 @@ try {
   const point=await evaluate(`(()=>{const c=Array.from(document.querySelectorAll('.ms-resource-card')).find(e=>{const r=e.getBoundingClientRect();return r.width>0&&r.height>0&&r.bottom>0&&r.top<innerHeight;});if(!c)return null;const r=c.getBoundingClientRect();const a=c.querySelector('a[href]');return {x:Math.round(r.left+r.width/2),y:Math.round(Math.max(1,r.top)+Math.min(80,r.height/3,innerHeight-Math.max(1,r.top))),href:a?.getAttribute('href'),target:a?.target};})()`);
   console.log('CATALOGUE mobile target',JSON.stringify(point),'page',JSON.stringify(await snapshot()));
   if(point){
+    const hit=await evaluate(`(()=>{const e=document.elementFromPoint(${point?.x??0},${point?.y??0});const card=e?.closest('.ms-resource-card');const describe=node=>node?{tag:node.tagName?.toLowerCase(),role:node.getAttribute?.('role'),className:typeof node.className==='string'?node.className.slice(0,140):'',href:node.href||null}:null;return {target:describe(e),card:describe(card),control:describe(e?.closest('button,input,select,textarea,[role="button"],[role="menuitem"]'))};})()`);
+    console.log('CATALOGUE mobile hit',JSON.stringify(hit));
+    mobileTrace.length=0;
+    await evaluate('window.__catalogueTapTraceEnabled=true');
     opened=false;
     const before=await evaluate('location.pathname+location.hash');
     const tap=async()=>{await call('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:point.x,y:point.y}]});await call('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});await sleep(3000);};
     await tap();const first=await evaluate('location.pathname+location.hash'),firstOpened=opened;
-    console.log('CATALOGUE mobile navigation',JSON.stringify({before,first,after:await evaluate('location.pathname+location.hash')}));
+    console.log('CATALOGUE mobile navigation',JSON.stringify({before,first,after:await evaluate('location.pathname+location.hash'),eventTrace:mobileTrace}));
     if(first===before && !firstOpened) failed=true;
   } else failed=true;
   console.log('CATALOGUE mobile errors',JSON.stringify(failures.slice(0,12)));
