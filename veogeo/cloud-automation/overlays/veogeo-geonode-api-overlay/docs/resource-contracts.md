@@ -22,6 +22,10 @@ permission-filtered resource lookups and GeoNode's moderation, publication,
 and private-group visibility settings for related records. Map layer objects
 are exposed as the canonical `map-layers` type with dataset/map relationship
 IDs; clients must not rely on the old embedded Dynamic REST serializer shape.
+Resource `group` relationships expose a `GroupProfile` only when the backing
+`auth.Group` has one. System or integration groups without a profile serialize
+the relationship as `null` and are omitted from `included`; their presence
+must not make a resource collection fail.
 
 `PATCH /maps/{id}/maplayers/` creates new layers when `data.id` is omitted and
 updates listed existing layer IDs; unlisted layers remain. `PUT` applies the
