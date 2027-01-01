@@ -368,9 +368,17 @@ try {
           'is-approved': true,
           'is-published': true,
         },
-        relationships: { owner: { data: null }, category: { data: null }, group: { data: null } },
+        relationships: {
+          owner: { data: { type: 'users', id: 'synthetic-profile-user' } },
+          category: { data: null },
+          group: { data: null },
+        },
       }],
-      included: [],
+      included: [{
+        type: 'users',
+        id: 'synthetic-profile-user',
+        attributes: { username: profileUsername },
+      }],
       links: {},
       meta: { page: { number: 1, size: 16, total: 1, pages: 1 } },
     });
