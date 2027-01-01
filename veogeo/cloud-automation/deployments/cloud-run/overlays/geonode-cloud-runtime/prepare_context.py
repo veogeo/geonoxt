@@ -25,8 +25,9 @@ def apply_patch(tree: Path, patch: Path) -> None:
         if reverse.returncode == 0:
             print(f"Already present {patch.name}")
             return
-    subprocess.run(["git", "apply", "--recount", "--check", str(patch)], cwd=tree, check=True)
-    subprocess.run(["git", "apply", "--recount", str(patch)], cwd=tree, check=True)
+    recount = [] if patch.name == "api-v4-profile-consumers.patch" else ["--recount"]
+    subprocess.run(["git", "apply", *recount, "--check", str(patch)], cwd=tree, check=True)
+    subprocess.run(["git", "apply", *recount, str(patch)], cwd=tree, check=True)
 
 
 def validate_api_v4_composition(tree: Path, api_v4_overlay: Path) -> None:
@@ -140,6 +141,23 @@ def validate_v4_profile_consumer(tree: Path) -> None:
             "store_type: resourceType === 'dataset'",
             "dirty_state: !!attributes['dirty-state']",
             "$scope.total_counts = page.total || 0;",
+            "var resourceRequestSequence = 0;",
+            "var hasLoadedV4CollectionPage = false;",
+            "var resourceRetryTimer = null;",
+            "var retryDelays = [250, 1000];",
+            "clearTimeout(resourceRetryTimer);",
+            "$scope.$on('$destroy'",
+            "$scope.query_loading = true;",
+            "$scope.query_error = true;",
+            "if ((usesV4Collection && !hasLoadedV4CollectionPage) || $scope.query_error)",
+            "Math.max(1, Math.round((totalCount / $scope.query.limit) + 0.49))",
+        ),
+        "geonode/base/templates/base/_resourcebase_snippet.html": (
+            "ng-if=\"query_error\"",
+            "ng-if=\"query_loading\"",
+            "ng-if=\"results.length == 0 && !query_error && !query_loading\"",
+            "Loading resources...",
+            "Resources could not be loaded. Please refresh the page to try again.",
         ),
     }
     for relative, markers in expected.items():

@@ -127,16 +127,16 @@ the pre-merge image suite; candidate acceptance and deployed route verification
 remain pending.
 
 Selected APIV4 MapStore wheel for the next GeoNoXT image (2027-01-01): client
-PR #51 merged on `apiv4` as `5adc57c23ce5b4aed761c65002c87f0ea0c275c1`.
-Actions run `53102272979` passed lint, 413 client tests, production compile,
-and wheel build. It published release
-`mapstore-client-5.1.0.dev0-5adc57c23ce5`, SHA-256
-`dd8430f7a88564a5c27890cc004d2f3c93d8ebfb3918f0d8aff5bd65713f4e11`. Both
+PR #52 merged on `apiv4` as `042cd13edfbd9cc6095315e85da1cb08b8b9ac75`.
+Actions run `53124773239` passed client tests, lint and production compile, and
+published release `mapstore-client-5.1.0.dev0-042cd13edfbd`, SHA-256
+`b93e0b2118245fde4632592ed78be4c5099b95ee3998e9688dbab6d252db53d7`. Both
 GeoNoXT locks and the runtime Dockerfile checksum pin this artifact. This
-client release maps catalogue `extent` to v4 `filter[bbox]`, retries transient
-collection GET failures, and preserves first-tap resource navigation and card
-highlighting on touch devices. Post-deploy Chrome acceptance is tracked by
-GeoNoXT PR #489.
+client release normalizes catalogue `extent` to v4 `filter[bbox]`, retries
+transient v4 resource/config GET failures, and keeps first-touch navigation
+and the active card highlight. GeoNoXT PR #490 pins this wheel and carries the
+profile pagination/loading fix; its deployed Chrome acceptance is pending the
+merge and runtime rollout.
 
 GeoNoXT API/filter PR #470 is merged on `apiv4`. The current candidate branch
 `codex/apiv4-group-category-browser-contract` adds a synthetic group-category

@@ -6,6 +6,26 @@ contract is inspected, implemented, corrected, verified, or retired. A route
 counts as migrated only when its behavior, authorization, consumer usage, and
 cutover status are recorded here.
 
+## Seguimiento vigente (2027-01-01)
+
+MapStore PR [#52](https://github.com/veogeo/geonoxt-mapstore-client/pull/52)
+quedó integrado en `apiv4` como
+`042cd13edfbd9cc6095315e85da1cb08b8b9ac75`. Actions run
+[`53124773239`](https://github.com/veogeo/geonoxt-mapstore-client/actions/runs/53124773239)
+pasó lint, pruebas, compilación y publicación de la wheel
+`mapstore-client-5.1.0.dev0-042cd13edfbd`, SHA-256
+`b93e0b2118245fde4632592ed78be4c5099b95ee3998e9688dbab6d252db53d7`.
+El cliente convierte el `extent` del catálogo a `filter[bbox]`, reintenta
+lecturas GET transitorias y navega al recurso en el primer toque, conservando
+el resaltado de la tarjeta.
+
+GeoNoXT PR #490 incluye los reintentos y estados de carga/error para la
+colección v4 del perfil, protege `offset` en enlaces profundos y fija la wheel
+publicada. Su build pre-merge y suite de contratos API v4 en imagen pasaron.
+El merge, la aceptación Cloud Run y la repetición de la comprobación de
+navegador quedan pendientes; el runtime desplegado aún no se debe declarar
+validado con esta revisión.
+
 ## Latest audit and handoff
 
 **Seguimiento posterior (2026-12-31):** MapStore PR

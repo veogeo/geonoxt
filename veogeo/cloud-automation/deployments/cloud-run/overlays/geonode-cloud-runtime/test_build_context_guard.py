@@ -149,6 +149,25 @@ class BuildContextGuardTests(unittest.TestCase):
                 "store_type: resourceType === 'dataset'\n"
                 "dirty_state: !!attributes['dirty-state']\n"
                 "$scope.total_counts = page.total || 0;\n"
+                "var resourceRequestSequence = 0;\n"
+                "var hasLoadedV4CollectionPage = false;\n"
+                "var resourceRetryTimer = null;\n"
+                "var retryDelays = [250, 1000];\n"
+                "clearTimeout(resourceRetryTimer);\n"
+                "$scope.$on('$destroy'\n"
+                "$scope.query_loading = true;\n"
+                "$scope.query_error = true;\n"
+                "if ((usesV4Collection && !hasLoadedV4CollectionPage) || $scope.query_error)\n"
+                "Math.max(1, Math.round((totalCount / $scope.query.limit) + 0.49))\n"
+            )
+            snippet = root / "geonode/base/templates/base/_resourcebase_snippet.html"
+            snippet.parent.mkdir(parents=True)
+            snippet.write_text(
+                "ng-if=\"query_error\"\n"
+                "ng-if=\"query_loading\"\n"
+                "ng-if=\"results.length == 0 && !query_error && !query_loading\"\n"
+                "Loading resources...\n"
+                "Resources could not be loaded. Please refresh the page to try again.\n"
             )
 
             validate_v4_profile_consumer(root)

@@ -3,6 +3,24 @@
 Esta lista separa quién registra la ruta de quién la invoca. Cambiar el
 prefijo de la API en el frontend no migra los contratos de los dos lados.
 
+## Wheel `apiv4` más reciente (2027-01-01)
+
+MapStore PR [#52](https://github.com/veogeo/geonoxt-mapstore-client/pull/52)
+quedó fusionado en `apiv4` como
+`042cd13edfbd9cc6095315e85da1cb08b8b9ac75`. Actions run
+[`53124773239`](https://github.com/veogeo/geonoxt-mapstore-client/actions/runs/53124773239)
+pasó lint, pruebas, compilación y publicación de wheel. La release es
+`mapstore-client-5.1.0.dev0-042cd13edfbd`; SHA-256
+`b93e0b2118245fde4632592ed78be4c5099b95ee3998e9688dbab6d252db53d7`.
+El cliente normaliza los `extent` del catálogo a `filter[bbox]`, conserva los
+`config.params` del contrato MapStore, reintenta GET transitorios y usa
+`touchend` para la primera navegación táctil manteniendo el resaltado.
+
+GeoNoXT PR #490 fija esta wheel y añade recuperación de errores y paginación
+profunda en la lista de recursos del perfil. Su integración pre-merge pasó
+`verify-and-build` y la suite de contratos API v4 en imagen; la aceptación de
+Cloud Run y navegador se documentará después de la fusión y despliegue.
+
 ## Rutas que registra MapStore
 
 | Ruta | Registro y función | Qué llevar al trabajo de MapStore |
