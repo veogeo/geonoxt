@@ -631,10 +631,17 @@ layer_workspace, layer_name = typename.split(":", 1)
 assert layer_workspace == WORKSPACE
 with geoserver() as manager:
     feature_type = manager.get(
-        f"{GS}/rest/workspaces/{WORKSPACE}/datastores/{STORE}/featuretypes/{layer_name}.json", timeout=25,
+        f"{GS}/rest/workspaces/{WORKSPACE}/datastores/{STORE}/featuretypes/{layer_name}.xml", timeout=25,
     )
     feature_type.raise_for_status()
-    table = feature_type.json()["featureType"]["nativeName"]
+    feature_type_document = ElementTree.fromstring(feature_type.content)
+    native_names = [
+        element.text
+        for element in feature_type_document.iter()
+        if element.tag.rsplit("}", 1)[-1] == "nativeName" and element.text
+    ]
+    assert len(native_names) == 1, f"GeoServer feature type XML has no unique nativeName: {feature_type.text[:1200]}"
+    table = native_names[0]
     wfs = manager.get(f"{GS}/{WORKSPACE}/wfs", params={
         "service": "WFS", "version": "2.0.0", "request": "GetFeature", "typeNames": typename, "outputFormat": "application/json",
     }, timeout=25)
