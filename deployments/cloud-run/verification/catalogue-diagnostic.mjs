@@ -210,9 +210,11 @@ try {
     const profileRequestMatches=request=>{
       try {
         const url=new URL(request.url);const params=url.searchParams;
+        // The profile consumer omits metadata-only so v4 preserves GeoNode's
+        // legacy visibility rules for the mixed resource collection.
         return url.pathname==='/api/v4/resources/' &&
           params.get('filter[owner]')===profileCredentials.username &&
-          params.get('filter[metadata-only]')==='false' &&
+          !params.has('filter[metadata-only]') &&
           params.get('page[number]')==='1' && params.get('page[size]')==='16' &&
           params.get('sort')==='-date' && params.get('include')==='owner,category,group';
       } catch { return false; }
