@@ -102,3 +102,19 @@ mismo perfil de `sizing/profiles.json`.
 La verificación de exportaciones registra los reintentos de fallos transitorios
 de conexión. Un formato inválido o un error persistente sigue haciendo fallar
 el despliegue. Los formatos se verifican con la capa sintética y JWT.
+
+## Perfil autenticado y WPS en la aceptación desplegada
+
+La aceptación de Chrome crea una cuenta temporal de usuario normal en el job
+`geonoxt-content-lab`. El runner guarda la contraseña aleatoria fuera de los
+logs y la borra al terminar. La prueba inicia sesión en el sitio desplegado,
+abre el perfil de esa cuenta sin recursos y valida la petición JSON:API v4,
+su propietario, filtros, paginación y ausencia de `NaN`, errores de carga y
+llamadas legacy. El paso final elimina la cuenta y quita sus variables del job,
+también cuando falla la comprobación del navegador.
+
+La comprobación del menú de exportación registra cada respuesta o fallo de
+`DescribeProcess` con ruta, estado, error de red y si una solicitud posterior
+de la misma operación e identificador la recuperó. El despliegue exige una respuesta WPS exitosa,
+los formatos avanzados esperados y que los fallos anteriores tengan una
+recuperación posterior.
