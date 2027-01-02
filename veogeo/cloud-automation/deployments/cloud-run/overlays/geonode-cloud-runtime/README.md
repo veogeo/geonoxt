@@ -126,18 +126,19 @@ updates that assertion and adds `geonoxt.tests.test_dependency_contracts` to
 the pre-merge image suite; candidate acceptance and deployed route verification
 remain pending.
 
-Selected APIV4 MapStore wheel for the next GeoNoXT image (2027-01-01): client
-PR #53 merged on `apiv4` as `5d4a3c0a1bbc916f509a630b5c1c27aeb5b0df28`. Actions run `53139775795` passed lint,
-419 browser tests, production compile and wheel build, and published release
-`mapstore-client-5.1.0.dev0-5d4a3c0a1bbc`, SHA-256 `f9649af322cc01772d3c381d1a160ee5a16bc27c842a222d1c469f0fc7dc20f7`. Both GeoNoXT locks and the runtime Dockerfile
-checksum pin this artifact. This release normalizes the catalogue provider's
-`config.params` query to v4 `filter[bbox]`, bounds and retries transient v4
-resource/config reads, and preserves first-touch card navigation and active
-highlight. GeoNoXT PR #491 pins this wheel and fixes v4 serialization of
-`Service` resources without a registered resource manager. Its API v4 contract
-build passed; known baseline failures in the unrelated main/upload suites are
-recorded in PR #490. Merge, Cloud Run rollout and browser acceptance remain
-pending.
+Selected APIV4 MapStore wheel for the next GeoNoXT image (2027-01-02): client
+PR #57 is merged on `apiv4` as `168f06b7922759fd09d9a067586e86a06328c3bf`.
+Manual Actions run `53192155781` passed lint, client tests, production compile,
+and wheel build; it published
+`mapstore-client-manual-5.1.0.dev0-168f06b79227`, SHA-256
+`aa51e845864318be47f52ecae114391737784f09036f27c4546701fda9038a1f`.
+Both GeoNoXT locks and the runtime Dockerfile pin this artifact. It includes
+the bounded API v4 root-discovery retry and visible recovery action from client
+PR #52, plus the mobile refresh-mask pointer pass-through from PR #57. The
+first touch should reach a card while a refresh is in flight without removing
+its active highlight. After GeoNoXT PR merge, the Cloud Run browser acceptance
+must prove synthetic 503 recovery, successful catalogue/profile/bbox loading,
+and single-tap mobile navigation before this fix is complete.
 
 GeoNoXT API/filter PR #470 is merged on `apiv4`. The current candidate branch
 `codex/apiv4-group-category-browser-contract` adds a synthetic group-category

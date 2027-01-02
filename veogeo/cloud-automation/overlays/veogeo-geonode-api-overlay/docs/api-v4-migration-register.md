@@ -6,23 +6,25 @@ contract is inspected, implemented, corrected, verified, or retired. A route
 counts as migrated only when its behavior, authorization, consumer usage, and
 cutover status are recorded here.
 
-## Seguimiento vigente (2027-01-01)
+## Seguimiento vigente (2027-01-02)
 
-MapStore PR [#53](https://github.com/veogeo/geonoxt-mapstore-client/pull/53)
+MapStore PR [#57](https://github.com/veogeo/geonoxt-mapstore-client/pull/57)
 quedó integrado en `apiv4` como
-`5d4a3c0a1bbc916f509a630b5c1c27aeb5b0df28`. Actions run
-[`53139775795`](https://github.com/veogeo/geonoxt-mapstore-client/actions/runs/53139775795)
-pasó lint, 419 pruebas Chrome Headless, compilación y publicación de la wheel
-`mapstore-client-5.1.0.dev0-5d4a3c0a1bbc`, SHA-256 `f9649af322cc01772d3c381d1a160ee5a16bc27c842a222d1c469f0fc7dc20f7`. El cliente normaliza `config.params` del
-provider de catálogo a `filter[bbox]`, reintenta lecturas GET transitorias y
-mantiene la navegación en el primer toque y el resaltado activo.
+`168f06b7922759fd09d9a067586e86a06328c3bf`. Actions run
+[`53192155781`](https://github.com/veogeo/geonoxt-mapstore-client/actions/runs/53192155781)
+pasó lint, pruebas del cliente, compilación y publicación de la wheel
+`mapstore-client-manual-5.1.0.dev0-168f06b79227`, SHA-256
+`aa51e845864318be47f52ecae114391737784f09036f27c4546701fda9038a1f`. La
+wheel añade reintento acotado al descubrir `/api/v4/`, recuperación manual
+visible si el bootstrap se agota y deja pasar el primer toque a través de la
+máscara de refresco móvil, conservando el resaltado activo.
 
-GeoNoXT PR [#491](https://github.com/veogeo/geonoxt/pull/491) pinnea esta
-wheel y añade fallback de serialización para recursos `Service` sin manager
-específico, con fixture sintética en las pruebas de integración. Su build y
-contrato API v4 pre-merge pasaron; los fallos `main`/`upload` corresponden a
-fallos de baseline documentados en PR #490. La aceptación Cloud Run y navegador
-queda pendiente del merge y despliegue.
+GeoNoXT PR [#497](https://github.com/veogeo/geonoxt/pull/497) desplegó la wheel
+anterior. La aceptación de navegador reprodujo dos fallos concretos: un 503
+sintético inicial de `/api/v4/` dejaba el catálogo vacío hasta recargar, y una
+máscara del grid interceptaba el primer toque en móvil. Este pin contiene las
+correcciones del cliente; falta que el siguiente despliegue y la aceptación
+Cloud Run demuestren la recuperación y la navegación con un solo toque.
 
 ## Latest audit and handoff
 

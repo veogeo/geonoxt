@@ -3,22 +3,25 @@
 Esta lista separa quién registra la ruta de quién la invoca. Cambiar el
 prefijo de la API en el frontend no migra los contratos de los dos lados.
 
-## Wheel `apiv4` más reciente (2027-01-01)
+## Wheel `apiv4` más reciente (2027-01-02)
 
-MapStore PR [#53](https://github.com/veogeo/geonoxt-mapstore-client/pull/53)
-quedó integrada en `apiv4` como `5d4a3c0a1bbc916f509a630b5c1c27aeb5b0df28`. Actions run
-[`53139775795`](https://github.com/veogeo/geonoxt-mapstore-client/actions/runs/53139775795)
-pasó lint, 419 pruebas Chrome Headless, compilación y publicación de wheel.
-La release es `mapstore-client-5.1.0.dev0-5d4a3c0a1bbc`; SHA-256 `f9649af322cc01772d3c381d1a160ee5a16bc27c842a222d1c469f0fc7dc20f7`. La corrección normaliza los
-parámetros que llegan por `config.params` en el provider de catálogo a
-`filter[bbox]`, reintenta lecturas GET transitorias y conserva la navegación
-en el primer toque y el resaltado activo.
+MapStore PR [#57](https://github.com/veogeo/geonoxt-mapstore-client/pull/57)
+quedó integrada en `apiv4` como
+`168f06b7922759fd09d9a067586e86a06328c3bf`. Actions run
+[`53192155781`](https://github.com/veogeo/geonoxt-mapstore-client/actions/runs/53192155781)
+pasó lint, pruebas del cliente, compilación y publicación de wheel. La release
+es `mapstore-client-manual-5.1.0.dev0-168f06b79227`; SHA-256
+`aa51e845864318be47f52ecae114391737784f09036f27c4546701fda9038a1f`. Incluye
+reintento acotado de descubrimiento de `/api/v4/` y una vista visible para
+reintentar si el arranque sigue fallando (PR #52), además de permitir el primer
+toque a través de la máscara de refresco móvil sin quitar el resaltado activo
+(PR #57).
 
-GeoNoXT PR [#491](https://github.com/veogeo/geonoxt/pull/491) fija esa wheel y
-maneja los `Service` sin manager específico en la serialización v4. Su build
-pre-merge y contrato API v4 pasaron; los fallos de `main` y `upload` se
-compararon con los fallos de baseline documentados en GeoNoXT PR #490. La
-aceptación Cloud Run y navegador queda pendiente del merge y despliegue.
+GeoNoXT PR [#497](https://github.com/veogeo/geonoxt/pull/497) desplegó la wheel
+anterior. La aceptación de navegador detectó el 503 sintético de arranque sin
+recuperación y una máscara de carga que interceptó el primer toque. Este nuevo
+pin actualiza ambos locks y el checksum de Dockerfile; la aceptación Cloud Run
+debe comprobar esos dos casos después del despliegue.
 
 ## Rutas que registra MapStore
 
