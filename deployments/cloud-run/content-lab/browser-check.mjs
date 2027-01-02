@@ -17,7 +17,7 @@ try {
   if(!tab) throw Error('Chrome did not start');
   ws=new WebSocket(tab.webSocketDebuggerUrl);
   await new Promise((resolve,reject)=>{ws.onopen=resolve;ws.onerror=reject;});
-  let id=0; const pending=new Map(), network=new Map(), serviceUrls=new Map(), services=[], wmsRequests=new Map(); let wmsImages=0;
+  let id=0; const pending=new Map(), network=new Map(), serviceUrls=new Map(), services=[], serviceAttempts=new Map(), wmsRequests=new Map(); let wmsImages=0;
   ws.onmessage=ev=>{
     const m=JSON.parse(ev.data);
     if(m.method==='Network.requestWillBeSent') {
@@ -30,6 +30,7 @@ try {
         network.set(m.params.requestId,service);
         const parsed=new URL(m.params.request.url);
         serviceUrls.set(m.params.requestId,{path:parsed.pathname,version:parsed.searchParams.get('version')});
+        serviceAttempts.set(m.params.requestId,{service,url:m.params.request.url,status:'pending',errorText:null,canceled:false,blockedReason:null});
       }
     }
     if(m.method==='Network.responseReceived' && wmsRequests.has(m.params.requestId)) {
@@ -40,10 +41,21 @@ try {
     }
     if(m.method==='Network.responseReceived' && /request=getmap/i.test(m.params.response.url) &&
        /^image\//i.test(m.params.response.mimeType) && m.params.response.status===200) wmsImages++;
-    if(m.method==='Network.responseReceived' && network.has(m.params.requestId))
+    if(m.method==='Network.responseReceived' && network.has(m.params.requestId)) {
+      const attempt=serviceAttempts.get(m.params.requestId);
+      if(attempt) attempt.status=m.params.response.status;
       services.push(network.get(m.params.requestId)+':'+m.params.response.status);
-    if(m.method==='Network.loadingFailed' && network.has(m.params.requestId))
+    }
+    if(m.method==='Network.loadingFailed' && network.has(m.params.requestId)) {
+      const attempt=serviceAttempts.get(m.params.requestId);
+      if(attempt) {
+        attempt.status='failed';
+        attempt.errorText=m.params.errorText||null;
+        attempt.canceled=Boolean(m.params.canceled);
+        attempt.blockedReason=m.params.blockedReason||null;
+      }
       services.push(network.get(m.params.requestId)+':failed');
+    }
     if(m.id && pending.has(m.id)) {
       const [resolve,reject]=pending.get(m.id); pending.delete(m.id);
       m.error ? reject(Error(m.error.message)) : resolve(m.result);
@@ -107,7 +119,7 @@ try {
   }
   console.log('BROWSER map catalogue listing',listed?'OK':'FAIL');
   failed ||= !listed;
-  network.clear(); services.length=0;
+  network.clear(); services.length=0; serviceAttempts.clear();
   await call('Page.navigate',{url:base+'dataset/54'});
   const evaluate=async expression=>(await call('Runtime.evaluate',{expression,returnByValue:true})).result?.value;
   await call('Page.navigate',{url:base+'document/62'});
@@ -141,6 +153,26 @@ try {
   }
   console.log('BROWSER dataset/54 export dialog',format?'OK':'FAIL');
   failed ||= !format;
+  const attempts=Array.from(serviceAttempts.values());
+  const serviceParam=(url,name)=>{
+    for(const [key,value] of url.searchParams) if(key.toLowerCase()===name) return value;
+    return null;
+  };
+  const summarizedAttempts=attempts.map((attempt,index)=>{
+    const url=new URL(attempt.url);
+    const requestName=serviceParam(url,'request');
+    const identifier=serviceParam(url,'identifier');
+    const laterSuccess=attempts.some((candidate,candidateIndex)=>{
+      if(candidateIndex<=index||candidate.service!==attempt.service||Number(candidate.status)<200||Number(candidate.status)>=300) return false;
+      const candidateUrl=new URL(candidate.url);
+      return candidateUrl.pathname===url.pathname&&serviceParam(candidateUrl,'request')===requestName&&
+        serviceParam(candidateUrl,'identifier')===identifier;
+    });
+    return {service:attempt.service,path:url.pathname,request:requestName,identifier:identifier||null,
+      status:attempt.status,errorText:attempt.errorText,canceled:attempt.canceled,blockedReason:attempt.blockedReason,recoveredByLaterSuccess:laterSuccess};
+  });
+  console.log('BROWSER service responses',services.join(','));
+  console.log('BROWSER service attempts',JSON.stringify(summarizedAttempts));
   if(format) {
     let options=[];
     const info=await evaluate(`(()=>{const label=Array.from(document.querySelectorAll('label')).find(e=>e.textContent.includes('File Format'));const control=label?.nextElementSibling?.querySelector('.Select-control,[role=combobox]');if(!control)return null;control.scrollIntoView({block:'center'});const r=control.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2};})()`);
@@ -154,7 +186,7 @@ try {
       if(options.includes('GeoParquet')) break;
     }
     console.log('BROWSER export formats',options.join(', '));
-    console.log('BROWSER service responses',services.join(','),'select',JSON.stringify(info));
+    console.log('BROWSER format control',JSON.stringify(info));
     for(const [requestId,service] of network) {
       try {
         const {body}=await call('Network.getResponseBody',{requestId});
@@ -173,6 +205,13 @@ try {
     }
     const required=['GeoParquet','Arrow IPC','FlatGeobuf','GeoPackage','JSON-FG','KMZ','Excel XLS','Excel XLSX'];
     const missing=required.filter(x=>!options.includes(x));
+    const wpsAttempts=summarizedAttempts.filter(attempt=>attempt.service==='WPS');
+    const unresolvedWpsFailures=wpsAttempts.filter(attempt=>(attempt.status==='failed'||Number(attempt.status)>=400)&&!attempt.recoveredByLaterSuccess);
+    if(process.env.EXPECT_ADVANCED_FORMATS==='1'&&(!wpsAttempts.some(attempt=>Number(attempt.status)>=200&&Number(attempt.status)<300)||unresolvedWpsFailures.length)) {
+      console.log('BROWSER WPS acceptance failure',JSON.stringify({successfulResponses:wpsAttempts.filter(attempt=>Number(attempt.status)>=200&&Number(attempt.status)<300).length,
+        unresolvedFailures:unresolvedWpsFailures}));
+      failed=true;
+    }
     if(missing.length) {
       console.log('BROWSER missing formats',missing.join(', '));
       if(process.env.EXPECT_ADVANCED_FORMATS==='1') failed=true;

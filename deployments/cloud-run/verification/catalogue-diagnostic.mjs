@@ -1,5 +1,5 @@
 import {spawn} from 'node:child_process';
-import {mkdtemp,rm} from 'node:fs/promises';
+import {mkdtemp,readFile,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 const dir=await mkdtemp(join(tmpdir(),'noxt-catalogue-'));
@@ -13,7 +13,7 @@ try {
   if(!tab) throw Error('Chrome unavailable');
   ws=new WebSocket(tab.webSocketDebuggerUrl);
   await new Promise((r,j)=>{ws.onopen=r;ws.onerror=j;});
-  let id=0,failed=false,mainFrameId=null,forceRootDiscoveryFailure=false,rootDiscoveryRequests=0,forcedRootStatus=null;const pending=new Map(), failures=[],apiRequests=new Map(),mobileNavigations=[],windowOpenEvents=[],rootProbeRequests=[];
+  let id=0,failed=false,mainFrameId=null,forceRootDiscoveryFailure=false,rootDiscoveryRequests=0,forcedRootStatus=null,trackProfileRequests=false;const pending=new Map(), failures=[],apiRequests=new Map(),mobileNavigations=[],windowOpenEvents=[],rootProbeRequests=[],legacyProfileRequests=[];
   ws.onmessage=ev=>{
     const m=JSON.parse(ev.data);
     if(m.method==='Fetch.requestPaused') {
@@ -45,6 +45,14 @@ try {
     }
     if(m.method==='Network.requestWillBeSent' && m.params.request?.url?.includes('/api/v4/resources/')) {
       apiRequests.set(m.params.requestId,{requestId:m.params.requestId,url:m.params.request.url,status:null,finished:false});
+    }
+    if(m.method==='Network.requestWillBeSent' && trackProfileRequests) {
+      try {
+        const requestUrl=new URL(m.params.request.url);
+        if(/^\/api\/(?:v2\/)?(?:resources|base|group_profile|groups|groupcategory)\/?$/.test(requestUrl.pathname)) {
+          legacyProfileRequests.push({path:requestUrl.pathname});
+        }
+      } catch {}
     }
     if(m.method==='Network.responseReceived' && apiRequests.has(m.params.requestId)) {
       apiRequests.get(m.params.requestId).status=m.params.response.status;
@@ -155,15 +163,111 @@ try {
     pageLoadingError:profileView?.pageLoadingError??false,
     elapsedMs:Date.now()-profileStart
   };
-  if(profileResult.mode==='anonymous-login-gate') {
-    // This Cloud Run browser has no GeoNode session. The authenticated profile
-    // consumer (owner filter, pagination and 500 retries) is covered by the
-    // disposable synthetic browser suite earlier in this workflow.
-    console.log('CATALOGUE profile login gate',JSON.stringify(profileResult),JSON.stringify(failures.slice(0,12)));
-    if(profileResult.pageLabelNaN||profileResult.pageLoadingError) failed=true;
+  console.log('CATALOGUE anonymous profile gate',JSON.stringify(profileResult),JSON.stringify(failures.slice(0,12)));
+  if(profileResult.mode!=='anonymous-login-gate'||profileResult.pageLabelNaN||profileResult.pageLoadingError) failed=true;
+  const credentialsFile=process.env.PROFILE_ACCEPTANCE_CREDENTIALS_FILE;
+  let profileCredentials=null;
+  if(credentialsFile) {
+    try { profileCredentials=JSON.parse(await readFile(credentialsFile,'utf8')); }
+    catch(error) { throw new Error('Could not read the temporary profile acceptance credentials: '+String(error?.message||error)); }
+  }
+  if(!profileCredentials?.username||!profileCredentials?.password) {
+    console.log('CATALOGUE authenticated profile',JSON.stringify({available:false,reason:'temporary account credentials unavailable'}));
+    if(process.env.CHECK_CATALOGUE_STRICT==='1') failed=true;
   } else {
-    console.log('CATALOGUE profile owner filter',JSON.stringify(profileResult),JSON.stringify(failures.slice(0,12)));
-    if(profileResult.status!==200||profileResult.owner!=='admin'||profileResult.page!=='1'||profileResult.pageSize!=='16'||profileResult.sort!=='-date'||profileResult.visibleCards===0||profileResult.pageLabelNaN||profileResult.pageLoadingError) failed=true;
+    apiRequests.clear();legacyProfileRequests.length=0;trackProfileRequests=true;failures.length=0;
+    const profileTarget=`/people/profile/${encodeURIComponent(profileCredentials.username)}/?limit=16&offset=0`;
+    const loginUrl=new URL('/account/login/',base);loginUrl.searchParams.set('next',profileTarget);
+    await call('Page.navigate',{url:loginUrl.toString()});
+    let loginFormReady=false;
+    for(let attempt=0;attempt<40;attempt++) {
+      await sleep(500);
+      loginFormReady=await evaluate("Boolean(document.querySelector('form[action*=login] input[type=password]'))");
+      if(loginFormReady) break;
+    }
+    if(!loginFormReady) throw new Error('The deployed site did not expose the GeoNode login form for the synthetic profile session');
+    const loginSubmitted=await evaluate(`(()=>{
+      const form=document.querySelector('form[action*="login"]');
+      const login=form?.querySelector('input[name="login"],input[name="username"],input[type="email"]');
+      const password=form?.querySelector('input[name="password"],input[type="password"]');
+      if(!form||!login||!password)return false;
+      login.value=${JSON.stringify(profileCredentials.username)};
+      password.value=${JSON.stringify(profileCredentials.password)};
+      for(const input of [login,password]) {
+        input.dispatchEvent(new Event('input',{bubbles:true}));
+        input.dispatchEvent(new Event('change',{bubbles:true}));
+      }
+      form.requestSubmit();return true;
+    })()`);
+    if(!loginSubmitted) throw new Error('The deployed GeoNode login form could not submit the synthetic profile credentials');
+    let authenticatedPath=null;
+    for(let attempt=0;attempt<50;attempt++) {
+      await sleep(500);
+      authenticatedPath=await evaluate('location.pathname');
+      if(authenticatedPath===`/people/profile/${encodeURIComponent(profileCredentials.username)}/`) break;
+    }
+    const expectedProfilePath=`/people/profile/${encodeURIComponent(profileCredentials.username)}/`;
+    const profileRequestMatches=request=>{
+      try {
+        const url=new URL(request.url);const params=url.searchParams;
+        return url.pathname==='/api/v4/resources/' &&
+          params.get('filter[owner]')===profileCredentials.username &&
+          params.get('filter[metadata-only]')==='false' &&
+          params.get('page[number]')==='1' && params.get('page[size]')==='16' &&
+          params.get('sort')==='-date' && params.get('include')==='owner,category,group';
+      } catch { return false; }
+    };
+    const liveProfileStart=Date.now();let liveProfileRequests=[];
+    do {
+      await sleep(250);
+      liveProfileRequests=Array.from(apiRequests.values()).filter(request=>{
+        try { return new URL(request.url).searchParams.get('filter[owner]')===profileCredentials.username; }
+        catch { return false; }
+      });
+      if(liveProfileRequests.some(request=>request.status===200&&request.finished)) break;
+    } while(Date.now()-liveProfileStart<25000);
+    const acceptedRequest=liveProfileRequests.find(request=>request.status===200&&request.finished)||liveProfileRequests.at(-1);
+    const acceptedUrl=acceptedRequest?.url?new URL(acceptedRequest.url):null;
+    let payload=null,payloadError=null;
+    if(acceptedRequest?.status===200&&acceptedRequest.finished) {
+      try {
+        const response=await call('Network.getResponseBody',{requestId:acceptedRequest.requestId});
+        const body=response.base64Encoded?Buffer.from(response.body,'base64').toString('utf8'):response.body;
+        payload=JSON.parse(body);
+      } catch(error) { payloadError=String(error?.message||error); }
+    }
+    const liveProfileView=await evaluate(`(()=>{const text=document.body?.innerText||'';return {path:location.pathname,
+      pageLabelNaN:/page\\s+\\d+\\s+of\\s+NaN/i.test(text),pageLoadingError:/Page Loading Error/i.test(text),
+      text:text.slice(-700)};})()`);
+    const pageMeta=payload?.meta?.page||null;
+    const profileAcceptance={
+      loginReachedProfile:authenticatedPath===expectedProfilePath,
+      path:liveProfileView?.path??null,
+      requestStatus:acceptedRequest?.status??null,
+      owner:acceptedUrl?.searchParams.get('filter[owner]')??null,
+      page:acceptedUrl?.searchParams.get('page[number]')??null,
+      pageSize:acceptedUrl?.searchParams.get('page[size]')??null,
+      sort:acceptedUrl?.searchParams.get('sort')??null,
+      include:acceptedUrl?.searchParams.get('include')??null,
+      metadataOnly:acceptedUrl?.searchParams.get('filter[metadata-only]')??null,
+      responseItems:Array.isArray(payload?.data)?payload.data.length:null,
+      responsePage:pageMeta,
+      attempts:liveProfileRequests.map(request=>({status:request.status,finished:request.finished})),
+      responseBodyError:payloadError,
+      legacyResourceCalls:legacyProfileRequests,
+      pageLabelNaN:liveProfileView?.pageLabelNaN??false,
+      pageLoadingError:liveProfileView?.pageLoadingError??false,
+      elapsedMs:Date.now()-liveProfileStart
+    };
+    console.log('CATALOGUE authenticated synthetic profile',JSON.stringify(profileAcceptance));
+    const exactRequest=acceptedRequest&&profileRequestMatches(acceptedRequest);
+    if(!profileAcceptance.loginReachedProfile||profileAcceptance.path!==expectedProfilePath||
+       acceptedRequest?.status!==200||!acceptedRequest.finished||!exactRequest||
+       !Array.isArray(payload?.data)||!pageMeta||pageMeta.number!==1||pageMeta.size!==16||
+       pageMeta.total!==0||payload.data.length!==0||pageMeta.pages<1||payloadError||legacyProfileRequests.length||
+       profileAcceptance.pageLabelNaN||profileAcceptance.pageLoadingError) failed=true;
+    trackProfileRequests=false;
+    await call('Network.clearBrowserCookies');
   }
   failures.length=0;
   apiRequests.clear();

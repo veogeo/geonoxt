@@ -397,12 +397,61 @@ jobs:
         if: always() && needs.gate.outputs.deploy == 'true'
         run: node deployments/cloud-run/verification/verify-wms-browser.mjs
 
+      - name: Prepare temporary profile acceptance account
+        id: profile_user_prepare
+        if: always() && needs.gate.outputs.deploy == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          username="noxt-profile-acceptance-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}-$(python3 -c 'import secrets; print(secrets.token_hex(5))')"
+          password="$(python3 -c 'import secrets; print(secrets.token_urlsafe(32))')"
+          echo "::add-mask::$password"
+          credentials_file="$RUNNER_TEMP/profile-acceptance-credentials.json"
+          PROFILE_USERNAME="$username" PROFILE_PASSWORD="$password" CREDENTIALS_FILE="$credentials_file" python3 - <<'PY'
+          import json, os
+          with open(os.environ["CREDENTIALS_FILE"], "w", encoding="utf-8") as stream:
+              json.dump({"username": os.environ["PROFILE_USERNAME"], "password": os.environ["PROFILE_PASSWORD"]}, stream)
+          os.chmod(os.environ["CREDENTIALS_FILE"], 0o600)
+          PY
+          echo "PROFILE_ACCEPTANCE_CREDENTIALS_FILE=$credentials_file" >> "$GITHUB_ENV"
+          echo "username=$username" >> "$GITHUB_OUTPUT"
+
+          gcloud run jobs update geonoxt-content-lab --project=geonoxt-dev-1 --region=us-central1 \
+            --update-env-vars="NOXT_PROFILE_ACCEPTANCE_ACTION=create,NOXT_PROFILE_ACCEPTANCE_USERNAME=$username,NOXT_PROFILE_ACCEPTANCE_PASSWORD=$password" --quiet
+          code=$(base64 -w0 deployments/cloud-run/content-lab/profile-acceptance-user.py)
+          gcloud run jobs execute geonoxt-content-lab --project=geonoxt-dev-1 --region=us-central1 \
+            --args="manage.py,shell,-c,exec(__import__('base64').b64decode('$code'))" --wait --quiet
+
       - name: Verify cold catalogue and touch after deployment
         id: browser_catalogue
-        if: always() && needs.gate.outputs.deploy == 'true'
+        if: always() && needs.gate.outputs.deploy == 'true' && steps.profile_user_prepare.outcome == 'success'
         env:
           CHECK_CATALOGUE_STRICT: '1'
         run: node deployments/cloud-run/verification/catalogue-diagnostic.mjs
+
+      - name: Remove temporary profile acceptance account
+        id: profile_user_cleanup
+        if: always() && needs.gate.outputs.deploy == 'true' && steps.profile_user_prepare.outputs.username != ''
+        shell: bash
+        env:
+          PROFILE_USERNAME: ${{ steps.profile_user_prepare.outputs.username }}
+        run: |
+          set -euo pipefail
+          cleanup_status=0
+          if gcloud run jobs update geonoxt-content-lab --project=geonoxt-dev-1 --region=us-central1 \
+              --update-env-vars="NOXT_PROFILE_ACCEPTANCE_ACTION=delete,NOXT_PROFILE_ACCEPTANCE_USERNAME=$PROFILE_USERNAME" --quiet; then
+            code=$(base64 -w0 deployments/cloud-run/content-lab/profile-acceptance-user.py)
+            gcloud run jobs execute geonoxt-content-lab --project=geonoxt-dev-1 --region=us-central1 \
+              --args="manage.py,shell,-c,exec(__import__('base64').b64decode('$code'))" --wait --quiet || cleanup_status=1
+          else
+            cleanup_status=1
+          fi
+          gcloud run jobs update geonoxt-content-lab --project=geonoxt-dev-1 --region=us-central1 \
+            --remove-env-vars=NOXT_PROFILE_ACCEPTANCE_ACTION,NOXT_PROFILE_ACCEPTANCE_USERNAME,NOXT_PROFILE_ACCEPTANCE_PASSWORD --quiet || cleanup_status=1
+          if [[ -n "${PROFILE_ACCEPTANCE_CREDENTIALS_FILE:-}" ]]; then
+            rm -f "$PROFILE_ACCEPTANCE_CREDENTIALS_FILE"
+          fi
+          exit "$cleanup_status"
 
       - name: Enforce deployed acceptance results
         if: always() && needs.gate.outputs.deploy == 'true'
@@ -411,10 +460,12 @@ jobs:
           BROWSER_EXPORTS: ${{ steps.browser_exports.outcome }}
           BROWSER_WMS_CACHE: ${{ steps.browser_wms_cache.outcome }}
           BROWSER_CATALOGUE: ${{ steps.browser_catalogue.outcome }}
+          PROFILE_PREPARE: ${{ steps.profile_user_prepare.outcome }}
+          PROFILE_CLEANUP: ${{ steps.profile_user_cleanup.outcome }}
         run: |
           set -euo pipefail
           failed=0
-          for check in CLOUD_RUN_PROBES BROWSER_EXPORTS BROWSER_WMS_CACHE BROWSER_CATALOGUE; do
+          for check in CLOUD_RUN_PROBES BROWSER_EXPORTS BROWSER_WMS_CACHE PROFILE_PREPARE BROWSER_CATALOGUE PROFILE_CLEANUP; do
             value="${!check}"
             echo "$check=$value"
             if [[ "$value" != 'success' ]]; then
